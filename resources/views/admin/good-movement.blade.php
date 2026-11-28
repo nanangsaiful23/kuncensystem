@@ -165,6 +165,12 @@
 .gm-ob-alert.bad  { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
 .gm-wa-ta { width:100%; min-height:300px; font-family:inherit; font-size:1.4rem; line-height:1.45; padding:.6rem .75rem;
             border:1px solid var(--bdr); border-radius:.45rem; }
+.gm-tx-opt { display:flex; flex-wrap:wrap; gap:.35rem 1rem; margin-bottom:.6rem; font-size:1.3rem;
+             background:var(--surf); border:1px solid var(--bdr); border-radius:.5rem; padding:.55rem .75rem; }
+.gm-tx-opt label { display:flex; align-items:center; gap:.3rem; font-weight:500; margin:0; cursor:pointer; }
+.gm-tx-opt input { margin:0; }
+.gm-modal-tx .gm-btn-ok { background:#15803d; }
+.gm-modal-tx .gm-btn-ok:hover { background:#166534; }
 .gm-tabs { display:flex; gap:.4rem; margin-bottom:.6rem; }
 .gm-tabs button { flex:1; padding:.5rem .6rem; border:1px solid var(--bdr); border-radius:.45rem; background:#fff;
                   font-size:1.4rem; font-weight:700; color:var(--ink2); cursor:pointer; }
@@ -322,6 +328,8 @@
     {{-- Muncul saat ada barang dicentang --}}
     <div class="bulk" id="gmBulkBar">
         <span class="info" id="gmBulkCount"></span>
+        <button type="button" class="gb sm" id="gmBulkTxBtn" onclick="gmOpenTx()"
+            title="Salin daftar barang yang dicentang sebagai teks WhatsApp (bisa diedit dulu)">Copy Teks WA (<span id="gmBulkTxN">0</span>)</button>
         @if($bolehSidak)
         <button type="button" class="gb sm" id="gmBulkCekBtn" onclick="gmOpenCek()"
             title="Buat daftar cek stok fisik (Sidak). Bisa dicek langsung di HP atau dikirim ke pegawai lewat WA.">Tugas Cek Stok (<span id="gmBulkCekN">0</span>)</button>
@@ -414,6 +422,39 @@
     <input type="hidden" name="reason" id="gmBulkFormReason">
     <div id="gmBulkFormIds"></div>
 </form>
+
+{{-- ═══════════════════════════════════════════════════════════════════ --}}
+{{-- MODAL COPY TEKS WA — daftar barang yang dicentang (semua status)    --}}
+{{-- ═══════════════════════════════════════════════════════════════════ --}}
+<div class="gm-modal-overlay gm-modal-tx" id="gmTxModal">
+    <div class="gm-modal gm-modal-wide" style="max-width:600px">
+        <div class="gm-modal-hd">
+            <h3>📋 Copy Teks WA</h3>
+            <button class="gm-modal-close" type="button" onclick="gmCloseTx()">✕</button>
+        </div>
+        <div class="gm-modal-bd">
+            <label class="gm-modal-lbl" for="gmTxJudul">Judul</label>
+            <input class="gm-modal-inp" id="gmTxJudul" maxlength="120">
+            <div class="gm-tx-opt" id="gmTxOpt">
+                <label><input type="checkbox" data-o="kode"> Kode</label>
+                <label><input type="checkbox" data-o="status"> Status</label>
+                <label><input type="checkbox" data-o="stok"> Stok</label>
+                <label><input type="checkbox" data-o="jual"> Terjual periode ini</label>
+                <label><input type="checkbox" data-o="laku"> Terakhir laku</label>
+                <label><input type="checkbox" data-o="saran"> Saran</label>
+                @if($lihatModal)
+                <label><input type="checkbox" data-o="nilai"> Nilai stok</label>
+                @endif
+            </div>
+            <div class="gm-sub" style="margin-bottom:.5rem">Urutan sama seperti tabel. Teks bisa diedit dulu; mengubah judul atau pilihan di atas menyusun ulang teksnya.</div>
+            <textarea class="gm-wa-ta" id="gmTxText"></textarea>
+        </div>
+        <div class="gm-modal-ft">
+            <button type="button" class="gm-btn-cancel" onclick="gmCloseTx()">Tutup</button>
+            <button type="button" class="gm-btn-ok" id="gmTxCopyBtn" onclick="gmCopyTx()">📋 Copy Teks</button>
+        </div>
+    </div>
+</div>
 
 @if($adaKolomBaru)
 {{-- ═══════════════════════════════════════════════════════════════════ --}}
@@ -956,9 +997,10 @@
             if (g.io) aksi.push('<form method="POST" action="' + _baseUrl + '/' + g.id + '/batal-obral" onsubmit="return confirm(\'Batalkan obral barang ini? Harga jual kembali normal dan barang bisa disarankan order lagi.\')">' +
                 '<input type="hidden" name="_token" value="' + _csrf + '"><button class="gb sm" type="submit">Batal Obral</button></form>');
             if (g.status === 'at_risk') aksi.push('<span class="sub" style="color:#3C3489" title="Riwayat 12 bulan: ' + (g.trx_lt || 0) + ' transaksi. Jangan discontinue sebelum dicek manual.">Jangan dihapus</span>');
-            var bisaCentang = g.co || g.cd || g.cc || g.io;
+            // Semua baris bisa dicentang (Copy Teks WA berlaku untuk semua status);
+            // tombol aksi lain di bar hanya menghitung barang yang memenuhi syaratnya.
             return '<tr>' +
-                '<td class="c">' + (bisaCentang ? '<input type="checkbox" class="gm-pick" data-id="' + g.id + '"' + (picked[g.id] ? ' checked' : '') + '>' : '') + '</td>' +
+                '<td class="c"><input type="checkbox" class="gm-pick" data-id="' + g.id + '"' + (picked[g.id] ? ' checked' : '') + '></td>' +
                 '<td class="muted">' + (from + i + 1) + '</td>' +
                 '<td><div class="nm">' + esc(g.nama) + '</div><div class="sub">' + meta + musim + '</div>' + info + '</td>' +
                 (showStatus ? '<td><span class="bd" style="background:' + s.bg + ';color:' + s.fg + '">' + esc(g.sl || s.l) + '</span></td>' : '') +
@@ -1020,6 +1062,7 @@
         bar.classList.toggle('on', dipilih.length > 0);
         $('gmBulkCount').innerHTML = '<b>' + dipilih.length + '</b> barang dipilih · nilai stok <b>' + jt(nilai) + '</b>';
         var counts = {
+            Tx: dipilih.length,
             Obral: gmCheckedIds('data-can-obral').length, Disc: gmCheckedIds('data-can-disc').length,
             Cek: gmCheckedIds('data-can-cek').length, Label: gmCheckedIds('data-is-obral').length, Wa: gmCheckedIds('data-is-obral').length
         };
@@ -1497,6 +1540,78 @@
         gmCopyText(document.getElementById('gmWaText').value, document.getElementById('gmWaCopyBtn'));
     };
 
+    /* ── Copy teks WA (semua barang yang dicentang, status apa pun) ── */
+    var TX_KEY  = 'gmTxOpsi';   // pilihan isi teks diingat di browser ini
+    var _txRows = [];
+    function gmTxJudulBawaan() {
+        var apa = [st.status === 'all' ? 'Daftar Barang' : ST[st.status].l];
+        if (st.saran) apa.push(saranLabel(st.saran));
+        var kat = st.kat && $('gmKat').selectedOptions[0];
+        if (kat) apa.push(kat.textContent.trim());
+        return apa.join(' · ');
+    }
+    function gmTxOpsi() {
+        var o = {};
+        document.querySelectorAll('#gmTxOpt input[data-o]').forEach(function (c) { o[c.dataset.o] = c.checked; });
+        return o;
+    }
+    function gmTxBuild() {
+        var o = gmTxOpsi();
+        var judul = $('gmTxJudul').value.trim();
+        var lines = [];
+        if (judul) lines.push('📋 *' + judul + '*');
+        lines.push('📅 ' + new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+        if (o.jual) lines.push('Terjual = penjualan ' + tgl(GM.start, false) + ' – ' + tgl(GM.end) + ' (' + GM.days + ' hari)');
+        lines.push('');
+        _txRows.forEach(function (g, i) {
+            // Satuan yang diawali angka ("5 Kg") diberi kurung supaya tidak menempel ke jumlahnya.
+            var sat = !g.sat ? '' : /^\d/.test(g.sat) ? ' (' + g.sat + ')' : ' ' + g.sat;
+            var stok = g.stok || 0, d = [];
+            lines.push((i + 1) + '. *' + String(g.nama || '').trim() + '*' + (o.kode && g.kode ? ' (' + g.kode + ')' : ''));
+            if (o.status) d.push(g.sl || (ST[g.status] ? ST[g.status].l : g.status));
+            if (o.stok)   d.push(stok > 0 ? 'stok ' + nf.format(stok) + sat : 'stok habis');
+            if (o.nilai && stok > 0) d.push('nilai Rp' + rp(g.nv));
+            if (o.jual)   d.push('terjual ' + nf.format(g.qty || 0) + sat);
+            if (o.laku)   d.push(g.dst == null || g.dst >= 999 ? 'belum pernah laku'
+                                 : g.dst === 0 ? 'terakhir laku hari ini' : 'terakhir laku ' + lama(g.dst) + ' lalu');
+            if (d.length) lines.push('   ' + d.join(' · '));
+            if (o.saran && g.rec) lines.push('   ➜ ' + (REC_LABEL[g.rec] || g.rec));
+        });
+        lines.push('', '_Total: ' + nf.format(_txRows.length) + ' barang_');
+        return lines.join('\n');
+    }
+    window.gmOpenTx = function () {
+        _txRows = _rows.filter(function (g) { return picked[g.id]; });
+        if (!_txRows.length) return;
+        var simpan = {};
+        try { simpan = JSON.parse(localStorage.getItem(TX_KEY) || '{}') || {}; } catch (e) {}
+        var bawaan = { kode: true, stok: true, jual: false, laku: true, saran: true, nilai: false };
+        document.querySelectorAll('#gmTxOpt input[data-o]').forEach(function (c) {
+            var k = c.dataset.o;
+            // Status per barang hanya perlu kalau tabelnya campuran; selain itu sudah ada di judul.
+            c.checked = k === 'status' ? (st.status === 'all' || st.status === 'kandidat_musim')
+                : (k in simpan ? !!simpan[k] : bawaan[k]);
+        });
+        $('gmTxJudul').value = gmTxJudulBawaan();
+        $('gmTxText').value = gmTxBuild();
+        $('gmTxModal').classList.add('open');
+    };
+    window.gmCloseTx = function () { $('gmTxModal').classList.remove('open'); };
+    window.gmCopyTx = function () {
+        if (!_txRows.length) return;
+        gmCopyText($('gmTxText').value, $('gmTxCopyBtn'));
+    };
+    $('gmTxOpt').addEventListener('change', function (e) {
+        var k = e.target.dataset && e.target.dataset.o;
+        if (!k) return;
+        if (k !== 'status') {
+            var o = gmTxOpsi(); delete o.status;
+            try { localStorage.setItem(TX_KEY, JSON.stringify(o)); } catch (er) {}
+        }
+        $('gmTxText').value = gmTxBuild();
+    });
+    $('gmTxJudul').addEventListener('input', function () { $('gmTxText').value = gmTxBuild(); });
+
     /* ── Tugas cek stok ─────────────────────────────────────────── */
     var _maxCek = {{ \App\Http\Controllers\Admin\StockInspectionController::MAX_TARGETS }};
     window.gmOpenCek = function () {
@@ -1558,14 +1673,14 @@
     document.getElementById('gmDiscModal').addEventListener('click', function (e) {
         if (e.target === this) gmCloseModal();
     });
-    ['gmBulkModal', 'gmObralModal', 'gmSeasonModal', 'gmLabelModal', 'gmWaModal', 'gmCekModal'].forEach(function (id) {
+    ['gmBulkModal', 'gmObralModal', 'gmSeasonModal', 'gmLabelModal', 'gmWaModal', 'gmCekModal', 'gmTxModal'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.addEventListener('click', function (e) {
             if (e.target === this) this.classList.remove('open');
         });
     });
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') { gmCloseModal(); gmCloseBulkModal(); gmCloseObral(); gmCloseSeason(); gmCloseLabel(); gmCloseWa(); gmCloseCek(); }
+        if (e.key === 'Escape') { gmCloseModal(); gmCloseBulkModal(); gmCloseObral(); gmCloseSeason(); gmCloseLabel(); gmCloseWa(); gmCloseCek(); gmCloseTx(); }
     });
 
     /* ── Mulai ──────────────────────────────────────────────────── */
