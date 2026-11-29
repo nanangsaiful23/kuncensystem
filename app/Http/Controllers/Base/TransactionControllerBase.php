@@ -20,6 +20,7 @@ use App\Models\ReturItem;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Services\StockService;
+use App\Services\VoucherService;
 
 trait TransactionControllerBase
 {
@@ -241,6 +242,56 @@ trait TransactionControllerBase
     }
 
     /**
+     * The voucher is checked again on the server (period, quota, minimum
+     * purchase, per member limit) and its amount recalculated. The cashier
+     * page checks it right before posting, so a difference here means the
+     * voucher changed in between (e.g. the last quota was just used): the
+     * sale is stopped with a message instead of saving another amount than
+     * the one the customer was told.
+     *
+     * @return array [voucher code or null, voucher amount]
+     */
+    private function transactionVoucher(Request $request, $memberId): array
+    {
+        $code   = VoucherService::normalize($request->voucher);
+        $posted = (float) checkNull(unformatNumber($request->voucher_nominal));
+
+        if ($code === '') {
+            if ($posted > 0) {
+                throw ValidationException::withMessages(['voucher' => [
+                    'Ada potongan voucher ' . rupiahShort($posted) . ' tanpa kode voucher. Hapus potongannya atau isi kode vouchernya.',
+                ]]);
+            }
+
+            return [null, 0];
+        }
+
+        // same base as the cashier page: sold lines after their discount, minus the final discount
+        $base = 0;
+        foreach ((array) $request->barcodes as $i => $good_unit_id) {
+            if ($good_unit_id != null) {
+                $base += (float) checkNull(unformatNumber($request->sums[$i] ?? 0));
+            }
+        }
+        $base -= (float) checkNull(unformatNumber($request->total_discount_price));
+
+        $result = (new VoucherService)->check($code, $base, $memberId, true);
+
+        if (! $result['ok']) {
+            throw ValidationException::withMessages(['voucher' => [$result['message'] . ' Transaksi belum disimpan.']]);
+        }
+
+        if (abs($result['nominal'] - $posted) > 0.009) {
+            throw ValidationException::withMessages(['voucher' => [
+                'Potongan voucher ' . $result['voucher']->code . ' seharusnya ' . rupiahShort($result['nominal'])
+                . ', bukan ' . rupiahShort($posted) . '. Cek ulang voucher lalu proses lagi. Transaksi belum disimpan.',
+            ]]);
+        }
+
+        return [$result['voucher']->code, $result['nominal']];
+    }
+
+    /**
      * $soldAt: only the Kasir HP API passes it (a sale made offline and sent
      * later). Journals, details and the transaction are then dated on the day
      * of the sale instead of the day it reached the server. Desktop callers
@@ -289,8 +340,7 @@ trait TransactionControllerBase
         $data_transaction['total_item_price'] = unformatNumber($request->total_item_price);
         $data_transaction['total_discount_price'] = unformatNumber($request->total_discount_price);
         $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
-        $data_transaction['voucher'] = $request->voucher;
-        $data_transaction['voucher_nominal'] = unformatNumber($request->voucher_nominal);
+        [$data_transaction['voucher'], $data_transaction['voucher_nominal']] = $this->transactionVoucher($request, $data_transaction['member_id']);
         // $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         $data_transaction['money_paid'] = unformatNumber($request->money_paid);
         $data_transaction['money_returned'] = unformatNumber($request->money_returned);

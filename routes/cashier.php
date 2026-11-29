@@ -48,6 +48,10 @@ Route::group(['prefix' => 'member'], function () {
 	Route::get('/{start_date}/{end_date}/{sort}/{order}/{pagination}', 'MemberController@index');
 });
 
+Route::group(['prefix' => 'voucher'], function () {
+	Route::get('/searchByCode/{code}', 'VoucherController@searchByCode');
+});
+
 Route::group(['prefix' => 'other-payment'], function () {
 	Route::get('/create', 'OtherPaymentController@create');
 	Route::post('/store', 'OtherPaymentController@store')->name('other-payment.store');

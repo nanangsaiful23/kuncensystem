@@ -71,6 +71,20 @@
     .pos-change { font-size:22px; font-weight:800; text-align:right; padding:4px 8px; border-radius:6px; background:#F0FDF4; color:var(--clr-success); min-height:40px; }
     .pos-change.short { background:#FEF2F2; color:var(--clr-danger); }
     .pos-sum-line { display:flex; justify-content:space-between; font-size:13px; color:var(--clr-muted); padding:1px 2px; }
+    /* ---- voucher ---- */
+    #voucher_code { text-transform:uppercase; }
+    #voucher_code::placeholder { text-transform:none; }
+    .vc-chip { display:none; align-items:center; gap:8px; margin-top:6px; padding:5px 8px; border-radius:6px; background:#F0FDF4; border:1.5px solid #86EFAC; }
+    .vc-chip.short { background:#FFFBEB; border-color:#FCD34D; }
+    .vc-chip .vc-main { flex:1; min-width:0; font-size:13px; color:#166534; line-height:1.3; }
+    .vc-chip.short .vc-main { color:#92400E; }
+    .vc-chip .vc-main b { font-size:14px; }
+    .vc-chip .vc-main small { display:block; color:inherit; opacity:.85; }
+    .vc-chip .vc-amt { flex:none; font-size:16px; font-weight:800; color:#166534; white-space:nowrap; }
+    .vc-chip.short .vc-amt { color:#92400E; }
+    .vc-chip .vc-del { flex:none; border:none; background:transparent; color:#64748B; font-size:20px; line-height:1; padding:0 2px; cursor:pointer; }
+    .vc-chip .vc-del:hover { color:var(--clr-danger); }
+    .vc-msg { display:none; margin-top:5px; font-size:12px; color:var(--clr-danger); line-height:1.3; }
     .btn-submit.big { font-size:18px; padding:12px; }
     /* tombol Proses selalu di paling bawah panel kanan, terpisah dari isian */
     .panel-sidebar.pos #btn-process { margin-top:auto; flex-shrink:0; }

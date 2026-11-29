@@ -27,6 +27,9 @@
         <div class="info-card"><div class="k">Total Harga</div><div class="v">{{ showRupiah($transaction->total_item_price) }}</div></div>
         <div class="info-card"><div class="k">Total Diskon</div><div class="v">{{ showRupiah($transaction->details->sum('discount_price')) }}</div></div>
         <div class="info-card"><div class="k">Potongan Akhir</div><div class="v">{{ showRupiah($transaction->total_discount_price) }}</div></div>
+        @if($transaction->voucher != null)
+          <div class="info-card"><div class="k">Voucher {{ $transaction->voucher }}</div><div class="v">{{ showRupiah($transaction->voucher_nominal) }}</div></div>
+        @endif
         <div class="info-card big"><div class="k">Total Akhir</div><div class="v">{{ showRupiah($transaction->total_sum_price) }}</div></div>
         <div class="info-card"><div class="k">Uang Dibayar</div><div class="v">{{ showRupiah($transaction->money_paid) }}</div></div>
         <div class="info-card"><div class="k">Kembalian</div><div class="v">{{ showRupiah($transaction->money_returned) }}</div></div>

@@ -22,7 +22,7 @@
             </div>
         </div>
         <span id="sr-busy"><i class="fa fa-spinner fa-spin"></i> Mencari...</span>
-        <span class="kbd-hint"><kbd>F2</kbd> cari &middot; <kbd>F3</kbd> / <kbd>&darr;</kbd> ke tabel &middot; <kbd>F6</kbd> jual/retur &middot; <kbd>F8</kbd> bayar &middot; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> proses</span>
+        <span class="kbd-hint"><kbd>F2</kbd> cari &middot; <kbd>F3</kbd> / <kbd>&darr;</kbd> ke tabel &middot; <kbd>F6</kbd> jual/retur &middot; <kbd>F8</kbd> bayar &middot; <kbd>F9</kbd> voucher &middot; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> proses</span>
 
         <div class="sr-panel" id="sr-panel">
             <div class="sr-head">
@@ -132,12 +132,25 @@
                 <div class="pos-sum-line"><span>Potongan per barang</span><span id="show_discount_items">0</span></div>
                 <input type="hidden" name="total_item_price" id="total_item_price" value="0">
                 <input type="hidden" name="total_discount_items_price" id="total_discount_items_price" value="0">
-                <input type="hidden" name="voucher_nominal" value="0">
+                <input type="hidden" name="voucher" id="voucher" value="">
+                <input type="hidden" name="voucher_nominal" id="voucher_nominal" value="0">
                 {{ Form::hidden('type', 'normal') }}
                 <div class="field-row inline-row" style="margin-top:6px">
                     <label for="total_discount_price">Potongan harga akhir</label>
                     <input type="text" name="total_discount_price" class="form-control" id="total_discount_price" value="0" autocomplete="off"
                            style="text-align:right" oninput="recalc()" onblur="fmtField('total_discount_price')">
+                </div>
+                <div class="field-row inline-row" style="margin-top:6px">
+                    <label for="voucher_code">Voucher <kbd>F9</kbd></label>
+                    <input type="text" class="form-control" id="voucher_code" maxlength="40" autocomplete="off" placeholder="Kode voucher, Enter"
+                           onkeydown="onVoucherKey(event)" oninput="$('#vc-msg').hide()">
+                    <button type="button" class="cam-btn" id="vc-btn" onclick="applyVoucher()">Pakai</button>
+                </div>
+                <div class="vc-msg" id="vc-msg"></div>
+                <div class="vc-chip" id="vc-chip">
+                    <div class="vc-main"><b id="vc-code"></b> <span id="vc-label"></span><small id="vc-note"></small></div>
+                    <span class="vc-amt" id="vc-amt"></span>
+                    <button type="button" class="vc-del" onclick="removeVoucher()" title="Hapus voucher" tabindex="-1">&times;</button>
                 </div>
             </div>
 
@@ -322,7 +335,7 @@ function calcRow(k, n){
 }
 
 function recalc(){
-    var item = 0, sum = 0, disc = 0;
+    var item = 0, sum = 0, disc = 0, sale = 0;
     $('#table-transaction tr, #table-retur tr').each(function(){
         var k = String($(this).data('k')), n = $(this).data('n'), s = k + n;
         var t = num($id('total_price-' + s).value), d = num($id('discount-' + s).value);
@@ -330,9 +343,11 @@ function recalc(){
         item += sg * t;
         sum  += sg * (t - d);
         disc += d;
+        if (!k) sale += t - d;
     });
     var fd = num($('#total_discount_price').val());
-    var total = r2(sum - fd);
+    var vn = paintVoucher(r2(sale - fd));
+    var total = r2(sum - fd - vn);
 
     $('#total_item_price').val(fmt(item));
     $('#total_discount_items_price').val(fmt(disc));
@@ -346,6 +361,102 @@ function recalc(){
     var back = paidTxt === '' ? 0 : r2(num(paidTxt) - total);
     $('#money_returned').val(fmt(back));
     $('#show_change').text((back < 0 ? 'Kurang ' : '') + fmt(Math.abs(back))).toggleClass('short', back < 0);
+}
+
+/* ═══════ VOUCHER ═════════════════════════════════════════════════════════
+   Dasar voucher = belanja barang (setelah potongan per barang) - potongan harga akhir; retur tidak ikut.
+   Potongan dihitung ulang di sini setiap keranjang berubah (rumus sama dengan App\Services\VoucherService),
+   lalu dicek sekali lagi ke server tepat sebelum transaksi diproses (kuota, tanggal, member).
+   ═══════════════════════════════════════════════════════════════════════ */
+var VOUCHER = null;        /* {code, type, nominal, min_purchase, max_discount, max_per_member, label, rules} */
+var URL_VOUCHER = "{!! url($role.'/voucher/searchByCode/') !!}/";
+
+function voucherBase(){
+    var sale = 0;
+    $('#table-transaction tr').each(function(){
+        var s = String($(this).data('n'));
+        sale += num($id('total_price-' + s).value) - num($id('discount-' + s).value);
+    });
+    return r2(sale - num($('#total_discount_price').val()));
+}
+function voucherAmount(v, base){
+    if (!v || base <= 0) return 0;
+    if (v.min_purchase > 0 && base < v.min_purchase) return 0;
+    var cut;
+    if (v.type === 'discount') {
+        cut = Math.floor(Math.round(base * v.nominal / 100 * 10000) / 10000);   /* dibulatkan ke bawah ke rupiah penuh */
+        if (v.max_discount > 0) cut = Math.min(cut, v.max_discount);
+    } else {
+        cut = v.nominal;
+    }
+    return r2(Math.max(0, Math.min(cut, base)));
+}
+/* tampilkan voucher terpasang; mengembalikan potongan untuk belanja $base */
+function paintVoucher(base){
+    if (!VOUCHER) { $('#voucher_nominal').val('0'); $('#vc-chip').hide(); return 0; }
+    var vn = voucherAmount(VOUCHER, base), note = VOUCHER.rules || '';
+    var short = false;
+    if (VOUCHER.min_purchase > 0 && base < VOUCHER.min_purchase) {
+        short = true; note = 'Belanja ' + fmt(Math.max(base, 0)) + ', kurang dari minimal ' + fmt(VOUCHER.min_purchase) + ': belum memotong';
+    } else if (VOUCHER.max_per_member > 0 && $('#member_id').val() === '1') {
+        short = true; note = 'Khusus member: pilih member dulu';
+    }
+    $('#voucher_nominal').val(plain(vn));
+    $('#vc-code').text(VOUCHER.code);
+    $('#vc-label').text(VOUCHER.label);
+    $('#vc-note').text(note);
+    $('#vc-amt').text('-' + fmt(vn));
+    $('#vc-chip').css('display', 'flex').toggleClass('short', short);
+    return vn;
+}
+function setVoucher(v){
+    VOUCHER = v;
+    $('#voucher').val(v ? v.code : '');
+    $('#vc-msg').hide();
+    recalc();
+}
+function removeVoucher(){
+    setVoucher(null);
+    $('#voucher_code').focus();
+}
+function showVoucherError(msg){
+    $('#vc-msg').text(msg).show();
+    notify(msg, 'error');
+}
+function checkVoucherAjax(code, onDone, onFail){
+    $.ajax({
+        url: URL_VOUCHER + encodeURIComponent(code),
+        data: { base: plain(voucherBase()), member_id: $('#member_id').val() },
+        dataType: 'json',
+        timeout: 15000,
+        success: onDone,
+        error: onFail
+    });
+}
+function applyVoucher(){
+    var code = $.trim($('#voucher_code').val()).toUpperCase();
+    if (!code) { notify('Ketik kode voucher dulu', 'warning'); $('#voucher_code').focus(); return; }
+    if (!$('#table-transaction tr').length) { notify('Masukkan barang dulu, baru pakai voucher', 'warning'); focusSearch(); return; }
+    var $b = $('#vc-btn').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+    checkVoucherAjax(code, function(r){
+        $b.prop('disabled', false).text('Pakai');
+        if (r && r.ok) {
+            setVoucher(r.voucher);
+            $('#voucher_code').val('');
+            notify(r.message, 'success');
+            $('#money_paid').focus().select();
+        } else {
+            showVoucherError((r && r.message) || 'Voucher tidak bisa dipakai');
+            $('#voucher_code').focus().select();
+        }
+    }, function(){
+        $b.prop('disabled', false).text('Pakai');
+        showVoucherError('Voucher gagal dicek. Periksa koneksi lalu coba lagi.');
+    });
+}
+function onVoucherKey(e){
+    if (e.keyCode === 13) { e.preventDefault(); applyVoucher(); }
+    else if (e.keyCode === 27) { e.preventDefault(); focusSearch(); }
 }
 
 /* ═══════ SARAN NILAI BAYAR: uang pas, lalu pembulatan ke atas (2rb, 5rb, 10rb, 20rb, 50rb, 100rb) ═══ */
@@ -699,6 +810,7 @@ $(document).ready(function(){
         else if (e.keyCode === 114) { e.preventDefault(); focusFirstRow(); }                         // F3 -> tabel
         else if (e.keyCode === 117) { e.preventDefault(); setMode(mode === '' ? 'retur_s' : ''); }   // F6 -> jual/retur
         else if (e.keyCode === 119) { e.preventDefault(); $('#money_paid').focus().select(); }       // F8 -> bayar
+        else if (e.keyCode === 120) { e.preventDefault(); $('#voucher_code').focus().select(); }     // F9 -> voucher
         else if (e.key === '/' && !typing) { e.preventDefault(); focusSearch(); }
         else if (e.ctrlKey && e.keyCode === 13) { e.preventDefault(); submitForm(); }                // Ctrl+Enter -> proses
     }, true);
@@ -712,6 +824,7 @@ function setMember(id, name, keepText){
     $('#mem-tag').text(id === '1' ? 'Umum' : name).toggleClass('picked', id !== '1');
     if (!keepText) $('#member_q').val(id === '1' ? '' : name);
     closeMembers();
+    if (VOUCHER) recalc();      /* voucher khusus member: catatannya ikut berubah */
 }
 function closeMembers(){ mem.open = false; mem.items = []; mem.active = -1; $('#mem-list').hide().empty(); }
 function paintMembers(){
@@ -798,6 +911,7 @@ function submitForm(){
     if (paidTxt === '') { notify('Isi jumlah uang yang dibayar', 'warning'); $('#money_paid').focus(); return; }
     if ($.trim($('#total_discount_price').val()) === '') $('#total_discount_price').val('0');
 
+    recalc();
     var total = num($('#total_sum_price').val());
     if (num(paidTxt) < total && $('#member_id').val() === '1') {
         notify('Uang kurang dari total belanja. Pilih member (hutang) atau perbaiki jumlah bayar.', 'error');
@@ -805,14 +919,49 @@ function submitForm(){
         return;
     }
 
+    if ($.trim($('#voucher_code').val()) !== '' && !VOUCHER) {
+        notify('Kode voucher sudah diketik tapi belum dipakai. Tekan Enter / Pakai, atau kosongkan kolomnya.', 'warning');
+        $('#voucher_code').focus().select();
+        return;
+    }
+
     window._submitting = true;
-    $('#btn-process').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Memproses...');
+    var $btn = $('#btn-process').prop('disabled', true);
+    var unlock = function(){ window._submitting = false; $btn.prop('disabled', false).html('<i class="fa fa-check-circle"></i> Proses Transaksi'); };
+
+    if (!VOUCHER) { sendForm($btn); return; }
+
+    /* voucher dicek sekali lagi ke server: kuota bisa habis, member/keranjang bisa berubah */
+    $btn.html('<i class="fa fa-spinner fa-spin"></i> Cek voucher...');
+    var local = num($('#voucher_nominal').val());
+    checkVoucherAjax(VOUCHER.code, function(r){
+        if (!r || !r.ok) {
+            unlock();
+            showVoucherError(((r && r.message) || 'Voucher tidak bisa dipakai.') + ' Hapus voucher (tanda x) atau perbaiki belanja.');
+            return;
+        }
+        if (Math.abs(num(r.nominal) - local) > 0.009) {
+            setVoucher(r.voucher);
+            unlock();
+            notify('Potongan voucher berubah menjadi ' + fmt(num(r.nominal)) + '. Cek total & uang bayar, lalu proses lagi.', 'warning');
+            $('#money_paid').focus().select();
+            return;
+        }
+        sendForm($btn);
+    }, function(){
+        unlock();
+        showVoucherError('Voucher gagal dicek. Periksa koneksi lalu proses lagi, atau hapus voucher.');
+    });
+}
+
+function sendForm($btn){
+    $btn.html('<i class="fa fa-spinner fa-spin"></i> Memproses...');
 
     tierExpand();      /* baris harga grosir -> satu baris per satuan (PAK5 x 1 + PCS x 1) */
 
     /* semua angka dikirim sebagai angka biasa tanpa pemisah ribuan */
     $('#transaction-form').find('input').filter(function(){
-        return /^(prices|quantities|discounts|sums|total_prices|buy_prices)(retur_s)?\[\]$|^(total_item_price|total_discount_items_price|total_discount_price|total_sum_price|money_paid|money_returned)$/.test(this.name || '');
+        return /^(prices|quantities|discounts|sums|total_prices|buy_prices)(retur_s)?\[\]$|^(total_item_price|total_discount_items_price|total_discount_price|total_sum_price|money_paid|money_returned|voucher_nominal)$/.test(this.name || '');
     }).each(function(){
         if (this.value !== '') this.value = /^quantities/.test(this.name) ? plain(qtyNum(this.value)) : plain(num(this.value));
     });

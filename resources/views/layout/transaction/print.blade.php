@@ -84,7 +84,7 @@
 				@if($transaction->voucher != null)
 					<tr>	
 						<td style="text-align: right !important">
-							<b>Voucher
+							<b>Voucher {{ $transaction->voucher }}
 						</td>
 						<td style="text-align: right !important">
 							<b>-{{ showRupiah(checkNull($transaction->voucher_nominal)) }}

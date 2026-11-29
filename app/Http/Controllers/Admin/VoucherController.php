@@ -26,9 +26,9 @@ class VoucherController extends Controller
         $default['page'] = 'Voucher';
         $default['section'] = 'all';
 
-        $vouchers = $this->indexVoucherBase($pagination);
+        [$vouchers, $used] = $this->indexVoucherBase($pagination);
 
-        return view('admin.layout.page', compact('default', 'vouchers', 'pagination'));
+        return view('admin.layout.page', compact('default', 'vouchers', 'used', 'pagination'));
     }
 
     public function create()
@@ -46,19 +46,14 @@ class VoucherController extends Controller
     {
         $voucher = $this->storeVoucherBase($request);
 
-        session(['alert' => 'add', 'data' => 'Voucher barang']);
+        session(['alert' => 'add', 'data' => 'Voucher']);
 
         return redirect('/admin/voucher/' . $voucher->id . '/detail');
     }
 
-    public function searchByCode($code)
+    public function searchByCode($code, Request $request)
     {
-        [$voucher, $message] = $this->searchByCodeVoucherBase($code);
-
-        return response()->json([
-            "voucher"  => $voucher,
-            "message"  => $message
-        ], 200);
+        return response()->json($this->searchByCodeVoucherBase($code, $request), 200);
     }
 
     public function detail($voucher_id)
@@ -69,9 +64,9 @@ class VoucherController extends Controller
         $default['page'] = 'Voucher';
         $default['section'] = 'detail';
 
-        $voucher = Voucher::find($voucher_id);
+        [$voucher, $usedTotal, $usedNominal, $recent] = $this->detailVoucherBase($voucher_id);
 
-        return view('admin.layout.page', compact('default', 'voucher'));
+        return view('admin.layout.page', compact('default', 'voucher', 'usedTotal', 'usedNominal', 'recent'));
     }
 
     public function edit($voucher_id)
@@ -82,7 +77,7 @@ class VoucherController extends Controller
         $default['page'] = 'Voucher';
         $default['section'] = 'edit';
 
-        $voucher = Voucher::find($voucher_id);
+        $voucher = Voucher::findOrFail($voucher_id);
 
         return view('admin.layout.page', compact('default', 'voucher'));
     }
@@ -91,7 +86,7 @@ class VoucherController extends Controller
     {
         $voucher = $this->updateVoucherBase($voucher_id, $request);
 
-        session(['alert' => 'edit', 'data' => 'Voucher barang']);
+        session(['alert' => 'edit', 'data' => 'Voucher']);
 
         return redirect('/admin/voucher/' . $voucher->id . '/detail');
     }
@@ -100,8 +95,8 @@ class VoucherController extends Controller
     {
         $this->deleteVoucherBase($voucher_id);
 
-        session(['alert' => 'delete', 'data' => 'Voucher barang']);
+        session(['alert' => 'delete', 'data' => 'Voucher']);
 
-        return redirect('/admin/voucher/all/10');
+        return redirect('/admin/voucher/all');
     }
 }

@@ -8,19 +8,19 @@
         <div class="box">
           <div class="box-header">
             <h3 class="box-title"> {{ $default['page_name'] }}</h3>
-            @include('layout.search-form')
+            <a href="{{ url($role . '/voucher/create') }}" class="btn btn-sm pull-right" style="background:#0F766E; color:white"><i class="fa fa-plus"></i> Tambah Voucher</a>
           </div>
           <div class="box-body" style="overflow-x:scroll; color: black !important">
             <table id="example1" class="table table-bordered table-striped">
               <thead>
               <tr>
                 <th>Kode</th>
-                <th>Start Period</th>
-                <th>End Period</th>
-                <th>Kuota</th>
-                <th>Tipe</th>
-                <th>Nominal</th>
-                <th>Aktif</th>
+                <th>Nama</th>
+                <th>Potongan</th>
+                <th>Syarat</th>
+                <th>Berlaku</th>
+                <th class="center">Terpakai</th>
+                <th>Status</th>
                 <th class="center">Detail</th>
                 <th class="center">Ubah</th>
                 @if($role == 'admin')
@@ -30,14 +30,29 @@
               </thead>
               <tbody id="table-good">
                 @foreach($vouchers as $voucher)
-                  <tr @if($voucher->is_valid == 1) style='background-color: #DADDB1' @endif>
-                    <td>{{ $voucher->code }}</td>
-                    <td>{{ displayDate($voucher->start_period) }}</td>
-                    <td>{{ displayDate($voucher->end_period) }}</td>
-                    <td>{{ $voucher->quota }}</td>
-                    <td>{{ $voucher->type }}</td>
-                    <td>{{ $voucher->nominal }}</td>
-                    <td>@if($voucher->is_valid == 1) Aktif @else Non Aktif @endif</td>
+                  <?php
+                    $pakai = $used[strtoupper($voucher->code)] ?? 0;
+                    $today = date('Y-m-d');
+                    if (! $voucher->is_valid) {
+                        [$status, $warna] = ['Nonaktif', '#94A3B8'];
+                    } elseif ($voucher->end_period && $today > $voucher->end_period) {
+                        [$status, $warna] = ['Berakhir', '#94A3B8'];
+                    } elseif ($voucher->start_period && $today < $voucher->start_period) {
+                        [$status, $warna] = ['Belum mulai', '#D97706'];
+                    } elseif ($voucher->quota > 0 && $pakai >= $voucher->quota) {
+                        [$status, $warna] = ['Kuota habis', '#DC2626'];
+                    } else {
+                        [$status, $warna] = ['Berlaku', '#059669'];
+                    }
+                  ?>
+                  <tr>
+                    <td><b>{{ $voucher->code }}</b></td>
+                    <td>{{ $voucher->name }}</td>
+                    <td>{{ $voucher->label() }}</td>
+                    <td>{{ $voucher->rulesText() ?: '-' }}</td>
+                    <td style="white-space:nowrap">{{ $voucher->start_period ? displayDate($voucher->start_period) : '-' }}<br>s/d {{ $voucher->end_period ? displayDate($voucher->end_period) : '-' }}</td>
+                    <td class="center">{{ $pakai }}{{ $voucher->quota > 0 ? ' / ' . $voucher->quota : '' }}</td>
+                    <td><span class="label" style="background: {{ $warna }}">{{ $status }}</span></td>
                     <td class="center"><a href="{{ url($role . '/voucher/' . $voucher->id . '/detail') }}"><i class="fa fa-hand-o-right tosca" aria-hidden="true"></i></a></td>
                     <td class="center"><a href="{{ url($role . '/voucher/' . $voucher->id . '/edit') }}"><i class="fa fa-file orange" aria-hidden="true"></i></a></td>
                     @if($role == 'admin')
@@ -54,35 +69,17 @@
                     @endif
                   </tr>
                 @endforeach
-              </tbody>
-              <div id="renderField">
-                @if($pagination != 'all')
-                  {{ $vouchers->render() }}
+                @if(count($vouchers) == 0)
+                  <tr><td colspan="10" class="center">Belum ada voucher.</td></tr>
                 @endif
-              </div>
+              </tbody>
             </table>
+            @if($pagination != 'all')
+              {{ $vouchers->render() }}
+            @endif
           </div>
         </div>
       </div>
     </div>
   </section>
 </div>
-
-@section('js-addon')
-  <script type="text/javascript">
-    $(document).ready(function(){
-      
-        $("#search-input").keyup( function(e){
-          if(e.keyCode == 13)
-          {
-            ajaxFunction();
-          }
-        });
-
-        $("#search-btn").click(function(){
-            ajaxFunction();
-        });
-
-    });
-  </script>
-@endsection
