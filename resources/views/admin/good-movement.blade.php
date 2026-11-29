@@ -328,11 +328,8 @@
     {{-- Muncul saat ada barang dicentang --}}
     <div class="bulk" id="gmBulkBar">
         <span class="info" id="gmBulkCount"></span>
-<<<<<<< HEAD
         <button type="button" class="gb sm" id="gmBulkTxBtn" onclick="gmOpenTx()"
             title="Salin daftar barang yang dicentang sebagai teks WhatsApp (bisa diedit dulu)">Copy Teks WA (<span id="gmBulkTxN">0</span>)</button>
-=======
->>>>>>> 30becc6a122b55c6550bf48ace496a938bfbc408
         @if($bolehSidak)
         <button type="button" class="gb sm" id="gmBulkCekBtn" onclick="gmOpenCek()"
             title="Buat daftar cek stok fisik (Sidak). Bisa dicek langsung di HP atau dikirim ke pegawai lewat WA.">Tugas Cek Stok (<span id="gmBulkCekN">0</span>)</button>
@@ -1000,16 +997,10 @@
             if (g.io) aksi.push('<form method="POST" action="' + _baseUrl + '/' + g.id + '/batal-obral" onsubmit="return confirm(\'Batalkan obral barang ini? Harga jual kembali normal dan barang bisa disarankan order lagi.\')">' +
                 '<input type="hidden" name="_token" value="' + _csrf + '"><button class="gb sm" type="submit">Batal Obral</button></form>');
             if (g.status === 'at_risk') aksi.push('<span class="sub" style="color:#3C3489" title="Riwayat 12 bulan: ' + (g.trx_lt || 0) + ' transaksi. Jangan discontinue sebelum dicek manual.">Jangan dihapus</span>');
-<<<<<<< HEAD
             // Semua baris bisa dicentang (Copy Teks WA berlaku untuk semua status);
             // tombol aksi lain di bar hanya menghitung barang yang memenuhi syaratnya.
             return '<tr>' +
                 '<td class="c"><input type="checkbox" class="gm-pick" data-id="' + g.id + '"' + (picked[g.id] ? ' checked' : '') + '></td>' +
-=======
-            var bisaCentang = g.co || g.cd || g.cc || g.io;
-            return '<tr>' +
-                '<td class="c">' + (bisaCentang ? '<input type="checkbox" class="gm-pick" data-id="' + g.id + '"' + (picked[g.id] ? ' checked' : '') + '>' : '') + '</td>' +
->>>>>>> 30becc6a122b55c6550bf48ace496a938bfbc408
                 '<td class="muted">' + (from + i + 1) + '</td>' +
                 '<td><div class="nm">' + esc(g.nama) + '</div><div class="sub">' + meta + musim + '</div>' + info + '</td>' +
                 (showStatus ? '<td><span class="bd" style="background:' + s.bg + ';color:' + s.fg + '">' + esc(g.sl || s.l) + '</span></td>' : '') +
@@ -1071,10 +1062,7 @@
         bar.classList.toggle('on', dipilih.length > 0);
         $('gmBulkCount').innerHTML = '<b>' + dipilih.length + '</b> barang dipilih · nilai stok <b>' + jt(nilai) + '</b>';
         var counts = {
-<<<<<<< HEAD
             Tx: dipilih.length,
-=======
->>>>>>> 30becc6a122b55c6550bf48ace496a938bfbc408
             Obral: gmCheckedIds('data-can-obral').length, Disc: gmCheckedIds('data-can-disc').length,
             Cek: gmCheckedIds('data-can-cek').length, Label: gmCheckedIds('data-is-obral').length, Wa: gmCheckedIds('data-is-obral').length
         };
