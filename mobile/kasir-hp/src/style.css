@@ -251,10 +251,32 @@ html, body, #app, .view { height: 100%; }
 .pin { text-align: center; padding-top: 10px; }
 .pin-title { font-size: 20px; font-weight: 700; }
 .pin-sub { color: var(--muted); }
-.pin-dots { display: flex; justify-content: center; margin: 22px 0 8px; min-height: 18px; }
+.pin-dots { display: flex; justify-content: center; align-items: center; margin: 18px 0 2px; min-height: 30px; }
 .pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--primary); display: inline-block; }
 .pin-dots i.on { background: var(--primary); }
+.pin-dots i.d {
+  width: auto; height: auto; min-width: 16px; border: 0; border-radius: 0;
+  font-style: normal; font-size: 26px; font-weight: 700; line-height: 30px; color: var(--text);
+}
+.pin-eye {
+  display: inline-flex; align-items: center; padding: 6px 12px; border: 0; background: transparent;
+  color: var(--primary); font-weight: 600; font-size: 14px; cursor: pointer;
+}
+.pin-eye svg { width: 18px; height: 18px; margin-right: 6px; }
 .pin-err { min-height: 24px; }
+.pin.locked .pin-keys button { opacity: 0.4; }
+.pin-foot { max-width: 320px; margin: 16px auto 0; }
+.pin-foot .hint { margin-top: 6px; }
+
+/* Kolom password dengan tombol mata (lihat / sembunyikan). */
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 52px; }
+.pw-eye {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 50px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+}
+.pw-eye[aria-pressed='true'] { color: var(--primary); }
 .pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 320px; margin: 10px auto 0; }
 .pin-keys button {
   height: 64px; border-radius: 14px; border: 1px solid var(--line); background: #fff;

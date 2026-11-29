@@ -11,7 +11,7 @@ import { printTest } from '../sales.js';
 import { mountStatus, CONN_LABEL } from '../status.js';
 import { bus } from '../bus.js';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.5';
 
 export function pengaturanView(root) {
   const backTo = session.cashier ? 'kasir' : goodsCount() ? 'lock' : 'download';
