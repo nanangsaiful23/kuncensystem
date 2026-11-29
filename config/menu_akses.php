@@ -276,6 +276,11 @@ return [
                 'grup' => 'Laporan', 'label' => 'Rekomendasi Reorder',
                 'bawaan' => $superadmin, 'paths' => ['reports/reorder', 'reports/reorder/*'],
             ],
+            'laporan.efisiensi_belanja' => [
+                'grup' => 'Laporan', 'label' => 'Efisiensi Belanja',
+                'catatan' => 'belanja tiap bulan dinilai dari status barang saat dibeli (Fast/Slow/Dead), tren modal tertahan',
+                'bawaan' => $superadmin, 'paths' => ['reports/purchase-efficiency', 'reports/purchase-efficiency/*'],
+            ],
             'laporan.sering_hilang' => [
                 'grup' => 'Laporan', 'label' => 'Barang Sering Hilang',
                 'catatan' => 'barang yang kurang di stock opname: berapa kali, berapa rupiah',

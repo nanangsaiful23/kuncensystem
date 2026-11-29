@@ -445,6 +445,9 @@
       @if(canMenu('laporan.reorder'))
         <li class="{{ Request::is('admin/reports/reorder*') ? 'active' : '' }}"><a href="{{ route('admin.reports.reorder') }}"><i class="fa fa-truck"></i> Rekomendasi Reorder</a></li>
       @endif
+      @if(canMenu('laporan.efisiensi_belanja'))
+        <li class="{{ Request::is('admin/reports/purchase-efficiency*') ? 'active' : '' }}"><a href="{{ route('admin.reports.purchase-efficiency') }}"><i class="fa fa-balance-scale"></i> Efisiensi Belanja</a></li>
+      @endif
       @if(canMenu('laporan.sering_hilang'))
         <li class="{{ Request::is('admin/reports/lost-goods*') ? 'active' : '' }}"><a href="{{ route('admin.reports.lost-goods') }}"><i class="fa fa-line-chart"></i> Barang Sering Hilang</a></li>
       @endif

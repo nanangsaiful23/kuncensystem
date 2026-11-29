@@ -22,6 +22,9 @@ Route::get('/reports/movement', 'GoodMovementController@index')->name('reports.m
 Route::get('/reports/reorder', 'ReorderController@index')->name('reports.reorder');
 Route::get('/reports/reorder/export', 'ReorderController@export')->name('reports.reorder.export');
 Route::get('/reports/lost-goods', 'LostGoodsController@index')->name('reports.lost-goods');
+Route::get('/reports/purchase-efficiency', 'PurchaseEfficiencyController@index')->name('reports.purchase-efficiency');
+Route::post('/reports/purchase-efficiency/catat', 'PurchaseEfficiencyController@catat')->name('reports.purchase-efficiency.catat');
+Route::post('/reports/purchase-efficiency/hitung-ulang', 'PurchaseEfficiencyController@hitungUlang')->name('reports.purchase-efficiency.hitung-ulang');
 
  
 // Route::get('/reports/movement','GoodMovementController@index')->name('admin.reports.movement');

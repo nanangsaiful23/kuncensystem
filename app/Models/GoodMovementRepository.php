@@ -337,7 +337,7 @@ class GoodMovementRepository
      * bulan kalender: ['trx' => int, 'qty' => float (satuan terkecil),
      * 'last' => datetime, 'bulan' => ['2026-03' => qty, ...]].
      */
-    private function longTermPerGood(Carbon $now): array
+    public function longTermPerGood(Carbon $now): array
     {
         $bulanExpr = "DATE_FORMAT(transactions.created_at, '%Y-%m')";
         $rows = $this->salesPerGood($now->copy()->subMonths(self::LONG_TERM_MONTHS), $now->copy())
@@ -481,7 +481,7 @@ class GoodMovementRepository
     }
 
     /** Tanggal yang paling akhir dari dua tanggal (null diabaikan). */
-    private function latest($a, $b)
+    public function latest($a, $b)
     {
         if (! $a) {
             return $b ?: null;
@@ -1138,7 +1138,7 @@ class GoodMovementRepository
         return array_values(array_unique(array_filter(array_map('intval', $goodIds))));
     }
 
-    private function classify(int $totalTrx, int $daysSinceTrx, float $stok, int $totalTrxLT, int $minFast, ?int $daysSinceLoading): array
+    public function classify(int $totalTrx, int $daysSinceTrx, float $stok, int $totalTrxLT, int $minFast, ?int $daysSinceLoading): array
     {
         if ($totalTrx >= $minFast && $daysSinceTrx <= self::ACTIVE_LAST_TRX_DAYS) {
             return ['status' => 'fast', 'label' => 'Fast Moving', 'color' => 'green'];
