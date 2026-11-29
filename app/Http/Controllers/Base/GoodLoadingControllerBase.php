@@ -450,6 +450,17 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                     }
 
                     $good->update($data_good);
+
+                    // Barang discontinued yang di-loading lagi (mis. barang musiman) otomatis aktif kembali.
+                    // Loading & transaksi internal tidak dihitung: barangnya langsung terpakai, stok tidak bertambah.
+                    if ($type != 'transaction-internal' && $good->is_discontinued && $data_detail['real_quantity'] > 0) {
+                        $good->update([
+                            'is_discontinued'     => 0,
+                            'discontinued_at'     => null,
+                            'discontinued_reason' => null,
+                            'discontinued_by'     => null,
+                        ]);
+                    }
                 }
             }
 

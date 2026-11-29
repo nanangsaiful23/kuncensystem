@@ -89,6 +89,46 @@ class GoodLoadingNumberTest extends StockTestCase
         $this->assertSame(3.5, $this->stock($gula));
     }
 
+    private function discontinue(int $goodId): void
+    {
+        DB::table('goods')->where('id', $goodId)->update([
+            'is_discontinued' => 1, 'discontinued_at' => now(), 'discontinued_reason' => 'Barang musiman', 'discontinued_by' => 1,
+        ]);
+    }
+
+    public function test_loading_a_discontinued_good_makes_it_active_again(): void
+    {
+        [$terompet, $terompetPcs] = $this->makeGood('Terompet', 5000, 8000);
+        [$sabun, $sabunPcs] = $this->makeGood('Sabun', 10000, 12000);
+        $this->load($sabunPcs, 1, 10000); // the store compares with the last loading
+        $this->discontinue($terompet);
+
+        $this->actingAs($this->admin('supervisor'), 'admin')
+             ->post('/admin/good-loading/normal/store', $this->loadingForm([[$terompet, $terompetPcs, '10', '5.000', '8.000']], '50.000'))
+             ->assertRedirect()->assertSessionHasNoErrors();
+
+        $good = DB::table('goods')->where('id', $terompet)->first();
+        $this->assertSame(0, (int) $good->is_discontinued);
+        $this->assertNull($good->discontinued_at);
+        $this->assertNull($good->discontinued_reason);
+        $this->assertNull($good->discontinued_by);
+        $this->assertSame(10.0, $this->stock($terompet));
+    }
+
+    public function test_loading_and_internal_transaction_keeps_a_good_discontinued(): void
+    {
+        [$terompet, $terompetPcs] = $this->makeGood('Terompet', 5000, 8000);
+        [$sabun, $sabunPcs] = $this->makeGood('Sabun', 10000, 12000);
+        $this->load($sabunPcs, 1, 10000);
+        $this->discontinue($terompet);
+
+        $this->actingAs($this->admin('supervisor'), 'admin')
+             ->post('/admin/good-loading/transaction-internal/store', $this->loadingForm([[$terompet, $terompetPcs, '2', '5.000', '8.000']], '10.000'))
+             ->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(1, (int) DB::table('goods')->where('id', $terompet)->value('is_discontinued'));
+    }
+
     public function test_new_good_from_the_loading_page_accepts_indonesian_prices(): void
     {
         DB::table('units')->insert(['code' => 'PCS', 'name' => 'pcs', 'quantity' => '1', 'base' => 'pcs']);
