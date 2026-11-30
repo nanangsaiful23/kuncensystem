@@ -84,7 +84,9 @@
 			<div class="muted" id="start-note" style="margin-top: 8px;"></div>
 			<div class="muted" style="margin-top: 4px;">
 				Bisa juga klik kotak di gambar lembar. Kotak berarsir dianggap sudah terpakai dan tidak dicetak.
-				Tiap barang = 2 label bersebelahan (kiri barcode garis, kanan QR). Kalau di ujung baris sisa 1 kotak, kotak itu dilewati supaya pasangannya tidak terpisah.
+				Tiap barang = 2 label bersebelahan (kiri barcode garis, kanan QR). Kotak kolom 9 yang tersisa di ujung baris diisi pasangan atas-bawah
+				(barcode di atas, QR di bawahnya), jadi semua kotak terpakai dan pasangan tidak terpisah.
+				Baris 14 bawahnya terpotong printer, jadi isinya dinaikkan dan sedikit diperkecil.
 			</div>
 		</div>
 
@@ -137,34 +139,60 @@
 	function barSpec(item) { return { kind: 'c128', mod: 0.254, withName: true, item: item }; }
 	function qrSpec(item) { return { kind: 'qr', mod: 0.30, maxSize: 6.3, item: item }; }
 
+	// Posisi mulai. top = kotak kolom terakhir di baris ini sudah terpakai oleh pasangan atas-bawah
+	// dari baris di atasnya (hanya dari posisi tersimpan setelah cetak).
 	var saved = readJson(NEXT_KEY);
-	var start = { r: saved.r || 1, c: saved.c || 1 };
+	var start = { r: saved.r || 1, c: saved.c || 1, top: !!saved.top };
 	var fromSaved = !!saved.r;
 	var lastResult = null;
 
 	function readJson(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }
 	function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-	function lastRow(g) { return clamp(Math.round(S.lastRow || g.R), 1, g.R); }
+	// Tinggi isi label per baris: baris paling bawah dimampatkan karena bawahnya terpotong printer.
+	function useH(g, r) { return r === g.R ? Math.min(g.H, Math.max(0, num(S.lastRowH, L.DEF.lastRowH))) : g.H; }
+	function rowOk(g, r) { return useH(g, r) >= 3; }
+	function lastRow(g) { return rowOk(g, g.R) ? g.R : Math.max(1, g.R - 1); }
 
-	/** Susun pasangan label: kiri barcode, kanan QR; lanjut ke lembar berikutnya bila penuh. */
+	/**
+	 * Susun pasangan label: kiri barcode, kanan QR. Kotak kolom terakhir yang tersisa sendirian di ujung
+	 * baris (9 kolom = ganjil) dipasangkan atas-bawah dengan kotak di bawahnya: barcode di atas, QR di
+	 * bawah. Jadi satu lembar terisi semua dan pasangan tidak pernah terpisah. Lanjut ke lembar berikutnya bila penuh.
+	 */
 	function layout() {
 		var g = L.geometry(S), C = g.C, last = lastRow(g);
 		var r = clamp(start.r, 1, last), c = clamp(start.c, 1, C);
-		var sheets = [{ labels: [], startR: r, startC: c }], pairs = 0;
+		var top = !!start.top && r === start.r && c < C;
+		var sheets = [{ labels: [], startR: r, startC: c, top: top }], pairs = 0;
 		if (C < 2) return { g: g, sheets: sheets, pairs: 0, error: 'Butuh minimal 2 kolom untuk sepasang label.' };
+
+		// Tempat pasangan di posisi (r, c): 'h' = mendatar (c, c+1), 'v' = atas-bawah di kolom terakhir, null = tidak muat.
+		function fits(r, c, top) {
+			if (c + 1 <= (top ? C - 1 : C)) return 'h';
+			if (c === C && !top && r + 1 <= last) return 'v';
+			return null;
+		}
 		ITEMS.forEach(function (item) {
 			for (var q = 0; q < item.qty; q++) {
-				if (c + 1 > C) { r++; c = 1; }
-				if (r > last) { sheets.push({ labels: [], startR: 1, startC: 1 }); r = 1; c = 1; }
+				var kind;
+				while (!(kind = fits(r, c, top))) {
+					r++; c = 1; top = false;
+					if (r > last) { sheets.push({ labels: [], startR: 1, startC: 1, top: false }); r = 1; }
+				}
 				var sh = sheets[sheets.length - 1];
-				sh.labels.push({ r: r, c: c, spec: barSpec(item) });
-				sh.labels.push({ r: r, c: c + 1, spec: qrSpec(item) });
-				c += 2;
+				if (kind === 'h') {
+					sh.labels.push({ r: r, c: c, spec: barSpec(item) });
+					sh.labels.push({ r: r, c: c + 1, spec: qrSpec(item) });
+					c += 2;
+				} else {
+					sh.labels.push({ r: r, c: C, spec: barSpec(item) });
+					sh.labels.push({ r: r + 1, c: C, spec: qrSpec(item) });
+					r++; c = 1; top = true;
+				}
 				pairs++;
 			}
 		});
-		if (c + 1 > C) { r++; c = 1; }
-		var next = r > last ? { r: 1, c: 1, fresh: true } : { r: r, c: c, fresh: false };
+		while (r <= last && !fits(r, c, top)) { r++; c = 1; top = false; }
+		var next = r > last ? { r: 1, c: 1, top: false, fresh: true } : { r: r, c: c, top: top, fresh: false };
 		return { g: g, sheets: sheets, pairs: pairs, next: next, last: last };
 	}
 
@@ -173,27 +201,30 @@
 		L.applyPageSize(document.getElementById('page-style'), S.paperW, S.paperH);
 		document.getElementById('derived').innerHTML = L.sheetNotes(S);
 
-		var html = '';
+		var html = '', printed = res.sheets.filter(function (sh) { return sh.labels.length; }).length;
 		res.sheets.forEach(function (sh, si) {
+			// Lembar pertama bisa kosong bila sisa lembarnya tidak muat sepasang pun: tampil, tapi tidak ikut dicetak.
+			var skip = !sh.labels.length && printed > 0, np = skip ? ' no-print' : '';
 			html += '<div class="sheet-title no-print">Lembar ' + (si + 1) + ' dari ' + res.sheets.length
-				+ (si === 0 && (sh.startR > 1 || sh.startC > 1) ? ' (sisa lembar, mulai baris ' + sh.startR + ' kolom ' + sh.startC + ')' : ' (lembar baru)') + '</div>';
-			html += '<div class="sheet" style="width:' + S.paperW + 'mm;height:' + (S.paperH - 0.3) + 'mm;zoom:' + S.zoom + '">'
+				+ (si === 0 && (sh.startR > 1 || sh.startC > 1) ? ' (sisa lembar, mulai baris ' + sh.startR + ' kolom ' + sh.startC + ')' : ' (lembar baru)')
+				+ (skip ? ' <span class="warn">sisa kotaknya tidak muat sepasang, tidak ikut dicetak</span>' : '') + '</div>';
+			html += '<div class="sheet' + np + '" style="width:' + S.paperW + 'mm;height:' + (S.paperH - 0.3) + 'mm;zoom:' + S.zoom + '">'
 				+ '<div class="layer" style="transform:translate(' + S.offX + 'mm,' + S.offY + 'mm)">';
 			for (var r = 1; r <= g.R; r++) {
 				for (var c = 1; c <= g.C; c++) {
-					var cls = 'ghost';
-					if (r > res.last) cls += ' off';
-					else if (si === 0 && (r < sh.startR || (r === sh.startR && c < sh.startC))) cls += ' used';
+					var cls = 'ghost', note = '';
+					if (r > res.last) { cls += ' off'; note = ' (tidak dipakai: terpotong printer)'; }
+					else if (si === 0 && (r < sh.startR || (r === sh.startR && c < sh.startC) || (sh.top && r === sh.startR && c === g.C))) cls += ' used';
+					if (r <= res.last && useH(g, r) < H) note = ' (bawahnya terpotong printer, isi dinaikkan)';
 					if (si === 0 && r <= res.last) cls += ' pick';
 					if (si === 0 && r === sh.startR && c === sh.startC) cls += ' start';
-					html += '<div class="' + cls + '" data-r="' + r + '" data-c="' + c + '" title="Baris ' + r + ', kolom ' + c
-						+ (r > res.last ? ' (tidak dipakai: terpotong printer)' : '') + '"'
+					html += '<div class="' + cls + '" data-r="' + r + '" data-c="' + c + '" title="Baris ' + r + ', kolom ' + c + note + '"'
 						+ ' style="left:' + f(g.left(c)) + 'mm;top:' + f(g.top(r)) + 'mm;width:' + f(W) + 'mm;height:' + f(H) + 'mm"></div>';
 				}
 			}
 			sh.labels.forEach(function (lb) {
 				html += '<div class="lbl" style="left:' + f(g.left(lb.c)) + 'mm;top:' + f(g.top(lb.r)) + 'mm;width:' + f(W) + 'mm;height:' + f(H) + 'mm">'
-					+ L.labelSvg(lb.spec, W, H, lb.r, lb.c, false) + '</div>';
+					+ L.labelSvg(lb.spec, W, H, lb.r, lb.c, false, useH(g, lb.r)) + '</div>';
 			});
 			html += '</div></div>';
 		});
@@ -203,7 +234,7 @@
 		document.getElementById('start-r').value = sh0.startR;
 		document.getElementById('start-c').value = sh0.startC;
 		document.getElementById('summary').innerHTML = res.error ? '<span class="bad">' + esc(res.error) + '</span>'
-			: ITEMS.length + ' barang, ' + res.pairs + ' pasang (' + (res.pairs * 2) + ' label), ' + res.sheets.length + ' lembar.';
+			: ITEMS.length + ' barang, ' + res.pairs + ' pasang (' + (res.pairs * 2) + ' label), ' + printed + ' lembar dicetak.';
 		document.getElementById('start-note').innerHTML = (fromSaved && sh0.startR === saved.r && sh0.startC === saved.c)
 			? 'Mulai dari sisa lembar cetakan sebelumnya. Pakai lembar kosong? Klik <i>Lembar baru</i>.'
 			: (sh0.startR > 1 || sh0.startC > 1 ? 'Label sebelum baris ' + sh0.startR + ' kolom ' + sh0.startC + ' dilewati.' : 'Mulai dari lembar kosong.');
@@ -226,7 +257,7 @@
 		var list = L.FIELDS_SHEET.concat([
 			['offX', 'Geser cetak ke kanan (mm, minus = ke kiri)', 0.1],
 			['offY', 'Geser cetak ke bawah (mm, minus = ke atas)', 0.1],
-			['lastRow', 'Baris terakhir yang dipakai (baris 14 terpotong printer)', 1]
+			['lastRowH', 'Tinggi isi label baris paling bawah (mm, bawahnya terpotong printer; 0 = baris itu tidak dipakai)', 0.1]
 		]);
 		list.forEach(function (fd) {
 			var wrap = document.createElement('div');
@@ -242,7 +273,7 @@
 		reset.innerHTML = '<label>&nbsp;</label><button type="button">Kembalikan angka bawaan</button>';
 		reset.querySelector('button').addEventListener('click', function () {
 			L.FIELDS_SHEET.forEach(function (fd) { S[fd[0]] = L.DEF[fd[0]]; });
-			S.offX = L.DEF.offX; S.offY = L.DEF.offY; S.lastRow = L.DEF.lastRow;
+			S.offX = L.DEF.offX; S.offY = L.DEF.offY; S.lastRowH = L.DEF.lastRowH; delete S.lastRow;
 			L.save(S);
 			location.reload();
 		});
@@ -250,7 +281,10 @@
 	}
 
 	function setStart(r, c) {
-		start = { r: Math.round(r) || 1, c: Math.round(c) || 1 };
+		r = Math.round(r) || 1; c = Math.round(c) || 1;
+		// Kotak kolom terakhir yang sudah terpakai (dari posisi tersimpan) tetap dianggap terpakai
+		// selama posisi mulai masih di baris yang sama.
+		start = { r: r, c: c, top: !!start.top && r === start.r && c < L.geometry(S).C };
 		render();
 	}
 
@@ -259,18 +293,19 @@
 		var res = lastResult;
 		if (!res || !res.pairs) return;
 		var box = document.getElementById('after-print');
-		var nextText = res.next.fresh ? 'lembar baru (semua lembar penuh)' : 'baris ' + res.next.r + ' kolom ' + res.next.c + ' di lembar terakhir';
+		var nextText = res.next.fresh ? 'lembar baru (semua lembar penuh)' : 'baris ' + res.next.r + ' kolom ' + res.next.c + ' di lembar terakhir'
+			+ (res.next.top ? ' (kolom ' + res.g.C + ' baris itu sudah terisi)' : '');
 		box.innerHTML = '<b>Sudah tercetak?</b> Cetakan berikutnya bisa mulai dari ' + nextText + '. '
 			+ '<button type="button" id="btn-save-next">Ya, simpan posisi ini</button> <button type="button" id="btn-skip-next">Tidak jadi dicetak</button>';
 		box.style.display = 'block';
 		document.getElementById('btn-save-next').onclick = function () {
-			localStorage.setItem(NEXT_KEY, JSON.stringify({ r: res.next.r, c: res.next.c }));
+			localStorage.setItem(NEXT_KEY, JSON.stringify({ r: res.next.r, c: res.next.c, top: !!res.next.top }));
 			box.innerHTML = 'Tersimpan. Cetakan berikutnya otomatis mulai dari ' + nextText + '.';
 		};
 		document.getElementById('btn-skip-next').onclick = function () { box.style.display = 'none'; };
 	});
 
-	document.getElementById('btn-fresh').addEventListener('click', function () { fromSaved = false; setStart(1, 1); });
+	document.getElementById('btn-fresh').addEventListener('click', function () { fromSaved = false; start.top = false; setStart(1, 1); });
 	['start-r', 'start-c'].forEach(function (id) {
 		document.getElementById(id).addEventListener('change', function () {
 			setStart(num(document.getElementById('start-r').value, 1), num(document.getElementById('start-c').value, 1));

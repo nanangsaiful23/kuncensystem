@@ -340,6 +340,72 @@ class GoodController extends Controller
         return view('layout.good.label-test', ['role' => 'admin', 'items' => $items]);
     }
 
+    /**
+     * Bagian nama yang membedakan tiap barang dari barang lain yang namanya paling mirip, sebagai
+     * indeks kata [awal, akhir). Kata-kata awal (biasanya jenis) dan akhir (biasanya satuan) yang sama
+     * dengan nama termirip tidak termasuk, jadi label nama panjang tetap menampilkan bagian tengah
+     * yang berbeda. Contoh: "Mangkok 7" bunga kupu-kupu hijau lusin" -> kata "hijau".
+     */
+    private function labelNameKeys(array $names): array
+    {
+        $split = fn ($s) => preg_split('/\s+/u', trim((string) $s), -1, PREG_SPLIT_NO_EMPTY);
+        $lower = fn ($s) => mb_strtolower($s);
+        $siblings = []; // kata pertama -> nama-nama barang (array kata, huruf kecil)
+        $keys = [];
+
+        foreach ($names as $i => $name) {
+            $lw = array_map($lower, $split($name));
+            $n = count($lw);
+            if ($n < 2) {
+                $keys[$i] = [0, $n];
+                continue;
+            }
+
+            $first = $lw[0];
+            if (! isset($siblings[$first])) {
+                $like = addcslashes($first, '%_\\') . '%';
+                $siblings[$first] = Good::with('type')
+                    ->where(function ($q) use ($like) {
+                        $q->where('name', 'like', $like)
+                          ->orWhereHas('type', fn ($t) => $t->where('name', 'like', $like));
+                    })
+                    ->limit(3000)
+                    ->get()
+                    ->map(fn ($g) => array_map($lower, $split($g->getFullName())))
+                    ->all();
+            }
+
+            // Nama termirip: kata awal sama terbanyak + kata akhir sama terbanyak.
+            $best = null;
+            foreach ($siblings[$first] as $sw) {
+                if ($sw === $lw) continue; // barang itu sendiri (atau nama kembar)
+                $m = count($sw);
+                $p = 0;
+                while ($p < $n && $p < $m && $lw[$p] === $sw[$p]) $p++;
+                $s = 0;
+                while ($s < $n - $p && $s < $m - $p && $lw[$n - 1 - $s] === $sw[$m - 1 - $s]) $s++;
+                if ($best === null || $p + $s > $best[0] + $best[1] || ($p + $s === $best[0] + $best[1] && $p > $best[0])) {
+                    $best = [$p, $s];
+                }
+            }
+
+            if ($best === null) {
+                $keys[$i] = [1, $n]; // tidak ada yang mirip: cukup tanpa kata pertama (jenis)
+                continue;
+            }
+            [$p, $s] = $best;
+            $a = $p;
+            $b = $n - $s;
+            if ($a >= $b) { // nama ini sama dengan awal+akhir nama lain: tampilkan kata di sambungannya
+                $a = max(0, $p - 1);
+                $b = min($n, $p + 1);
+            }
+            $keys[$i] = [$a, $b];
+        }
+
+        return $keys;
+    }
+
     /** Pilih barang yang barcodenya dicetak di kertas label No. 112. */
     public function choosePrintBarcode()
     {
@@ -384,6 +450,11 @@ class GoodController extends Controller
                 'name' => $good->getFullName(),
                 'qty'  => max(1, min(500, (int) ($qtys[$i] ?? 1))),
             ];
+        }
+
+        // Bagian nama yang harus tetap tampil di label (pembeda dari barang yang namanya mirip).
+        foreach ($this->labelNameKeys(array_column($items, 'name')) as $i => $key) {
+            $items[$i]['key'] = $key;
         }
 
         return view('layout.good.print-barcode', ['role' => 'admin', 'items' => $items, 'skipped' => $skipped]);

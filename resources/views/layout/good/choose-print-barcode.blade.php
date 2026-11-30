@@ -108,8 +108,8 @@
 @section('js-addon')
   <script type="text/javascript">
     (function () {
-      // Satu lembar: 9 kolom -> 4 pasang per baris (kolom 9 tidak muat sepasang), 13 baris dipakai.
-      var PAIRS_PER_SHEET = 4 * 13;
+      // Satu lembar 9 x 14: 4 pasang mendatar per baris + kolom 9 diisi pasangan atas-bawah (7 pasang) = 63.
+      var PAIRS_PER_SHEET = 4 * 14 + 7;
       var items = [];      // {id, name, code, qty}
       var resultMap = {};  // good_id -> {id, name, code}
 
