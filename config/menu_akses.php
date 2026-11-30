@@ -98,6 +98,10 @@ return [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Print Harga Barang Display',
                 'bawaan' => $semua, 'kasir' => true, 'paths' => ['good/printDisplay'],
             ],
+            'barang.print_barcode' => [
+                'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Cetak Barcode Label',
+                'bawaan' => $semua, 'paths' => ['good/printBarcode', 'good/labelTest'],
+            ],
             'barang.stok_habis' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Stock Habis',
                 'bawaan' => $semua, 'paths' => ['good/zeroStock/*'],

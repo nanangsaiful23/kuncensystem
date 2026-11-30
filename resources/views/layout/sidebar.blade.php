@@ -59,7 +59,7 @@
         </a>
         <ul class="treeview-menu">
             @if(canMenu('barang.daftar'))
-              <li class="{{ Request::segment(2) == 'good' && Request::segment(3) != 'printDisplay' && Request::segment(3) != 'zeroStock' && Request::segment(3) != 'exp' && Request::segment(3) != 'transfer' && Request::segment(3) != 'wholesalePrice' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/all/all/all/goods.id/desc/20') }}"><i class="fa fa-circle-o"></i> Daftar Barang</a></li>
+              <li class="{{ Request::segment(2) == 'good' && Request::segment(3) != 'printDisplay' && Request::segment(3) != 'printBarcode' && Request::segment(3) != 'labelTest' && Request::segment(3) != 'zeroStock' && Request::segment(3) != 'exp' && Request::segment(3) != 'transfer' && Request::segment(3) != 'wholesalePrice' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/all/all/all/goods.id/desc/20') }}"><i class="fa fa-circle-o"></i> Daftar Barang</a></li>
             @endif
             @if(isSupervisor())
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'transfer'  ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/transfer') }}"><i class="fa fa-circle-o"></i> Transfer Barang</a></li>
@@ -69,6 +69,9 @@
             @endif
             @if(canMenu('barang.print_display'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'printDisplay' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/printDisplay') }}"><i class="fa fa-circle-o"></i> Print Harga Barang Display</a></li>
+            @endif
+            @if(canMenu('barang.print_barcode'))
+              <li class="{{ Request::segment(2) == 'good' && in_array(Request::segment(3), ['printBarcode', 'labelTest']) ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/printBarcode') }}"><i class="fa fa-circle-o"></i> Cetak Barcode Label</a></li>
             @endif
             @if(canMenu('barang.stok_habis'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'zeroStock' && Request::segment(7) != '0' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/zeroStock/all/all/all/1/0') }}"><i class="fa fa-circle-o"></i> Stock Habis</a></li>

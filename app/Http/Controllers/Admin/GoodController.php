@@ -315,6 +315,80 @@ class GoodController extends Controller
             return view('layout.good.print-display-list', compact('role', 'goods'));
     }
 
+    /**
+     * Halaman uji cetak label kecil (kertas label No. 112, 8 x 20 mm): beberapa jenis
+     * barcode/QR/Data Matrix dicetak berbentuk L (1 baris + 1 kolom) supaya posisi cetak
+     * dan ukuran lembar bisa dicek. ?codes=2178,2694 untuk memilih barang sendiri.
+     */
+    public function labelTest(Request $request)
+    {
+        $codes = array_values(array_filter(array_map('trim', explode(',', (string) $request->query('codes', '')))));
+
+        if ($codes) {
+            $found = Good::whereIn('code', array_slice($codes, 0, 20))->get()->keyBy('code');
+            $goods = collect($codes)->map(fn ($c) => $found->get($c))->filter()->values();
+        } else {
+            // Kode internal pendek (yang tidak punya barcode pabrik) + satu kode 13 digit
+            // untuk menguji QR berisi kode panjang.
+            $goods = Good::whereRaw("code REGEXP '^[0-9]{3,4}$'")->orderBy('id', 'desc')->limit(6)->get();
+            $long  = Good::whereRaw("code REGEXP '^[0-9]{13}$'")->orderBy('id', 'desc')->first();
+            if ($long) $goods->push($long);
+        }
+
+        $items = $goods->map(fn ($g) => ['code' => (string) $g->code, 'name' => $g->getFullName()])->values();
+
+        return view('layout.good.label-test', ['role' => 'admin', 'items' => $items]);
+    }
+
+    /** Pilih barang yang barcodenya dicetak di kertas label No. 112. */
+    public function choosePrintBarcode()
+    {
+        [$default['type'], $default['color'], $default['data']] = alert();
+
+        $default['page_name'] = 'Cetak Barcode Label';
+        $default['page'] = 'good';
+        $default['section'] = 'choose-print-barcode';
+
+        return view('admin.layout.page', compact('default'));
+    }
+
+    /**
+     * Lembar label siap cetak: tiap barang 2 label bersebelahan (barcode garis + QR), sebanyak
+     * jumlah pasang yang dipilih. Posisi mulai dan kalibrasi diatur di halaman itu (browser).
+     */
+    public function printBarcode(Request $request)
+    {
+        $ids  = array_values((array) $request->input('ids', []));
+        $qtys = array_values((array) $request->input('quantities', []));
+
+        $goods = collect();
+        foreach (array_chunk(array_unique(array_map('intval', $ids)), 500) as $chunk) {
+            $goods = $goods->merge(Good::whereIn('id', $chunk)->get());
+        }
+        $goods = $goods->keyBy('id');
+
+        $items = [];
+        $skipped = [];
+        foreach ($ids as $i => $id) {
+            $good = $goods->get((int) $id);
+            if (! $good) {
+                continue;
+            }
+            $code = trim((string) $good->code);
+            if ($code === '') {
+                $skipped[] = $good->getFullName();
+                continue;
+            }
+            $items[] = [
+                'code' => $code,
+                'name' => $good->getFullName(),
+                'qty'  => max(1, min(500, (int) ($qtys[$i] ?? 1))),
+            ];
+        }
+
+        return view('layout.good.print-barcode', ['role' => 'admin', 'items' => $items, 'skipped' => $skipped]);
+    }
+
     public function zeroStock($main_category_id, $category_id, $location, $distributor_id, $stock)
     {
         [$default['type'], $default['color'], $default['data']] = alert();

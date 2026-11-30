@@ -119,6 +119,9 @@ Route::group(['prefix' => 'good'], function () {
     Route::get('/getPriceUnit/{good_id}/{unit_id}', 'GoodController@getPriceUnit');
 	Route::get('/printDisplay', 'GoodController@choosePrintDisplay');
 	Route::post('/printDisplay', 'GoodController@printDisplay')->name('print-display');
+	Route::get('/labelTest', 'GoodController@labelTest');
+	Route::get('/printBarcode', 'GoodController@choosePrintBarcode');
+	Route::post('/printBarcode', 'GoodController@printBarcode')->name('print-barcode');
     Route::get('/resume/{sort}/{order}/{pagination}', 'GoodController@resume');
     Route::get('/searchByBarcode/{barcode}', 'GoodController@searchByBarcode');
     Route::get('/searchById/{good_id}', 'GoodController@searchById');
