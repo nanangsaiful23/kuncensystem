@@ -734,6 +734,9 @@
         ['total_transaksi', 'Urut: transaksi'], ['total_qty', 'Urut: qty terjual'], ['days_of_stock', 'Urut: stok cukup untuk'],
         ['days_since_trx', 'Urut: terakhir laku'], ['stok_sekarang', 'Urut: stok'], ['urgency', 'Urut: urgensi saran'], ['nama', 'Urut: nama barang']
     ];
+    var SORTS_DISC = [
+        ['nama', 'Urut: nama barang'], ['stok_sekarang', 'Urut: stok']
+    ];
     // Urutan bawaan saat kotak status diklik: yang menahan modal diurutkan dari nilai stok terbesar.
     var SORT_PER_STATUS = { dead: 'nilai_stok', slow: 'nilai_stok', at_risk: 'nilai_stok', musiman: 'nilai_stok',
                             obral: 'nilai_stok', baru: 'nilai_stok', kosong: 'days_since_trx',
@@ -839,6 +842,7 @@
     /* ── Gambar ulang semua bagian ────────────────────────────── */
     function render() {
         var isDisc   = st.status === 'discontinued';
+        if (isDisc && st.sort !== 'nama' && st.sort !== 'stok_sekarang') st.sort = 'nama';
         var base     = goods.filter(baseMatch);
         var baseDisc = disc.filter(baseMatch);
         var forChips = base.filter(saranFn(st.saran));
@@ -889,13 +893,19 @@
 
         // Urutkan
         var key = SORTK[st.sort], m = st.dir === 'asc' ? 1 : -1;
-        if (!isDisc) rows.sort(function (a, b) {
-            if (key === 'nama') return m * String(a.nama || '').localeCompare(String(b.nama || ''));
-            return m * ((a[key] || 0) - (b[key] || 0));
+        var sortOptions = isDisc ? SORTS_DISC : SORTS;
+        $('gmSort').innerHTML = '';
+        sortOptions.forEach(function (s) {
+            var o = document.createElement('option');
+            o.value = s[0]; o.textContent = s[1]; $('gmSort').appendChild(o);
         });
         $('gmSort').value = st.sort;
-        $('gmSort').disabled = isDisc;
-        $('gmDir').disabled = isDisc;
+        rows.sort(function (a, b) {
+            if (st.sort === 'nama') return m * String(a.nama || '').localeCompare(String(b.nama || ''), 'id');
+            if (isDisc) return m * ((a.stok || 0) - (b.stok || 0));
+            return m * ((a[key] || 0) - (b[key] || 0));
+        });
+        $('gmDir').disabled = false;
         $('gmDir').textContent = st.sort === 'nama' ? (st.dir === 'asc' ? '↑ A–Z' : '↓ Z–A') : (st.dir === 'desc' ? '↓ Terbesar' : '↑ Terkecil');
         _rows = rows;
 
@@ -1139,7 +1149,6 @@
         $('gmKat').value = ''; $('gmCari').value = '';
         ubahSaringan();
     });
-    SORTS.forEach(function (s) { var o = document.createElement('option'); o.value = s[0]; o.textContent = s[1]; $('gmSort').appendChild(o); });
     $('gmKat').value = st.kat;
     if ($('gmKat').value !== st.kat) st.kat = '';
     $('gmCari').value = st.q;
