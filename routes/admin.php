@@ -194,6 +194,7 @@ Route::group(['prefix' => 'journal'], function () {
 
 Route::group(['prefix' => 'member'], function () {
 	Route::get('/create', 'MemberController@create');
+	Route::get('/umur-piutang', 'MemberController@umurPiutang');
 	Route::post('/store', 'MemberController@store')->name('member.store');
 	Route::get('/search/{member_id}', 'MemberController@search');
 	Route::get('/searchByName/{name}', 'MemberController@searchByName');

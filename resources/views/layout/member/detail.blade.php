@@ -43,5 +43,8 @@
         </div>
       </div>
     </div>
+    @if(isSuperadmin() || canMenu('member.umur_piutang'))
+      @include('layout.member.piutang-card')
+    @endif
   </section>
 </div>

@@ -46,6 +46,36 @@ class Member extends Model
         return $transactions;
     }
 
+    // Transaksi hutang: dibayar tunai tapi uang kurang dari total (sama dengan
+    // pembagian "Hutang" di halaman Riwayat Transaksi Member).
+    public function totalTransactionCredit()
+    {
+        return Transaction::whereRaw('(type = "normal" OR type = "retur") AND money_paid < total_sum_price AND payment = "cash" AND member_id = ' . $this->id)
+                          ->get();
+    }
+
+    // Transaksi transfer dianggap sudah lunas.
+    public function totalTransactionTransfer()
+    {
+        return Transaction::whereRaw('(type = "normal" OR type = "retur") AND payment = "transfer" AND member_id = ' . $this->id)
+                          ->get();
+    }
+
+    // Total Pembayaran = Transaksi Lunas + Transaksi Transfer + Pembayaran Piutang
+    public function totalPaid()
+    {
+        return $this->totalTransactionCash()->sum('total_sum_price')
+             + $this->totalTransactionTransfer()->sum('total_sum_price')
+             + $this->totalPayment()->sum('money');
+    }
+
+    // Sisa Hutang = Total Transaksi Hutang − Total Pembayaran Piutang
+    public function remainingDebt()
+    {
+        return $this->totalTransactionCredit()->sum('total_sum_price')
+             - $this->totalPayment()->sum('money');
+    }
+
     public function totalPayment()
     {
         $payments = PiutangPayment::where('member_id', $this->id)

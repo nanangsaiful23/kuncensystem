@@ -201,6 +201,10 @@ return [
                 'grup' => 'Data Master', 'induk' => 'Member', 'label' => 'Daftar Member',
                 'bawaan' => $semua, 'kasir' => true, 'paths' => [],
             ],
+            'member.umur_piutang' => [
+                'grup' => 'Data Master', 'induk' => 'Member', 'label' => 'Umur Piutang',
+                'bawaan' => $superadmin, 'paths' => ['member/umur-piutang'],
+            ],
         ],
         $tambahDaftar('delivery_fee', 'delivery-fee', 'Data Master', 'Delivery Fee', 'Delivery Fee', $semua),
         $tambahDaftar('brand', 'brand', 'Data Master', 'Brand', 'Brand', $supervisor),

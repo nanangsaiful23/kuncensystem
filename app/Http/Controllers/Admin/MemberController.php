@@ -64,6 +64,26 @@ class MemberController extends Controller
         return view('admin.layout.page', compact('default', 'member'));
     }
 
+    public function umurPiutang(Request $request)
+    {
+        [$default['type'], $default['color'], $default['data']] = alert();
+
+        $default['page_name'] = 'Umur Piutang Member';
+        $default['page'] = 'member';
+        $default['section'] = 'umur-piutang';
+
+        $per = $request->filled('per') ? date('Y-m-d', strtotime($request->per)) : date('Y-m-d');
+
+        $piutang = collect(\App\Services\PiutangMember::banyak(null, $per));
+        $names = Member::withTrashed()->whereIn('id', $piutang->keys()->all())->pluck('name', 'id');
+
+        $rows = $piutang->filter(fn ($p) => $p['sisa'] > 0)
+                        ->sortByDesc('umur')->values();
+        $lebih = $piutang->filter(fn ($p) => $p['lebih_bayar'] > 0)->values();
+
+        return view('admin.layout.page', compact('default', 'rows', 'lebih', 'names', 'per'));
+    }
+
     public function transaction($member_id, $start_date, $end_date, $pagination)
     {
         [$default['type'], $default['color'], $default['data']] = alert();

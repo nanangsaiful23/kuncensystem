@@ -69,8 +69,20 @@
                       <td class="center">Total transaksi: {{ showRupiah($member->total_sum_price) }}<br><a href="{{ url($role . '/member/' . $member->id . '/transaction/2019-01-01/' . date('Y-m-d') . '/all') }}"><i class="fa fa-hand-o-right pink" aria-hidden="true"></i> detail</a></td>
                       <td>{{ showRupiah($member->discount) }}</td>
                       <td>{{ showRupiah($member->total_sum_price - $member->discount) }}</td>
-                      <td class="center">Total pembayaran: {{ showRupiah($member->totalPayment()->sum('money') + $member->totalTransactionCash()->sum('total_sum_price')) }}<br><a href="{{ url($role . '/member/' . $member->id . '/payment/2019-01-01/' . date('Y-m-d') . '/all') }}"><i class="fa fa-hand-o-right green" aria-hidden="true"></i> detail</a></td>
-                      <td>{{ showRupiah($member->totalTransactionNormal()->sum('total_sum_price') - ($member->totalPayment()->sum('money') + $member->totalTransactionCash()->sum('total_sum_price'))) }}</td>
+                      <td class="center">Total pembayaran: {{ showRupiah($member->totalPaid()) }}<br><a href="{{ url($role . '/member/' . $member->id . '/payment/2019-01-01/' . date('Y-m-d') . '/all') }}"><i class="fa fa-hand-o-right green" aria-hidden="true"></i> detail</a></td>
+                      <td>
+                        @php $pt = $member->piutang ?? null; @endphp
+                        {{ showRupiah($pt ? $pt['sisa'] : $member->remainingDebt()) }}
+                        @if($pt && $pt['sisa'] > 0)
+                          <br><small>sejak {{ displayDate($pt['mulai_berhutang']) }}<br>
+                          umur <b style="color: {{ $pt['umur'] > 90 ? '#c0392b' : ($pt['umur'] > 30 ? '#d35400' : 'inherit') }}">{{ $pt['umur'] }} hari</b></small>
+                        @elseif($pt && $pt['lebih_bayar'] > 0)
+                          <br><small style="color: #1e8449">lebih bayar {{ showRupiah($pt['lebih_bayar']) }}</small>
+                        @endif
+                        @if($pt && ($pt['nota'] || $pt['riwayat']))
+                          <br><a href="{{ url($role . '/member/' . $member->id . '/detail#kartu-piutang') }}"><i class="fa fa-hand-o-right green" aria-hidden="true"></i> kartu piutang</a>
+                        @endif
+                      </td>
                     @endif
                     <td class="center"><a href="{{ url($role . '/member/' . $member->id . '/detail') }}"><i class="fa fa-hand-o-right tosca" aria-hidden="true"></i></a></td>
                     @if(canMenu('aksi.member.edit'))

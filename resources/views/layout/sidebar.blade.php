@@ -243,7 +243,10 @@
             <li class="{{ Request::segment(2) == 'member' && Request::segment(3) == 'create' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/member/create') }}"><i class="fa fa-circle-o"></i> Tambah Member</a></li>
           @endif
           @if(canMenu('member.daftar'))
-            <li class="{{ Request::segment(2) == 'member' && Request::segment(3) != 'create' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/member/2020-01-01/' . date('Y-m-d') . '/name/asc/15') }}"><i class="fa fa-circle-o"></i> Daftar Member</a></li>
+            <li class="{{ Request::segment(2) == 'member' && !in_array(Request::segment(3), ['create', 'umur-piutang']) ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/member/2020-01-01/' . date('Y-m-d') . '/name/asc/15') }}"><i class="fa fa-circle-o"></i> Daftar Member</a></li>
+          @endif
+          @if($role == 'admin' && canMenu('member.umur_piutang'))
+            <li class="{{ Request::segment(2) == 'member' && Request::segment(3) == 'umur-piutang' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/member/umur-piutang') }}"><i class="fa fa-circle-o"></i> Umur Piutang</a></li>
           @endif
         </ul>
       </li>

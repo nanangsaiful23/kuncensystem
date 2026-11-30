@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Member;
 use App\Models\PiutangPayment;
 use App\Models\Transaction;
+use App\Services\PiutangMember;
 
 trait MemberControllerBase 
 {
@@ -32,6 +33,12 @@ trait MemberControllerBase
                             ->groupBy('members.id', 'members.name', 'members.address', 'members.phone_number')
                             ->orderBy($sort, $order)->paginate($pagination);
 
+        // Kartu piutang untuk member di halaman ini (sekali hitung, 2 query).
+        $piutang = PiutangMember::banyak($members->pluck('id')->all());
+        foreach ($members as $member) {
+            $member->piutang = $piutang[$member->id] ?? null;
+        }
+
         return $members;
     }
 
@@ -46,8 +53,8 @@ trait MemberControllerBase
             $member->transaction = showRupiah($member->totalTransactionNormal()->sum('total_sum_price'));
             $member->discount    = showRupiah($member->totalTransactionNormal()->sum('total_discount_price'));
             $member->total       = showRupiah($member->totalTransactionNormal()->sum('total_sum_price') - $member->totalTransactionNormal()->sum('total_discount_price'));
-            $member->payment     = showRupiah($member->totalPayment()->sum('money') + $member->totalTransactionCash()->sum('total_sum_price'));
-            $member->credit      = showRupiah($member->totalTransactionNormal()->sum('total_sum_price') - ($member->totalPayment()->sum('money') + $member->totalTransactionCash()->sum('total_sum_price')));
+            $member->payment     = showRupiah($member->totalPaid());
+            $member->credit      = showRupiah($member->remainingDebt());
         }
 
         return $members;
