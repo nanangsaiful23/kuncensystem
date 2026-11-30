@@ -163,6 +163,22 @@
     color: var(--text-secondary);
   }
   .result-count strong { color: var(--text-primary); font-weight: 600; }
+  .ignored-words { color: var(--accent); }
+  .ignored-words strong { color: var(--accent); }
+
+  /* Tingkat kecocokan hasil cari (barang yang cocok persis tidak diberi label) */
+  .match-badge {
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+  .match-badge.mirip    { background: #fff4e0; color: #9a5b00; }
+  .match-badge.sebagian { background: var(--tag-bg); color: var(--text-secondary); }
 
   .filter-chips {
     display: flex;
@@ -513,7 +529,12 @@
 
 <main>
   <div class="stats-bar">
-    <div class="result-count" id="resultCount">Menampilkan <strong id="countNum">{{ sizeof($goods) }}</strong> produk</div>
+    <div class="result-count" id="resultCount">
+      Menampilkan <strong id="countNum">{{ sizeof($goods) }}</strong> produk
+      @if(! empty($kataDiabaikan))
+        <span class="ignored-words">· kata tidak dikenal: <strong>{{ implode(', ', $kataDiabaikan) }}</strong></span>
+      @endif
+    </div>
     <div class="filter-chips">
       <button class="chip" onclick="search('beras')">Beras</button>
       <button class="chip" onclick="search('minyak')">Minyak</button>
@@ -567,7 +588,14 @@
             <div class="card-code">{{ $good->code }}</div>
           </div>
           <div class="card-body">
-            <div class="card-name">{{ $good->getFullName() }}</div>
+            <div class="card-name">
+              {{ $good->getFullName() }}
+              @if(($cocok[$good->id] ?? null) === 'mirip')
+                <span class="match-badge mirip" title="Semua kata cocok, tapi ada yang lewat salah ketik, potongan kata, atau kategori">Mirip</span>
+              @elseif(($cocok[$good->id] ?? null) === 'sebagian')
+                <span class="match-badge sebagian" title="Hanya sebagian kata yang cocok">Sebagian cocok</span>
+              @endif
+            </div>
             <!-- <div class="card-variants">
               ${p.detail.split(",").map(v => `<span class="variant-tag">${highlight(v.trim(), q)}</span>`).join("")}
             </div> -->
@@ -684,12 +712,15 @@
 
   function changeInput()
   {
-    window.location = window.location.origin + '/search/' + document.getElementById("searchInput").value;
+    search(document.getElementById("searchInput").value);
   }
 
-  function search(keyword) 
+  function search(keyword)
   {
-    window.location = window.location.origin + '/search/' + keyword;
+    // "/" tidak boleh ada di alamat /search/{kata}; pencarian memperlakukannya sebagai spasi.
+    keyword = keyword.replace(/\//g, ' ').trim();
+    if (keyword === '') return;
+    window.location = window.location.origin + '/search/' + encodeURIComponent(keyword);
   }
 
   function clearInput()

@@ -8,6 +8,7 @@ use App\Models\Brand;
 use App\Models\Type;
 use App\Models\GoodUnit;
 use App\Models\Unit;
+use App\Services\PencarianBarang;
 use Carbon\Carbon;
 
 /**
@@ -16,16 +17,24 @@ use Carbon\Carbon;
  * Kumpulan query Eloquent yang menjawab pertanyaan
  * umum pembeli melalui chatbot pelayanan toko.
  *
+ * Pencarian barang memakai PencarianBarang: kata kunci tidak harus sama
+ * persis dengan nama di database (urutan kata bebas, jenis/merek ikut
+ * dicari, salah ketik kecil masih ketemu). Tiap barang hasil cari diberi
+ * "cocok": tepat / mirip / sebagian. Barang stok 0 tetap ikut (status
+ * "habis"); barang discontinue tidak pernah ikut.
+ *
  * Cara pakai (dari ChatbotController):
- *
- *   $svc = new ChatbotGoodService();
- *   $result = $svc->searchByName('susu');
- *
- * Atau pakai service container:
  *   app(ChatbotGoodService::class)->searchByName('susu');
  */
 class ChatbotGoodService
 {
+    protected $pencarian;
+
+    public function __construct(PencarianBarang $pencarian)
+    {
+        $this->pencarian = $pencarian;
+    }
+
     // ══════════════════════════════════════════════════════════
     //  BASE QUERY — fondasi semua query barang
     // ══════════════════════════════════════════════════════════
@@ -33,6 +42,7 @@ class ChatbotGoodService
     private function baseQuery()
     {
         return Good::whereNull('goods.deleted_at')
+            ->where('goods.is_discontinued', 0)
             ->with([
                 'category'     => function ($q) { $q->select('id', 'name', 'code', 'color'); },
                 'brand'        => function ($q) { $q->select('id', 'name'); },
@@ -47,44 +57,72 @@ class ChatbotGoodService
     }
 
     // ══════════════════════════════════════════════════════════
-    //  1. CARI BARANG (nama / kode)
+    //  PENCARIAN — dipakai cari barang, cek stok, tanya harga
+    // ══════════════════════════════════════════════════════════
+
+    /**
+     * Cari barang dengan PencarianBarang lalu muat datanya.
+     * Hasil: [daftar Good urut dari yang paling cocok, [id => cocok], kata kunci yang diabaikan].
+     */
+    private function cari($keyword, $limit)
+    {
+        $hasil = $this->pencarian->cari((string) $keyword, (int) $limit);
+        $cocok = array_column($hasil['barang'], 'cocok', 'id');
+
+        if (! $cocok) {
+            return [collect(), [], $hasil['kata_diabaikan']];
+        }
+
+        $urutan = array_flip(array_keys($cocok));
+        $goods  = $this->baseQuery()
+            ->whereIntegerInRaw('goods.id', array_keys($cocok))
+            ->get()
+            ->sortBy(fn ($g) => $urutan[$g->id])
+            ->values();
+
+        return [$goods, $cocok, $hasil['kata_diabaikan']];
+    }
+
+    // ══════════════════════════════════════════════════════════
+    //  1. CARI BARANG (nama / jenis / merek / kode)
     //     Contoh: "cari indomie" / "ada abc?"
     // ══════════════════════════════════════════════════════════
 
     public function searchByName($keyword, $limit = 10)
     {
-        $goods = $this->baseQuery()
-            ->where(function ($q) use ($keyword) {
-                $q->where('goods.name', 'like', '%' . $keyword . '%')
-                  ->orWhere('goods.code', 'like', '%' . $keyword . '%');
-            })
-            ->where('goods.last_stock', '>', 0)
-            ->orderByRaw('last_stock DESC')
-            ->limit($limit)
-            ->get();
+        [$goods, $cocok, $diabaikan] = $this->cari($keyword, $limit);
 
-        return $goods->map(function ($g) {
-            return $this->formatForChat($g);
-        });
+        return [
+            'barang' => $goods->map(function ($g) use ($cocok) {
+                return ['cocok' => $cocok[$g->id]] + $this->formatForChat($g);
+            }),
+            'kata_diabaikan' => $diabaikan,
+        ];
     }
 
     // ══════════════════════════════════════════════════════════
-    //  2. DETAIL SATU BARANG (by id atau kode)
+    //  2. DETAIL SATU BARANG (by id, kode/barcode, atau nama)
     //     Contoh: "info produk X"
     // ══════════════════════════════════════════════════════════
 
     public function getDetail($idOrCode)
     {
-        $query = $this->baseQuery()
-           ;
+        $idOrCode = trim((string) $idOrCode);
+        $good = null;
 
-        if (is_numeric($idOrCode)) {
-            $good = $query->where('goods.id', $idOrCode)->first();
-        } else {
-            $good = $query->where(function ($q) use ($idOrCode) {
-                $q->where('goods.code', $idOrCode)
-                  ->orWhere('goods.name', $idOrCode);
-            })->first();
+        if (ctype_digit($idOrCode)) {
+            $good = $this->baseQuery()->where('goods.id', $idOrCode)->first();
+        }
+        // Barcode juga berupa angka: kalau bukan id, coba sebagai kode.
+        if (! $good) {
+            $good = $this->baseQuery()->where('goods.code', $idOrCode)->first();
+        }
+        // Nama: ambil barang yang paling cocok, asal semua katanya cocok persis.
+        if (! $good) {
+            $teratas = $this->pencarian->cari($idOrCode, 1)['barang'][0] ?? null;
+            if ($teratas && $teratas['cocok'] === PencarianBarang::TEPAT) {
+                $good = $this->baseQuery()->where('goods.id', $teratas['id'])->first();
+            }
         }
 
         return $good ? $this->formatForChat($good, true) : null;
@@ -95,34 +133,24 @@ class ChatbotGoodService
     //     Contoh: "masih ada gula nggak?"
     // ══════════════════════════════════════════════════════════
 
-    public function checkStock($keyword)
+    public function checkStock($keyword, $limit = 10)
     {
-        $goods = Good::whereNull('deleted_at')
-            ->where(function ($q) use ($keyword) {
-                $q->where('name', 'like', '%' . $keyword . '%')
-                  ->orWhere('code', 'like', '%' . $keyword . '%');
-            })
-            ->select('id', 'name', 'code', 'last_stock', 'last_transaction')
-            ->with(['good_units' => function ($q) {
-                $q->select('id', 'good_id', 'unit_id', 'selling_price')
-                  ->with(['unit' => function ($q2) {
-                      $q2->select('id', 'name', 'code');
-                  }]);
-            }])
-            ->get();
+        [$goods, $cocok, $diabaikan] = $this->cari($keyword, $limit);
 
-        return $goods->map(function ($g) {
-            return [
-                'nama'         => $g->name,
-                'kode'         => $g->code,
-                'stok'         => (float) $g->last_stock,
-                'status_stok'  => $g->stock_label,
-                'harga_mulai'  => $g->good_units->min(function ($u) {
-                    return (float) $u->selling_price;
-                }),
-                
-            ];
-        });
+        return [
+            'barang' => $goods->map(function ($g) use ($cocok) {
+                return [
+                    'id'          => $g->id,
+                    'cocok'       => $cocok[$g->id],
+                    'nama'        => $g->getFullName(),
+                    'kode'        => $g->code,
+                    'stok'        => (float) $g->last_stock,
+                    'status_stok' => $this->labelStok($g->last_stock),
+                    'harga_mulai' => $this->hargaMulai($g),
+                ];
+            }),
+            'kata_diabaikan' => $diabaikan,
+        ];
     }
 
     // ══════════════════════════════════════════════════════════
@@ -130,38 +158,30 @@ class ChatbotGoodService
     //     Contoh: "harga beras 5kg?" / "berapa harga susu?"
     // ══════════════════════════════════════════════════════════
 
-    public function getPrices($keyword)
+    public function getPrices($keyword, $limit = 5)
     {
-        $goods = Good::whereNull('deleted_at')
-            ->where(function ($q) use ($keyword) {
-                $q->where('name', 'like', '%' . $keyword . '%')
-                  ->orWhere('code', 'like', '%' . $keyword . '%');
-            })
-            ->where('last_stock', '>', 0)
-            ->with(['good_units' => function ($q) {
-                $q->select('id', 'good_id', 'unit_id', 'selling_price')
-                  ->with(['unit' => function ($q2) {
-                      $q2->select('id', 'name', 'code', 'quantity');
-                  }]);
-            }])
-            ->select('id', 'name', 'code', 'last_stock')
-            ->limit(5)
-            ->get();
+        [$goods, $cocok, $diabaikan] = $this->cari($keyword, $limit);
 
-        return $goods->map(function ($g) {
-            return [
-                'nama'   => $g->name,
-                'kode'   => $g->code,
-                'satuan' => $g->good_units->map(function ($u) {
-                    return [
-                        'satuan'  => optional($u->unit)->name,
-                        'isi'     => optional($u->unit)->quantity,
-                        'harga'   => (float) $u->selling_price,
-                        'display' => 'Rp ' . number_format((float) $u->selling_price, 0, ',', '.'),
-                    ];
-                }),
-            ];
-        });
+        return [
+            'barang' => $goods->map(function ($g) use ($cocok) {
+                return [
+                    'id'          => $g->id,
+                    'cocok'       => $cocok[$g->id],
+                    'nama'        => $g->getFullName(),
+                    'kode'        => $g->code,
+                    'status_stok' => $this->labelStok($g->last_stock),
+                    'satuan'      => $g->good_units->map(function ($u) {
+                        return [
+                            'satuan'  => optional($u->unit)->name,
+                            'isi'     => optional($u->unit)->quantity,
+                            'harga'   => (float) $u->selling_price,
+                            'display' => 'Rp ' . number_format((float) $u->selling_price, 0, ',', '.'),
+                        ];
+                    })->values(),
+                ];
+            }),
+            'kata_diabaikan' => $diabaikan,
+        ];
     }
 
     // ══════════════════════════════════════════════════════════
@@ -211,6 +231,7 @@ class ChatbotGoodService
         $since = Carbon::now()->subDays($days);
 
         $goods = Good::whereNull('goods.deleted_at')
+            ->where('goods.is_discontinued', 0)
             ->join('good_units as gu', 'gu.good_id', '=', 'goods.id')
             ->whereNull('gu.deleted_at')
             ->join('transaction_details as td', 'td.good_unit_id', '=', 'gu.id')
@@ -246,10 +267,8 @@ class ChatbotGoodService
                 'nama'             => $g->name,
                 'kode'             => $g->code,
                 'kategori'         => optional($g->category)->name,
-                'harga_mulai'      => $g->good_units->min(function ($u) {
-                    return (float) $u->selling_price;
-                }),
-                'status_stok'      => $g->stock_label,
+                'harga_mulai'      => $this->hargaMulai($g),
+                'status_stok'      => $this->labelStok($g->last_stock),
                 'total_terjual'    => (int) $g->total_terjual,
                 'jumlah_transaksi' => (int) $g->jumlah_transaksi,
             ];
@@ -264,6 +283,7 @@ class ChatbotGoodService
     public function filterByPrice($keyword = null, $unitName = null, $min = null, $max = null, $limit = 400)
     {
         $query = Good::whereNull('goods.deleted_at')
+            ->where('goods.is_discontinued', 0)
             ->join('good_units as gu', 'gu.good_id', '=', 'goods.id')
             ->join('units as u', 'u.id', '=', 'gu.unit_id')
             ->whereNull('gu.deleted_at')
@@ -283,10 +303,11 @@ class ChatbotGoodService
             ;
 
         if ($keyword) {
-            $query->where(function ($q) use ($keyword) {
-                $q->where('goods.name', 'like', '%' . $keyword . '%')
-                  ->orWhere('goods.code', 'like', '%' . $keyword . '%');
-            });
+            $ids = $this->pencarian->cariId((string) $keyword, 100);
+            if (! $ids) {
+                return collect();
+            }
+            $query->whereIntegerInRaw('goods.id', $ids);
         }
 
         if ($unitName) {
@@ -300,7 +321,7 @@ class ChatbotGoodService
             $query->having('harga_max', '<=', $max);
         }
 
-        $goods = $query->get();
+        $goods = Good::applyFullNames($query->get());
 
         return $goods->map(function ($g) {
             return [
@@ -311,7 +332,7 @@ class ChatbotGoodService
                 'harga_min'   => $g->harga_min,
                 'harga_max'   => $g->harga_max,
                 'display'     => 'Rp ' . number_format($g->harga_min, 0, ',', '.'),
-                'status_stok' => $g->stock_label,
+                'status_stok' => $this->labelStok($g->last_stock),
             ];
         });
     }
@@ -345,17 +366,31 @@ class ChatbotGoodService
     //  PRIVATE — Format output untuk chatbot
     // ══════════════════════════════════════════════════════════
 
+    /** "tersedia" kalau stok di atas 0, selain itu "habis" (stok minus juga dianggap habis). */
+    private function labelStok($stok)
+    {
+        return (float) $stok > 0 ? 'tersedia' : 'habis';
+    }
+
+    /** Harga jual termurah dari semua satuan barang. */
+    private function hargaMulai($g)
+    {
+        return $g->good_units->min(function ($u) {
+            return (float) $u->selling_price;
+        });
+    }
+
     private function formatForChat($g, $detailed = false)
     {
         $data = [
             'id'          => $g->id,
             'kode'        => $g->code,
-            'nama'        => $g->name,
+            'nama'        => $g->getFullName(),
             'kategori'    => optional($g->category)->name,
             'merek'       => optional($g->brand)->name,
             'tipe'        => optional($g->type)->name,
             'stok'        => (float) $g->last_stock,
-            'status_stok' => $g->stock_label,
+            'status_stok' => $this->labelStok($g->last_stock),
             'satuan'      => $g->good_units->map(function ($u) {
                 return [
                     'nama'    => optional($u->unit)->name,
@@ -364,16 +399,16 @@ class ChatbotGoodService
                     'harga'   => (float) $u->selling_price,
                     'display' => 'Rp ' . number_format((float) $u->selling_price, 0, ',', '.'),
                 ];
-            }),
-            'harga_mulai' => $g->min_price,
-           
+            })->values(),
+            'harga_mulai' => $this->hargaMulai($g),
         ];
 
         if ($detailed) {
+            // Kolom tanggal ini tidak di-cast di model Good, jadi isinya teks.
             $data['terakhir_restock'] = $g->last_loading
-                ? $g->last_loading->format('d M Y') : null;
+                ? Carbon::parse($g->last_loading)->format('d M Y') : null;
             $data['terakhir_terjual'] = $g->last_transaction
-                ? $g->last_transaction->format('d M Y') : null;
+                ? Carbon::parse($g->last_transaction)->format('d M Y') : null;
         }
 
         return $data;

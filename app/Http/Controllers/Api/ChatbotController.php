@@ -16,6 +16,10 @@ class ChatbotController extends Controller
     }
 
     // ── GET /api/chatbot/search?q=indomie ────────────────────
+    // Tiap barang punya "cocok": tepat (semua kata cocok persis), mirip (ada
+    // kata yang cocok lewat salah ketik/potongan kata), sebagian (hanya
+    // sebagian kata yang cocok). "kata_diabaikan": kata kunci yang tidak ada
+    // di barang mana pun.
     public function search(Request $request)
     {
         $keyword = trim($request->get('q', ''));
@@ -24,11 +28,8 @@ class ChatbotController extends Controller
             return response()->json(['error' => 'Kata kunci terlalu pendek'], 422);
         }
 
-        return response()->json([
-            'type'   => 'search',
-            'query'  => $keyword,
-            'barang' => $this->goodService->searchByName($keyword),
-        ]);
+        return response()->json(['type' => 'search', 'query' => $keyword]
+            + $this->goodService->searchByName($keyword, $this->limit($request, 10)));
     }
 
     // ── GET /api/chatbot/detail/{idOrCode} ───────────────────
@@ -46,19 +47,21 @@ class ChatbotController extends Controller
     // ── GET /api/chatbot/stock?q=gula ────────────────────────
     public function stock(Request $request)
     {
-        return response()->json([
-            'type'   => 'stock',
-            'barang' => $this->goodService->checkStock($request->get('q', '')),
-        ]);
+        return response()->json(['type' => 'stock']
+            + $this->goodService->checkStock(trim($request->get('q', '')), $this->limit($request, 10)));
     }
 
     // ── GET /api/chatbot/price?q=beras ───────────────────────
     public function price(Request $request)
     {
-        return response()->json([
-            'type'   => 'price',
-            'barang' => $this->goodService->getPrices($request->get('q', '')),
-        ]);
+        return response()->json(['type' => 'price']
+            + $this->goodService->getPrices(trim($request->get('q', '')), $this->limit($request, 5)));
+    }
+
+    /** ?limit=… dari agent, dibatasi 1–50. */
+    private function limit(Request $request, int $bawaan): int
+    {
+        return max(1, min((int) $request->get('limit', $bawaan), 50));
     }
 
     // ── GET /api/chatbot/category?name=minuman ───────────────

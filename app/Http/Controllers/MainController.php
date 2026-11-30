@@ -10,25 +10,34 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Response;
 
 use App\Models\Good;
+use App\Services\PencarianBarang;
 
 class MainController extends Controller
 {
-    public function search($query)
+    /**
+     * Halaman CARI BARANG. Memakai PencarianBarang (sama dengan chatbot): urutan
+     * kata bebas, jenis/merek ikut dicari, satuan disamakan, salah ketik kecil
+     * masih ketemu. Hasil diurutkan dari yang paling cocok; barang discontinue
+     * tidak ditampilkan.
+     */
+    public function search($query, PencarianBarang $pencarian)
     {
         $default['page_name'] = 'CARI BARANG';
 
-        $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->select('goods.*')
-                     // ->whereRaw("goods.code like ? OR goods.name like ? OR types.name like ? ", ['%'. $query . '%', '%'. $query . '%', '%'. $query . '%'])
-                     ->where('goods.code', 'like', '%'. $query . '%')
-                     ->orWhere('goods.name', 'like', '%'. $query . '%')
-                     ->orWhere('types.name', 'like', '%'. $query . '%')
-                     ->where('goods.deleted_at', '=', null)
-                     ->orderBy('types.name')
-                     ->orderBy('goods.name')
-                     ->get();
-        
-        return view('layout.good-search-gpt', compact('default', 'goods', 'query'));
+        $hasil = $pencarian->cari((string) $query, 100);
+        $cocok = array_column($hasil['barang'], 'cocok', 'id');   // id barang => tepat/mirip/sebagian
+        $kataDiabaikan = $hasil['kata_diabaikan'];
+
+        $urutan = array_flip(array_keys($cocok));
+        $goods  = $cocok
+            ? Good::with(['type', 'good_units.unit'])
+                  ->whereIntegerInRaw('id', array_keys($cocok))
+                  ->get()
+                  ->sortBy(fn ($g) => $urutan[$g->id])
+                  ->values()
+            : collect();
+
+        return view('layout.good-search-gpt', compact('default', 'goods', 'query', 'cocok', 'kataDiabaikan'));
     }
 
     public function getImage($directory, $url)

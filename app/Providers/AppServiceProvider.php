@@ -23,5 +23,8 @@ class AppServiceProvider extends ServiceProvider
         // Laravel 8+ defaults to Tailwind pagination markup; the views were
         // built for Laravel 6's Bootstrap 4 links.
         Paginator::useBootstrapFour();
+
+        // Indeks pencarian barang dibuang saat nama barang/jenis/merek/kategori berubah.
+        \App\Services\PencarianBarang::pantauPerubahan();
     }
 }
