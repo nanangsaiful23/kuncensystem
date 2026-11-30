@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  *   "gram" = "gr" = "g".
  * - Salah ketik kecil dan potongan kata tetap ketemu ("tisu" → "tissue",
  *   "indomi" → "indomie", "goodday" → "good day").
+ * - Potongan teks apa adanya seperti pencarian lama juga ketemu ("asir" atau
+ *   "la pas" → Gula pasir, potongan barcode → barangnya).
  *
  * Tiap hasil diberi tingkat kecocokan: TEPAT (semua kata ada persis di
  * jenis/nama/merek), MIRIP (semua kata cocok, tapi ada yang lewat salah ketik,
@@ -38,7 +40,8 @@ class PencarianBarang
     public const MIRIP    = 'mirip';
     public const SEBAGIAN = 'sebagian';
 
-    private const CACHE_KEY   = 'pencarian-barang:indeks:v1';
+    // Naikkan versinya setiap bentuk indeks berubah, supaya indeks lama di cache tidak terpakai.
+    private const CACHE_KEY   = 'pencarian-barang:indeks:v2';
     private const CACHE_DETIK = 1800;
 
     /** Bobot kata menurut asalnya. Kategori luas ("Makanan & Minuman"), jadi lebih rendah. */
@@ -200,6 +203,7 @@ class PencarianBarang
         $kata = [];   // kata => [id barang => bobot]
         $gabung = []; // dua kata berurutan yang disambung => [id barang => 1]
         $teks = [];   // id => " jenis nama " (untuk bonus urutan kata sama)
+        $mentah = []; // id => " jenis nama " apa adanya (huruf kecil), untuk potongan teks
         $kode = [];   // kode barang (huruf kecil) => id
         $info = [];   // id => [stok, laku]
 
@@ -228,8 +232,9 @@ class PencarianBarang
                 }
             }
 
-            $teks[$id] = ' ' . implode(' ', $utama) . ' ';
-            $info[$id] = [(float) ($b['stok'] ?? 0), (float) ($b['laku'] ?? 0)];
+            $teks[$id]   = ' ' . implode(' ', $utama) . ' ';
+            $mentah[$id] = ' ' . self::rapikanMentah(($b['jenis'] ?? '') . ' ' . ($b['nama'] ?? '')) . ' ';
+            $info[$id]   = [(float) ($b['stok'] ?? 0), (float) ($b['laku'] ?? 0)];
 
             $k = mb_strtolower(trim((string) ($b['kode'] ?? '')), 'UTF-8');
             if ($k !== '') {
@@ -237,7 +242,13 @@ class PencarianBarang
             }
         }
 
-        return ['kata' => $kata, 'gabung' => $gabung, 'teks' => $teks, 'kode' => $kode, 'info' => $info];
+        return ['kata' => $kata, 'gabung' => $gabung, 'teks' => $teks, 'mentah' => $mentah, 'kode' => $kode, 'info' => $info];
+    }
+
+    /** Huruf kecil dan spasi dirapikan, tanda baca tetap (untuk pencocokan potongan teks). */
+    private static function rapikanMentah(string $teks): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', mb_strtolower($teks, 'UTF-8')));
     }
 
     /**
@@ -256,14 +267,35 @@ class PencarianBarang
         // Kode/barcode yang diketik lengkap langsung ditaruh paling atas.
         $kodeId = $indeks['kode'][mb_strtolower(trim($kataKunci), 'UTF-8')] ?? null;
 
+        // Potongan teks yang diketik apa adanya, seperti pencarian lama (LIKE '%...%'):
+        // "asir" dan "la pas" menemukan gula pasir, potongan barcode menemukan barangnya.
+        // Ditaruh tepat di bawah barang yang semua katanya cocok persis, jadi "air"
+        // tetap mendahulukan barang ber-kata "air" daripada "hair".
+        $potongan = self::rapikanMentah($kataKunci);
+        $kenaPotongan = [];
+        if (mb_strlen($potongan, 'UTF-8') >= 3) {
+            foreach ($indeks['mentah'] as $id => $t) {
+                if (str_contains($t, $potongan)) {
+                    $kenaPotongan[$id] = str_contains($t, ' ' . $potongan) ? 0.97 : 0.95;   // di awal kata sedikit lebih tinggi
+                }
+            }
+            foreach ($indeks['kode'] as $k => $id) {
+                if (str_contains((string) $k, $potongan)) {
+                    $kenaPotongan[$id] = max($kenaPotongan[$id] ?? 0, 0.95);
+                }
+            }
+        }
+
         // Untuk tiap kata kunci: barang mana saja yang cocok, dan seberapa cocok.
         $cocok = [];
         $dipakai = $diabaikan = [];
         foreach (array_values(array_unique(self::pecahKata($kataKunci))) as $q) {
-            // Kata pendek yang memang ada di katalog dianggap sudah benar: "baki"
-            // tidak dicocokkan ke "kaki"/"bayi". Kata yang tidak dikenal (kemungkinan
-            // salah ketik) dan kata panjang tetap boleh meleset sedikit.
-            $bolehMeleset = strlen($q) >= 7 || (! isset($indeks['kata'][$q]) && ! isset($indeks['gabung'][$q]));
+            // Kata pendek yang memang ada di katalog, atau yang ketikannya ketemu apa
+            // adanya di nama barang, dianggap sudah benar: "baki" tidak dicocokkan ke
+            // "kaki"/"bayi", "asir" (dari "pasir") tidak ke "air"/"asin". Kata yang tidak
+            // dikenal (kemungkinan salah ketik) dan kata panjang tetap boleh meleset sedikit.
+            $bolehMeleset = strlen($q) >= 7
+                || (! $kenaPotongan && ! isset($indeks['kata'][$q]) && ! isset($indeks['gabung'][$q]));
 
             $kena = [];
             foreach ($indeks['kata'] as $k => $daftar) {
@@ -309,6 +341,7 @@ class PencarianBarang
         foreach ($wajib as $q) {
             $calon += $cocok[$q];
         }
+        $calon += $kenaPotongan;
         if ($kodeId !== null) {
             $calon[$kodeId] = true;
         }
@@ -335,8 +368,11 @@ class PencarianBarang
                 $skor += 0.1;
             }
 
-            $lengkap = $kenaWajib === count($wajib);
+            $lengkap = $wajib && $kenaWajib === count($wajib);
             $tingkat = ! $lengkap ? self::SEBAGIAN : ($terendah >= 0.99 ? self::TEPAT : self::MIRIP);
+            if (isset($kenaPotongan[$id]) && $tingkat !== self::TEPAT) {
+                [$lengkap, $tingkat, $skor] = [true, self::MIRIP, max($skor, $kenaPotongan[$id])];
+            }
             if ($id === $kodeId) {
                 [$lengkap, $tingkat, $skor] = [true, self::TEPAT, 10.0];
             }
@@ -359,6 +395,11 @@ class PencarianBarang
         $barang = array_values(array_filter($barang, fn ($b) => $adaLengkap ? $b['lengkap'] : $b['skor'] >= $minimal));
         usort($barang, [self::class, 'bandingkan']);
 
+        // Teks yang diketik ketemu utuh di nama barang: tidak ada kata yang perlu dilaporkan tak dikenal.
+        if ($kenaPotongan) {
+            $diabaikan = [];
+        }
+
         return ['barang' => $barang, 'kata_dipakai' => $dipakai, 'kata_diabaikan' => $diabaikan];
     }
 
@@ -380,7 +421,7 @@ class PencarianBarang
             return 0.9;                                   // awal kata: "indomi" → "indomie"
         }
         if ($pq >= 3 && str_contains($k, $q)) {
-            return 0.7;                                   // potongan kata: "day" → "goodday"
+            return 0.8;                                   // potongan kata: "asir" → "pasir" (di atas tebakan salah ketik)
         }
         if ($pq < 4 || ! $bolehMeleset) {
             return 0.0;

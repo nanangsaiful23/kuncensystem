@@ -33,6 +33,10 @@ class PencarianBarangTest extends TestCase
             ['id' => 14, 'jenis' => 'Kontainer', 'nama' => 'Container ezzy box 15 L', 'kategori' => 'Box Penyimpanan', 'stok' => 25, 'laku' => 9],
             ['id' => 15, 'jenis' => 'Mangkok', 'nama' => 'polos 9,5" bulat', 'kategori' => 'Pecah Belah Kaca & Keramik', 'stok' => 2, 'laku' => 2],
             ['id' => 16, 'jenis' => 'Ember', 'nama' => 'tutup hijau 4 gl', 'kategori' => 'Ember, Bak & Alat Cuci', 'stok' => 4, 'laku' => 6],
+            ['id' => 17, 'jenis' => 'Gula', 'nama' => 'pasir PSM 1 kg', 'kategori' => 'Sembako', 'stok' => 0, 'laku' => 500],
+            ['id' => 18, 'jenis' => 'Keripik', 'nama' => 'asin pedas', 'kategori' => 'Snack Kiloan', 'stok' => 10, 'laku' => 900],
+            ['id' => 19, 'jenis' => 'Pengering Rambut', 'nama' => 'hair dryer', 'kategori' => 'Elektronik Rumah Tangga', 'stok' => 3, 'laku' => 999],
+            ['id' => 20, 'jenis' => 'Air Mineral', 'nama' => 'le minerale 600 ml', 'kategori' => 'Makanan & Minuman Kemasan', 'stok' => 50, 'laku' => 10],
         ]);
     }
 
@@ -163,6 +167,32 @@ class PencarianBarangTest extends TestCase
         // "sabun" cocok persis di jenis; barang lain hanya di kategori (mirip) dan ditaruh di bawah.
         $hasil = $this->cari('sabun');
         $this->assertSame([7, 6], array_slice(array_column($hasil['barang'], 'id'), 0, 2));
+    }
+
+    public function test_potongan_teks_seperti_pencarian_lama(): void
+    {
+        // Potongan di tengah kata / melewati batas jenis-nama: gula pasir di atas,
+        // di atas "asin" yang hanya tebakan salah ketik (meski lebih laku & ada stok).
+        foreach (['asir', 'la pas', 'gula pa'] as $kata) {
+            $hasil = $this->cari($kata);
+            $this->assertSame(17, $hasil['barang'][0]['id'], $kata);
+            $this->assertSame(PencarianBarang::MIRIP, $hasil['barang'][0]['cocok'], $kata);
+            $this->assertSame([], $hasil['kata_diabaikan'], $kata);
+        }
+
+        // Ketikannya ada apa adanya di nama barang, jadi bukan salah ketik: "asin" & "air" tidak ikut.
+        $this->assertSame([17], $this->id('asir'));
+
+        // Potongan barcode.
+        $this->assertSame([4], $this->id('6043631'));
+    }
+
+    public function test_kata_utuh_tetap_di_atas_potongan_teks(): void
+    {
+        // "air" cocok persis di Air Mineral; "hair" hanya potongan teks: di bawahnya walau lebih laku.
+        $hasil = $this->cari('air');
+        $this->assertSame([20, 19], array_slice(array_column($hasil['barang'], 'id'), 0, 2));
+        $this->assertSame([PencarianBarang::TEPAT, PencarianBarang::MIRIP], array_slice(array_column($hasil['barang'], 'cocok'), 0, 2));
     }
 
     public function test_indeks_kosong(): void
