@@ -248,6 +248,7 @@ Route::group(['prefix' => 'retur'], function () {
 	Route::post('/store', 'ReturController@store')->name('retur.store');
 	Route::get('{distributor_id}/{status}/{pagination}', 'ReturController@index');
 	Route::put('{item_id}', 'ReturController@returItem');
+	Route::put('{item_id}/kas', 'ReturController@ubahKas');
 });
 
 Route::group(['prefix' => 'stock-opname'], function () {

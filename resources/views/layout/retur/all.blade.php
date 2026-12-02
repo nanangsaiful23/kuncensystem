@@ -15,7 +15,7 @@
     $belum   = $status === 'null';
     $akunKas = \App\Models\ReturItem::AKUN_UANG;
     $kolomKas = \App\Models\ReturItem::punyaKolomKas();
-    $pilihanLaci = $belum && $kolomKas ? \App\Services\TutupKasir::pilihanLaci() : [];
+    $pilihanLaci = $kolomKas ? \App\Services\TutupKasir::pilihanLaci() : [];
     $teksKas = function ($item) use ($akunKas) {
         if ($item->returned_type !== 'uang') {
             return null;
@@ -183,6 +183,65 @@
                       <td>
                         @if($item->returned_type === 'uang')
                           {{ $teksKas($item) }}
+                          @if($kolomKas)
+                            @php
+                              $kodeUbah = 'kas-' . $item->id . '-' . $item->distributor_id . '-' . $item->returned_date . '-' . ($item->journal_id ?: 'lama');
+                              $akunSekarang = $item->cash_account ?: '1111';
+                              $laciRow = $pilihanLaci;
+                              if (! empty($item->cash_drawer) && ! isset($laciRow[$item->cash_drawer])) {
+                                  $laciRow[$item->cash_drawer] = \App\Services\TutupKasir::namaLaci($item->cash_drawer);
+                              }
+                            @endphp
+                            <br><button type="button" class="btn btn-xs btn-{{ empty($item->cash_drawer) && $akunSekarang === '1111' ? 'warning' : 'default' }}" style="margin-top:4px" data-toggle="modal" data-target="#modal-{{ $kodeUbah }}">
+                              {{ empty($item->cash_drawer) && $akunSekarang === '1111' ? 'Pilih laci/kasir' : 'Ubah kas/laci' }}
+                            </button>
+
+                            <div class="modal fade" id="modal-{{ $kodeUbah }}">
+                              <div class="modal-dialog">
+                                <div class="modal-content">
+                                  <form action="{{ url('admin/retur/' . $item->id . '/kas') }}" method="POST" class="form-retur">
+                                    {{ csrf_field() }}
+                                    {{ method_field('PUT') }}
+                                    <input type="hidden" name="distributor_id" value="{{ $item->distributor_id }}">
+                                    <input type="hidden" name="returned_date" value="{{ $item->returned_date }}">
+                                    <input type="hidden" name="journal_id" value="{{ $item->journal_id }}">
+                                    <input type="radio" name="type" value="uang" class="retur-type" checked style="display:none">
+                                    <div class="modal-header">
+                                      <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                                      <h4 class="modal-title">Kas/laci uang retur {{ formatGoodName($item->type_name, $item->good_name) . ' ' . $item->unit_name }}</h4>
+                                    </div>
+                                    <div class="modal-body" style="color:black">
+                                      <p>{{ $item->total }} {{ $item->unit_name }} ke {{ $item->distributor_name }}, diretur {{ displayDate($item->returned_date) }}.</p>
+                                      <div class="retur-uang">
+                                        <div class="retur-field">
+                                          <label>Uang masuk ke</label>
+                                          <select name="cash_account" class="form-control retur-akun">
+                                            @foreach($akunKas as $kodeAkun => $namaAkun)
+                                              <option value="{{ $kodeAkun }}" @selected($akunSekarang === (string) $kodeAkun)>{{ $kodeAkun }} - {{ $namaAkun }}</option>
+                                            @endforeach
+                                          </select>
+                                        </div>
+                                        <div class="retur-field retur-laci">
+                                          <label>Masuk ke laci/kasir</label>
+                                          <select name="cash_drawer" class="form-control">
+                                            <option value="">Pilih laci/kasir...</option>
+                                            @foreach($laciRow as $laciKey => $laciNama)
+                                              <option value="{{ $laciKey }}" @selected($item->cash_drawer === $laciKey)>{{ $laciNama }}</option>
+                                            @endforeach
+                                          </select>
+                                          <div class="retur-muted">Perkiraan isi laci ini di Tutup Kasir tanggal {{ displayDate($item->returned_date) }} ikut bertambah sebesar nilai retur.</div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                      <button type="button" class="btn btn-default pull-left" data-dismiss="modal">Batal</button>
+                                      <button type="submit" class="btn btn-primary">Simpan</button>
+                                    </div>
+                                  </form>
+                                </div>
+                              </div>
+                            </div>
+                          @endif
                         @elseif(! empty($item->good_loading_id))
                           <a href="{{ url('admin/good-loading/' . $item->good_loading_id . '/detail') }}">Loading barang pengganti #{{ $item->good_loading_id }}</a>
                         @else
@@ -220,8 +279,10 @@
             var kasTangan = form.find('.retur-akun').val() === '1111';
             form.find('.retur-laci').toggle(uang && kasTangan);
             form.find('.retur-laci select').prop('required', uang && kasTangan);
-            var qty = parseInt(form.find('.retur-qty').val(), 10) || 0;
-            form.find('.retur-nilai').text(rupiah(qty * parseFloat(form.data('harga'))));
+            if (form.find('.retur-qty').length) {
+              var qty = parseInt(form.find('.retur-qty').val(), 10) || 0;
+              form.find('.retur-nilai').text(rupiah(qty * parseFloat(form.data('harga'))));
+            }
           }
 
           $('.form-retur').each(function () { aturForm($(this)); });

@@ -59,4 +59,14 @@ class ReturController extends Controller
 
         return redirect('/admin/retur/all/' . ($request->type === 'barang' ? 'barang' : 'uang') . '/20');
     }
+
+    /** Ubah kas/laci tujuan uang retur yang sudah dikembalikan (mis. retur lama yang belum dipilih lacinya). */
+    public function ubahKas($item_id, Request $request)
+    {
+        $this->ubahKasReturBase($item_id, $request);
+
+        session(['alert' => 'edit', 'data' => 'Kas/laci retur']);
+
+        return redirect()->back();
+    }
 }

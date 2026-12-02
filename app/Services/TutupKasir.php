@@ -345,6 +345,8 @@ class TutupKasir
                     $ket = $laciRetur === null || $laciRetur === ''
                         ? 'retur ke distributor, laci belum dipilih'
                         : 'retur ke distributor masuk laci ' . self::namaLaci($laciRetur) . ', laci itu tidak ikut dihitung';
+                } elseif ($j->type === 'retur' && $j->debit_account_id == $kas->id) {
+                    $ket = 'retur ke distributor, laci belum dipilih: pilih di menu Barang Retur > Sudah diretur';
                 } elseif ((self::jenisLainBiaya($j->type) === 'lain' && $j->debit_account_id == $kas->id)
                           || (self::jenisLainBiaya($j->type) === 'biaya' && $j->credit_account_id == $kas->id)) {
                     if ($hariIni && $penginput !== null && isset($keys[$penginput])) {
@@ -364,7 +366,7 @@ class TutupKasir
                     'nominal' => $net,
                     'url'     => in_array($j->type, self::JURNAL_LOADING, true) && $j->type_id
                         ? 'admin/good-loading/' . $j->type_id . '/edit'
-                        : 'admin/journal/all/' . rawurlencode((string) $j->type) . '/' . $j->journal_date . '/' . $j->journal_date . '/id/asc/50',
+                        : ($j->type === 'retur' ? 'admin/retur/all/uang/all' : 'admin/journal/all/' . rawurlencode((string) $j->type) . '/' . $j->journal_date . '/' . $j->journal_date . '/id/asc/50'),
                 ];
             }
         }

@@ -171,17 +171,7 @@ trait ReturControllerBase
         $data_item['returned_type'] = $type;
 
         if ($type == 'uang') {
-            $akun = (string) $request->input('cash_account', TutupKasir::KAS_DI_TANGAN);
-            if (! array_key_exists($akun, ReturItem::AKUN_UANG)) {
-                throw ValidationException::withMessages(['cash_account' => 'Pilih uang retur masuk ke kas mana.']);
-            }
-            $laci = null;
-            if ($akun === TutupKasir::KAS_DI_TANGAN && $kolomKas) {
-                $laci = trim((string) $request->input('cash_drawer', ''));
-                if ($laci === '' || ! array_key_exists($laci, TutupKasir::pilihanLaci())) {
-                    throw ValidationException::withMessages(['cash_drawer' => 'Pilih uang retur masuk ke laci/kasir mana: perkiraan isi laci itu di Tutup Kasir ikut bertambah.']);
-                }
-            }
+            [$akun, $laci] = $this->kasTujuanReturDariForm($request, $kolomKas);
 
             $data_journal['type']               = 'retur';
             $data_journal['journal_date']       = date('Y-m-d');
@@ -252,5 +242,126 @@ trait ReturControllerBase
         ReturItem::whereIn('id', $items->pluck('id'))->update($data_item);
 
         return true;
+    }
+
+    /**
+     * Kas tujuan uang retur dari form: [kode akun, kunci laci|null]. Laci wajib
+     * kalau uangnya masuk 1111 Kas di Tangan.
+     *
+     * @param  string|null  $laciTersimpan  laci yang sudah tersimpan (tetap boleh dipilih walau kasirnya sudah tidak aktif)
+     */
+    private function kasTujuanReturDariForm(Request $request, bool $kolomKas, ?string $laciTersimpan = null): array
+    {
+        $akun = (string) $request->input('cash_account', TutupKasir::KAS_DI_TANGAN);
+        if (! array_key_exists($akun, ReturItem::AKUN_UANG)) {
+            throw ValidationException::withMessages(['cash_account' => 'Pilih uang retur masuk ke kas mana.']);
+        }
+        $laci = null;
+        if ($akun === TutupKasir::KAS_DI_TANGAN && $kolomKas) {
+            $laci = trim((string) $request->input('cash_drawer', ''));
+            if ($laci === '' || ! array_key_exists($laci, TutupKasir::pilihanLaci($laciTersimpan))) {
+                throw ValidationException::withMessages(['cash_drawer' => 'Pilih uang retur masuk ke laci/kasir mana: perkiraan isi laci itu di Tutup Kasir ikut bertambah.']);
+            }
+        }
+
+        return [$akun, $laci];
+    }
+
+    /**
+     * Ubah kas/laci tujuan uang retur yang sudah dikembalikan (satu baris di
+     * daftar "Sudah diretur": barang, distributor, tanggal retur, jurnal).
+     * Akun debit jurnalnya ikut diubah kalau kasnya diganti.
+     *
+     * Retur lama (sebelum ada pilihan laci) belum tercatat jurnalnya: dicari
+     * jurnal retur bertanggal sama dengan nama barang itu yang belum dipakai
+     * retur lain. Kalau ada beberapa (retur barang yang sama berkali-kali di
+     * hari itu), barangnya dibagi ke tiap jurnal sesuai nominalnya.
+     */
+    public function ubahKasReturBase($item_id, Request $request)
+    {
+        if (! ReturItem::punyaKolomKas()) {
+            throw ValidationException::withMessages(['cash_account' => 'Kolom kas retur belum ada: buka dulu menu Barang Retur, lalu ulangi.']);
+        }
+
+        $journalId = $request->filled('journal_id') ? (int) $request->input('journal_id') : null;
+        $items = ReturItem::where('good_unit_id', $item_id)
+                          ->where('returned_type', 'uang')
+                          ->where('last_distributor_id', $request->input('distributor_id'))
+                          ->where('returned_date', $request->input('returned_date'))
+                          ->when($journalId, fn ($q) => $q->where('journal_id', $journalId), fn ($q) => $q->whereNull('journal_id'))
+                          ->orderBy('id')
+                          ->get();
+        if ($items->isEmpty()) {
+            throw ValidationException::withMessages(['cash_account' => 'Data retur tidak ditemukan (mungkin sudah diubah). Muat ulang halaman.']);
+        }
+
+        [$akun, $laci] = $this->kasTujuanReturDariForm($request, true, $items->first()->cash_drawer);
+
+        $pasangan = $journalId ? [$journalId => $items] : $this->jurnalReturLama($items);
+        if ($pasangan === []) {
+            throw ValidationException::withMessages(['cash_account' => 'Jurnal retur ' . $items->first()->good->getFullName() . ' tanggal '
+                . displayDate($items->first()->returned_date) . ' tidak ditemukan (mungkin sudah dihapus atau namanya diubah). Perbaiki lewat menu Jurnal.']);
+        }
+
+        $akunId = Account::where('code', $akun)->value('id');
+        foreach ($pasangan as $id => $bagian) {
+            $journal = Journal::find($id);
+            if ($journal !== null && (int) $journal->debit_account_id !== (int) $akunId) {
+                $journal->debit_account_id = $akunId;
+                $journal->save();
+            }
+            ReturItem::whereIn('id', $bagian->pluck('id'))->update([
+                'cash_account' => $akun,
+                'cash_drawer'  => $laci,
+                'journal_id'   => $id,
+            ]);
+        }
+
+        return true;
+    }
+
+    /**
+     * Pasangan jurnal => barang retur untuk retur uang lama yang belum tercatat
+     * jurnalnya. Jurnal lama bernama "Retur barang <nama barang> dengan uang
+     * tanggal ...", bertanggal sama dengan tanggal retur.
+     *
+     * @param  \Illuminate\Support\Collection<int, ReturItem>  $items
+     * @return array<int, \Illuminate\Support\Collection<int, ReturItem>>
+     */
+    private function jurnalReturLama($items): array
+    {
+        $first = $items->first();
+        $nama  = addcslashes('Retur barang ' . $first->good->getFullName() . ' dengan uang', '\\%_');
+
+        $journals = Journal::where('type', 'retur')
+                           ->where('journal_date', $first->returned_date)
+                           ->where('name', 'like', $nama . '%')
+                           ->whereNotIn('id', ReturItem::whereNotNull('journal_id')->select('journal_id'))
+                           ->orderBy('id')
+                           ->get();
+
+        $harga = (float) optional($first->good_unit)->buy_price;
+        $sisa  = $items->values();
+        $hasil = [];
+        foreach ($journals as $i => $journal) {
+            if ($sisa->isEmpty()) {
+                break;
+            }
+            if ($i === $journals->count() - 1) {
+                $n = $sisa->count(); // jurnal terakhir mendapat sisanya
+            } else {
+                $n = $harga > 0 ? (int) round((float) $journal->debit / $harga) : 0;
+                if ((float) $journal->debit > 0) {
+                    $n = max(1, $n);
+                }
+            }
+            if ($n <= 0) {
+                continue;
+            }
+            $hasil[$journal->id] = $sisa->take($n);
+            $sisa = $sisa->slice($n)->values();
+        }
+
+        return $hasil;
     }
 }
