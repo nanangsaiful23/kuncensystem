@@ -7,6 +7,11 @@
         <div class="box">
           <div class="box-header">
             <h3 class="box-title"> {{ $default['page_name'] }}</h3>
+            @if(canMenu('barang.print_barcode'))
+              <a href="{{ url($role . '/good/printBarcode?loading=' . $good_loading->id) }}" target="_blank" class="btn btn-primary btn-flat pull-right">
+                <i class="fa fa-barcode"></i> Cetak Barcode Barang
+              </a>
+            @endif
           </div>
 
           {!! Form::model($good_loading, array('class' => 'form-horizontal')) !!}

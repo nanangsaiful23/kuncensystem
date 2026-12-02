@@ -29,6 +29,19 @@
   .pb-result.is-off { background: #f6f6f6; cursor: not-allowed; }
   .pb-result.is-off .pb-result-name { color: #999; font-weight: 400; }
   .pb-state { text-align: center; padding: 30px 10px; color: #777; }
+  .pb-or { text-align: center; color: #999; margin: 12px 0; font-size: 13px; }
+  .pb-btn-loading { height: 44px; font-size: 16px; }
+  .pb-lfilter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .pb-lfilter input { height: 36px; }
+  .pb-lfilter .pb-lkey { flex: 1; min-width: 180px; }
+  .pb-loading-row { display: flex; align-items: center; padding: 10px 15px; border-bottom: 1px solid #e3e8ef; cursor: pointer; }
+  .pb-loading-row:hover { background: #f4f8fb; }
+  .pb-loading-main { flex: 1; }
+  .pb-loading-main b { color: #222; }
+  .pb-loading-sub { font-size: 12px; color: #777; }
+  .pb-lhead { padding: 10px 14px; border: 1px solid #e3e8ef; border-radius: 6px; background: #f4f8fb; margin-bottom: 10px; }
+  .pb-lbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .pb-result .pb-pcs { margin-left: 10px; color: #3c8dbc; white-space: nowrap; font-size: 12px; }
 </style>
 
 <div class="content-wrapper">
@@ -65,6 +78,9 @@
                 </div>
                 <div class="pb-hint">Tekan Enter untuk mencari. Hasil pencarian bisa dipilih beberapa sekaligus. Barang tanpa kode tidak bisa dicetak.</div>
               </div>
+              <div class="pb-or">atau</div>
+              <button type="button" class="btn btn-default btn-block btn-flat pb-btn-loading" id="pb-btn-loading"><i class="fa fa-truck"></i> Ambil dari loading barang</button>
+              <div class="pb-hint text-center">Pilih satu loading, lalu centang barang mana saja yang mau dicetak barcodenya.</div>
             </div>
 
             <div class="pb-step">
@@ -100,6 +116,47 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-default pull-left" data-dismiss="modal">Batal</button>
         <button type="button" class="btn btn-primary" id="pb-btn-add" disabled><i class="fa fa-plus"></i> Tambahkan ke daftar <span id="pb-add-count"></span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pb-lmodal" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title" id="pb-lmodal-title">Pilih loading barang</h4>
+      </div>
+      <div class="modal-body">
+        {{-- Langkah A: daftar loading --}}
+        <div id="pb-lstep-list">
+          <div class="pb-lfilter">
+            <input type="date" id="pb-lfrom" class="form-control" style="width: 160px;" value="{{ date('Y-m-d', strtotime('-30 days')) }}">
+            <input type="date" id="pb-lto" class="form-control" style="width: 160px;" value="{{ date('Y-m-d') }}">
+            <input type="text" id="pb-lkeyword" class="form-control pb-lkey" placeholder="ID loading, distributor, atau catatan" autocomplete="off">
+            <button type="button" class="btn btn-primary btn-flat" id="pb-btn-lsearch"><i class="fa fa-search"></i> Tampilkan</button>
+          </div>
+          <div class="pb-results" id="pb-loadings"></div>
+        </div>
+        {{-- Langkah B: barang dalam loading --}}
+        <div id="pb-lstep-items" style="display: none;">
+          <div class="pb-lhead" id="pb-lhead"></div>
+          <div class="pb-lbar">
+            <label style="font-weight: 400; margin: 0;"><input type="checkbox" id="pb-lall"> Pilih semua yang bisa dicetak</label>
+            <div>
+              Jumlah pasang:
+              <label style="font-weight: 400; margin: 0 0 0 8px;"><input type="radio" name="pb-lqty" value="pieces" checked> sesuai jumlah masuk</label>
+              <label style="font-weight: 400; margin: 0 0 0 8px;"><input type="radio" name="pb-lqty" value="one"> 1 pasang</label>
+            </div>
+          </div>
+          <div class="pb-results" id="pb-litems"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default pull-left" id="pb-btn-lback" style="display: none;"><i class="fa fa-arrow-left"></i> Loading lain</button>
+        <button type="button" class="btn btn-default pull-left" data-dismiss="modal">Batal</button>
+        <button type="button" class="btn btn-primary" id="pb-btn-ladd" disabled style="display: none;"><i class="fa fa-plus"></i> Tambahkan ke daftar <span id="pb-ladd-count"></span></button>
       </div>
     </div>
   </div>
@@ -168,6 +225,104 @@
         }
         $('#pb-results').html(html);
         updateAdd();
+      }
+
+      // ── Ambil dari loading ─────────────────────────────────────────────
+      var loadingItems = {};   // good_id -> {id, name, code, pieces, deleted}
+
+      function openLoadingModal() {
+        showLoadingList();
+        $('#pb-lmodal').modal('show');
+        if (!$('#pb-loadings').children().length) loadLoadings();
+      }
+
+      function showLoadingList() {
+        $('#pb-lmodal-title').text('Pilih loading barang');
+        $('#pb-lstep-items, #pb-btn-lback, #pb-btn-ladd').hide();
+        $('#pb-lstep-list').show();
+      }
+
+      function loadLoadings() {
+        $('#pb-loadings').html('<div class="pb-state"><i class="fa fa-spinner fa-spin"></i> Memuat loading...</div>');
+        $.ajax({
+          url: "{!! url($role . '/good/printBarcode/loadings') !!}",
+          data: { from: $('#pb-lfrom').val(), to: $('#pb-lto').val(), keyword: $.trim($('#pb-lkeyword').val()) },
+          success: function (result) {
+            var list = result.loadings || [], html = '';
+            if (!list.length) { $('#pb-loadings').html('<div class="pb-state">Tidak ada loading pada rentang ini.</div>'); return; }
+            for (var i = 0; i < list.length; i++) {
+              var l = list[i];
+              html += '<div class="pb-loading-row" data-id="' + esc(l.id) + '">'
+                + '<div class="pb-loading-main"><b>' + esc(l.date) + ' &middot; ' + esc(l.distributor) + '</b>'
+                + (l.type === 'internal' ? ' <span class="label label-default">Internal</span>' : '')
+                + '<div class="pb-loading-sub">ID ' + esc(l.id) + ' &middot; ' + esc(l.items) + ' baris barang' + (l.note ? ' &middot; ' + esc(l.note) : '') + '</div></div>'
+                + '<i class="fa fa-chevron-right text-muted"></i></div>';
+            }
+            if (list.length >= 100) html += '<div class="pb-state">Hanya 100 loading terbaru yang ditampilkan. Persempit tanggal atau kata kunci.</div>';
+            $('#pb-loadings').html(html);
+          },
+          error: function () { $('#pb-loadings').html('<div class="pb-state text-red">Gagal mengambil data. Coba lagi.</div>'); }
+        });
+      }
+
+      function openLoading(id) {
+        $('#pb-lstep-list').hide();
+        $('#pb-lstep-items, #pb-btn-lback, #pb-btn-ladd').show();
+        $('#pb-lmodal-title').text('Barang dalam loading');
+        $('#pb-lhead').html('<i class="fa fa-spinner fa-spin"></i> Memuat...');
+        $('#pb-litems').html('');
+        $('#pb-lall').prop('checked', false);
+        loadingItems = {};
+        updateLoadingAdd();
+        $.ajax({
+          url: "{!! url($role . '/good/printBarcode/loading') !!}/" + encodeURIComponent(id),
+          success: function (result) { renderLoadingItems(result.loading, result.items || []); },
+          error: function () { $('#pb-lhead').html('<span class="text-red">Loading tidak ditemukan atau gagal dimuat.</span>'); }
+        });
+      }
+
+      function renderLoadingItems(l, list) {
+        $('#pb-lhead').html('<b>' + esc(l.date) + ' &middot; ' + esc(l.distributor) + '</b> <span class="text-muted">(ID ' + esc(l.id) + ')</span>'
+          + (l.note ? '<div class="pb-loading-sub">' + esc(l.note) + '</div>' : ''));
+        if (!list.length) { $('#pb-litems').html('<div class="pb-state">Loading ini tidak berisi barang.</div>'); return; }
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+          var g = list[i], chosen = !!findItem(g.id), noCode = g.code === '', off = chosen || noCode || g.deleted;
+          loadingItems[g.id] = g;
+          html += '<label class="pb-result' + (off ? ' is-off' : '') + '">'
+            + '<input type="checkbox" class="pb-lchk" data-id="' + esc(g.id) + '"' + (chosen ? ' checked disabled' : (off ? ' disabled' : '')) + '>'
+            + '<span class="pb-result-name">' + esc(g.name) + '</span>'
+            + (chosen ? '<span class="label label-default">Sudah dipilih</span>' : '')
+            + (g.deleted ? '<span class="label label-danger">Barang dihapus</span>' : '')
+            + (noCode ? '<span class="label label-warning">Tanpa kode</span>' : '<span class="pb-code">' + esc(g.code) + '</span>')
+            + '<span class="pb-pcs">masuk ' + esc(g.pieces) + '</span>'
+            + '</label>';
+        }
+        $('#pb-litems').html(html);
+        updateLoadingAdd();
+      }
+
+      function updateLoadingAdd() {
+        var $free = $('#pb-litems .pb-lchk:not(:disabled)');
+        var n = $free.filter(':checked').length;
+        $('#pb-btn-ladd').prop('disabled', n === 0);
+        $('#pb-ladd-count').text(n ? '(' + n + ')' : '');
+        $('#pb-lall').prop('checked', $free.length > 0 && n === $free.length);
+      }
+
+      function addFromLoading() {
+        var perPiece = $('input[name="pb-lqty"]:checked').val() === 'pieces';
+        var added = [];
+        $('#pb-litems .pb-lchk:checked:not(:disabled)').each(function () {
+          var g = loadingItems[String($(this).data('id'))];
+          if (!g || findItem(g.id)) return;
+          var qty = perPiece ? Math.min(500, Math.max(1, parseInt(g.pieces, 10) || 1)) : 1;
+          added.push({ id: g.id, name: g.name, code: g.code, qty: qty });
+        });
+        for (var i = added.length - 1; i >= 0; i--) items.unshift(added[i]);
+        renderItems();
+        $('#pb-error').hide();
+        $('#pb-lmodal').modal('hide');
       }
 
       function updateAdd() {
@@ -262,6 +417,27 @@
           renderItems();
         });
         $('#pb-btn-next').on('click', submitForm);
+        $('#pb-btn-loading').on('click', openLoadingModal);
+        $('#pb-btn-lsearch').on('click', loadLoadings);
+        $('#pb-lkeyword').on('keydown', function (e) { if (e.which === 13) { e.preventDefault(); loadLoadings(); } });
+        $('#pb-loadings').on('click', '.pb-loading-row', function () { openLoading($(this).data('id')); });
+        $('#pb-btn-lback').on('click', function () {
+          showLoadingList();
+          if (!$('#pb-loadings').children().length) loadLoadings();
+        });
+        $('#pb-litems').on('change', '.pb-lchk', updateLoadingAdd);
+        $('#pb-lall').on('change', function () {
+          $('#pb-litems .pb-lchk:not(:disabled)').prop('checked', this.checked);
+          updateLoadingAdd();
+        });
+        $('#pb-btn-ladd').on('click', addFromLoading);
+
+        // Dibuka dari halaman loading: ?loading=ID langsung menampilkan barangnya.
+        var fromLoading = new URLSearchParams(window.location.search).get('loading');
+        if (fromLoading && /^\d+$/.test(fromLoading)) {
+          $('#pb-lmodal').modal('show');
+          openLoading(fromLoading);
+        }
         $('#pb-form').on('keydown', 'input', function (e) { if (e.which === 13 && this.id !== 'pb-keyword') e.preventDefault(); });
       });
     })();

@@ -419,6 +419,115 @@ class GoodController extends Controller
     }
 
     /**
+     * Daftar loading terbaru untuk dipilih di halaman Cetak Barcode Label.
+     * Filter: tanggal loading (from/to) dan kata kunci (ID, distributor, catatan).
+     */
+    public function barcodeLoadings(Request $request)
+    {
+        $from    = $request->get('from') ?: date('Y-m-d', strtotime('-30 days'));
+        $to      = $request->get('to') ?: date('Y-m-d');
+        $keyword = trim((string) $request->get('keyword', ''));
+
+        $query = \App\Models\GoodLoading::query()
+            ->leftJoin('distributors', 'distributors.id', '=', 'good_loadings.distributor_id')
+            ->whereDate('good_loadings.loading_date', '>=', $from)
+            ->whereDate('good_loadings.loading_date', '<=', $to)
+            ->select('good_loadings.id', 'good_loadings.loading_date', 'good_loadings.note', 'good_loadings.type',
+                'good_loadings.created_at', 'distributors.name as distributor_name')
+            ->withCount('details')
+            // Loading "by system" (stock opname, reverse transaksi) bukan barang datang.
+            ->where(function ($q) {
+                $q->whereNull('good_loadings.payment')->orWhere('good_loadings.payment', '!=', 'by system');
+            })
+            ->where(function ($q) {
+                $q->whereNull('good_loadings.checker')->orWhere('good_loadings.checker', '!=', 'Created by system');
+            });
+
+        if ($keyword !== '') {
+            $query->where(function ($q) use ($keyword) {
+                $like = '%' . $keyword . '%';
+                $q->where('distributors.name', 'like', $like)->orWhere('good_loadings.note', 'like', $like);
+                if (ctype_digit($keyword)) {
+                    $q->orWhere('good_loadings.id', (int) $keyword);
+                }
+            });
+        }
+
+        $loadings = $query->orderBy('good_loadings.loading_date', 'desc')->orderBy('good_loadings.id', 'desc')
+            ->limit(100)->get()
+            ->map(function ($l) {
+                return [
+                    'id'          => $l->id,
+                    'date'        => displayDate($l->loading_date),
+                    'distributor' => $l->distributor_name ?: '-',
+                    'note'        => (string) $l->note,
+                    'type'        => $l->type,
+                    'items'       => $l->details_count,
+                ];
+            });
+
+        return response()->json(['loadings' => $loadings], 200);
+    }
+
+    /**
+     * Barang dalam satu loading untuk dicetak barcodenya. Barang yang sama (beda satuan)
+     * digabung; "pieces" = jumlah masuk dalam satuan dasar.
+     */
+    public function barcodeLoadingItems($good_loading_id)
+    {
+        $loading = \App\Models\GoodLoading::with('distributor')->findOrFail($good_loading_id);
+
+        $details = \App\Models\GoodLoadingDetail::where('good_loading_id', $loading->id)->orderBy('id')->get();
+        $unitIds = $details->pluck('good_unit_id')->unique()->values()->all();
+        $units = collect();
+        foreach (array_chunk($unitIds, 500) as $chunk) {
+            $units = $units->merge(\App\Models\GoodUnit::withTrashed()->whereIn('id', $chunk)->get(['id', 'good_id']));
+        }
+        $units = $units->keyBy('id');
+
+        $goodIds = $units->pluck('good_id')->unique()->values()->all();
+        $goods = collect();
+        foreach (array_chunk($goodIds, 500) as $chunk) {
+            $goods = $goods->merge(Good::withTrashed()->with('type')->whereIn('id', $chunk)->get());
+        }
+        $goods = $goods->keyBy('id');
+
+        $items = [];
+        foreach ($details as $detail) {
+            $unit = $units->get($detail->good_unit_id);
+            $good = $unit ? $goods->get($unit->good_id) : null;
+            if (! $good) {
+                continue;
+            }
+            if (! isset($items[$good->id])) {
+                $items[$good->id] = [
+                    'id'      => (string) $good->id,
+                    'name'    => $good->getFullName(),
+                    'code'    => trim((string) $good->code),
+                    'deleted' => $good->deleted_at !== null,
+                    'pieces'  => 0,
+                ];
+            }
+            $items[$good->id]['pieces'] += (float) $detail->real_quantity;
+        }
+
+        foreach ($items as &$item) {
+            $item['pieces'] = (int) round($item['pieces']);
+        }
+        unset($item);
+
+        return response()->json([
+            'loading' => [
+                'id'          => $loading->id,
+                'date'        => displayDate($loading->loading_date),
+                'distributor' => optional($loading->distributor)->name ?: '-',
+                'note'        => (string) $loading->note,
+            ],
+            'items' => array_values($items),
+        ], 200);
+    }
+
+    /**
      * Lembar label siap cetak: tiap barang 2 label bersebelahan (barcode garis + QR), sebanyak
      * jumlah pasang yang dipilih. Posisi mulai dan kalibrasi diatur di halaman itu (browser).
      */

@@ -296,6 +296,9 @@
                 <th>User</th>
                 <th class="tc">Detail</th>
                 <th class="tc">Print</th>
+                @if(canMenu('barang.print_barcode'))
+                  <th class="tc">Barcode</th>
+                @endif
                 @if(canMenu('aksi.loading.edit'))
                   <th class="tc">Edit</th>
                 @endif
@@ -339,6 +342,13 @@
                       <i class="fa fa-print" aria-hidden="true"></i>
                     </a>
                   </td>
+                  @if(canMenu('barang.print_barcode'))
+                    <td class="tc">
+                      <a class="gl-icon-link" href="{{ url($role . '/good/printBarcode?loading=' . $good_loading->id) }}" target="_blank" title="Cetak barcode barang loading ini">
+                        <i class="fa fa-barcode" aria-hidden="true"></i>
+                      </a>
+                    </td>
+                  @endif
                   @if(canMenu('aksi.loading.edit'))
                     <td class="tc">
                       <a class="gl-icon-link" href="{{ url($role . '/good-loading/' . $good_loading->id . '/edit') }}" title="Edit">
@@ -363,7 +373,7 @@
                 </tr>
               @empty
                 <tr>
-                  <td colspan="14">
+                  <td colspan="15">
                     <div class="gl-empty"><div class="ei">📭</div><p>Tidak ada data loading yang cocok dengan filter ini.</p></div>
                   </td>
                 </tr>
