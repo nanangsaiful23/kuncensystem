@@ -74,20 +74,22 @@ class TutupKasir
      * - biaya: Biaya Lain yang dibayar dari Kas di Tangan (jurnal %_payment%).
      * - loading: loading barang yang dibayar dari Kas di Tangan dan dipilih
      *   lacinya (good_loadings.cash_drawer), termasuk jurnal pembulatannya.
-     * - total = penjualan + lain - biaya - loading.
+     * - retur: uang retur barang ke distributor (menu Barang Retur) yang masuk
+     *   Kas di Tangan di laci yang dipilih (retur_items.cash_drawer).
+     * - total = penjualan + lain + retur - biaya - loading.
      * Transaksi lain & biaya lain memakai akun penginput jurnal (journals.created_by_*).
      * Yang tidak masuk laci mana pun (tanpa penginput, loading tanpa laci, jurnal
      * manual, dll.) dikumpulkan di cekJumlahLaci(). Modal kembalian dan
      * penarikan tidak dicatat per laci, jadi selisih resmi tetap dari total semua laci.
      *
-     * @return array<string, array{key:string, nama:string, penjualan:float, jumlah:int, lain:float, biaya:float, loading:float, total:float}>
+     * @return array<string, array{key:string, nama:string, penjualan:float, jumlah:int, lain:float, retur:float, biaya:float, loading:float, total:float}>
      *         kunci: "cashier:15", "admin:1"
      */
     public static function panduanPerKasir(string $date): array
     {
         $hasil = [];
         $baris = function (string $key) use (&$hasil) {
-            return $hasil[$key] ??= ['key' => $key, 'penjualan' => 0.0, 'jumlah' => 0, 'lain' => 0.0, 'biaya' => 0.0, 'loading' => 0.0];
+            return $hasil[$key] ??= ['key' => $key, 'penjualan' => 0.0, 'jumlah' => 0, 'lain' => 0.0, 'retur' => 0.0, 'biaya' => 0.0, 'loading' => 0.0];
         };
 
         $penjualan = DB::table('transactions')
@@ -121,9 +123,16 @@ class TutupKasir
             }
         }
 
+        foreach (self::jurnalReturKas($date, $date) as $j) {
+            if ($j->cash_drawer !== null && $j->cash_drawer !== '') {
+                $baris($j->cash_drawer);
+                $hasil[$j->cash_drawer]['retur'] = round($hasil[$j->cash_drawer]['retur'] + $j->net, 2);
+            }
+        }
+
         foreach ($hasil as $key => $h) {
             $hasil[$key]['nama']  = self::namaLaci($key);
-            $hasil[$key]['total'] = round($h['penjualan'] + $h['lain'] - $h['biaya'] - $h['loading'], 2);
+            $hasil[$key]['total'] = round($h['penjualan'] + $h['lain'] + $h['retur'] - $h['biaya'] - $h['loading'], 2);
         }
         uasort($hasil, fn ($a, $b) => $b['total'] <=> $a['total']);
 
@@ -199,6 +208,40 @@ class TutupKasir
             });
     }
 
+    /**
+     * Jurnal retur barang ke distributor yang uangnya masuk Kas di Tangan pada
+     * rentang tanggal itu, dengan laci tujuannya (retur_items.cash_drawer).
+     * net = debit 1111 - kredit 1111 (plus = uang masuk ke laci).
+     */
+    private static function jurnalReturKas(string $dari, string $sampai): \Illuminate\Support\Collection
+    {
+        $kas = self::account(self::KAS_DI_TANGAN);
+        if ($kas === null || ! \App\Models\ReturItem::punyaKolomKas()) {
+            return collect();
+        }
+
+        $laci = DB::table('retur_items')
+            ->whereNull('deleted_at')
+            ->whereNotNull('journal_id')
+            ->groupBy('journal_id')
+            ->selectRaw('journal_id, MAX(cash_drawer) AS cash_drawer');
+
+        return DB::table('journals')
+            ->joinSub($laci, 'r', 'r.journal_id', '=', 'journals.id')
+            ->whereNull('journals.deleted_at')
+            ->where('journals.type', 'retur')
+            ->whereBetween('journals.journal_date', [$dari, $sampai])
+            ->where(fn ($q) => $q->where('journals.debit_account_id', $kas->id)->orWhere('journals.credit_account_id', $kas->id))
+            ->orderBy('journals.id')
+            ->get(['journals.id', 'journals.journal_date', 'journals.debit_account_id', 'journals.debit',
+                   'journals.credit_account_id', 'journals.credit', 'r.cash_drawer'])
+            ->map(function ($j) use ($kas) {
+                $j->net = self::netKas($j, $kas->id);
+
+                return $j;
+            });
+    }
+
     /** Pengaruh satu jurnal ke saldo Kas di Tangan: debit 1111 - kredit 1111. */
     private static function netKas(object $j, int $kasId): float
     {
@@ -255,6 +298,10 @@ class TutupKasir
             foreach (self::jurnalLoadingKas($dari, $date) as $j) {
                 $loadingLaci[$j->id] = $j->cash_drawer;
             }
+            $returLaci = [];
+            foreach (self::jurnalReturKas($dari, $date) as $j) {
+                $returLaci[$j->id] = $j->cash_drawer;
+            }
 
             $jurnal = DB::table('journals')
                 ->whereNull('deleted_at')
@@ -290,6 +337,14 @@ class TutupKasir
                     $ket = $laciLoading === null || $laciLoading === ''
                         ? 'loading ID ' . $j->type_id . ' belum dipilih lacinya'
                         : 'loading ID ' . $j->type_id . ' dari laci ' . self::namaLaci($laciLoading) . ', laci itu tidak ikut dihitung';
+                } elseif (array_key_exists($j->id, $returLaci)) {
+                    $laciRetur = $returLaci[$j->id];
+                    if ($hariIni && $laciRetur !== null && isset($keys[$laciRetur])) {
+                        continue;
+                    }
+                    $ket = $laciRetur === null || $laciRetur === ''
+                        ? 'retur ke distributor, laci belum dipilih'
+                        : 'retur ke distributor masuk laci ' . self::namaLaci($laciRetur) . ', laci itu tidak ikut dihitung';
                 } elseif ((self::jenisLainBiaya($j->type) === 'lain' && $j->debit_account_id == $kas->id)
                           || (self::jenisLainBiaya($j->type) === 'biaya' && $j->credit_account_id == $kas->id)) {
                     if ($hariIni && $penginput !== null && isset($keys[$penginput])) {
@@ -380,13 +435,13 @@ class TutupKasir
             $tambahanBaru = $key === null || (str_starts_with($key, 'tambahan:') && ($l['sisa_kemarin'] ?? null) === null);
             if ($key === null) {
                 $masuk = array_key_exists('panduan', $l) ? $l['panduan'] : ($l['penjualan_cash'] ?? null);
-                $hasil[] = $baris + ['penjualan' => $l['penjualan_cash'] ?? null, 'lain' => $l['lain_cash'] ?? null, 'biaya' => $l['biaya_cash'] ?? null,
+                $hasil[] = $baris + ['penjualan' => $l['penjualan_cash'] ?? null, 'lain' => $l['lain_cash'] ?? null, 'retur' => null, 'biaya' => $l['biaya_cash'] ?? null,
                                      'loading' => null, 'masuk' => $masuk, 'perkiraan' => $l['perkiraan'] ?? null];
                 continue;
             }
-            $p = $panduan[$key] ?? ['penjualan' => 0.0, 'lain' => 0.0, 'biaya' => 0.0, 'loading' => 0.0, 'total' => 0.0];
+            $p = $panduan[$key] ?? ['penjualan' => 0.0, 'lain' => 0.0, 'retur' => 0.0, 'biaya' => 0.0, 'loading' => 0.0, 'total' => 0.0];
             $hasil[] = $baris + [
-                'penjualan' => $tambahanBaru ? null : $p['penjualan'], 'lain' => $tambahanBaru ? null : $p['lain'],
+                'penjualan' => $tambahanBaru ? null : $p['penjualan'], 'lain' => $tambahanBaru ? null : $p['lain'], 'retur' => $tambahanBaru ? null : ($p['retur'] ?? 0.0),
                 'biaya' => $tambahanBaru ? null : $p['biaya'], 'loading' => $tambahanBaru ? null : $p['loading'],
                 'masuk' => $tambahanBaru ? null : $p['total'],
                 'perkiraan' => $tambahanBaru || $baris['sisa_kemarin'] === null ? null : round($baris['sisa_kemarin'] + $p['total'], 2),

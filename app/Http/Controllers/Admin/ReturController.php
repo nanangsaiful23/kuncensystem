@@ -20,6 +20,8 @@ class ReturController extends Controller
     {
         [$default['type'], $default['color'], $default['data']] = alert();
 
+        \App\Models\ReturItem::pastikanKolomKas(); // pilihan kas/laci tujuan uang retur
+
         $default['page_name'] = 'Daftar Barang Retur';
         $default['page'] = 'retur';
         $default['section'] = 'all';
@@ -55,6 +57,6 @@ class ReturController extends Controller
 
         session(['alert' => 'edit', 'data' => 'Barang Retur']);
 
-        return redirect('/admin/retur/all/null/20');
+        return redirect('/admin/retur/all/' . ($request->type === 'barang' ? 'barang' : 'uang') . '/20');
     }
 }

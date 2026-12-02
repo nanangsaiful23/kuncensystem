@@ -29,6 +29,8 @@ trait CashClosingControllerBase
         $tk['cekAda'] = ReconciliationCheck::pastikanTabel();
         // Laci asal uang loading barang yang dibayar dari Kas di Tangan.
         GoodLoading::pastikanKolomLaci();
+        // Laci tujuan uang retur barang ke distributor.
+        \App\Models\ReturItem::pastikanKolomKas();
         $tk['role'] = $role;
 
         $last = TutupKasir::last();
@@ -194,6 +196,8 @@ trait CashClosingControllerBase
                 'panduan'        => $p['total'] ?? null,
                 'penjualan_cash' => $p['penjualan'] ?? null,
                 'lain_cash'      => $p['lain'] ?? null,
+                // Uang retur barang ke distributor yang masuk laci ini (sudah ditambahkan ke panduan & perkiraan).
+                'retur_cash'     => $p['retur'] ?? null,
                 'biaya_cash'     => $p['biaya'] ?? null,
                 // Loading barang yang dibayar dari laci ini (sudah dikurangkan dari panduan & perkiraan).
                 'loading_cash'   => $p['loading'] ?? null,

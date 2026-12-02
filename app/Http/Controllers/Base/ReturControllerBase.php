@@ -14,65 +14,66 @@ use App\Models\Journal;
 use App\Models\ReturItem;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Services\TutupKasir;
+use Illuminate\Validation\ValidationException;
 
 trait ReturControllerBase 
 {
+    /**
+     * Daftar barang retur ke distributor.
+     * - status 'null'  : belum diretur, dikelompokkan per satuan barang & distributor.
+     * - status 'sudah' : sudah diretur (uang & barang); 'uang' / 'barang' hanya
+     *   salah satunya. Dikelompokkan per pengembalian (tanggal, barang,
+     *   distributor, jurnal/loading), dengan nilai dan kas tujuannya.
+     */
     public function indexReturBase($distributor_id, $status, $pagination)
     {
-        if($status == 'null') $status = null;
+        $kolomKas = ReturItem::punyaKolomKas();
 
-        if($distributor_id == 'all')
-        {
-            if($pagination == 'all')
-            {
-                if($status == null)
-                {
-                    $items = ReturItem::select(DB::raw('COUNT(retur_items.id) as total'), 'distributors.name as distributor_name', 'goods.name as good_name', 'types.name as type_name', 'units.name as unit_name', 'retur_items.created_at', 'retur_items.good_unit_id as id')
-                                      ->join('goods', 'goods.id', 'retur_items.good_id')
-                                      ->leftJoin('types', 'types.id', 'goods.type_id')
-                                      ->join('distributors', 'distributors.id', 'retur_items.last_distributor_id')
-                                      ->join('good_units', 'good_units.id', 'retur_items.good_unit_id')
-                                      ->join('units', 'units.id', 'good_units.unit_id')
-                                      ->where('returned_type', null)
-                                      ->groupBy('retur_items.good_unit_id', 'distributors.name', 'goods.name', 'types.name', 'retur_items.created_at', 'units.name')->get();
-                }
-                else
-                    $items = ReturItem::where('returned_type', $status)->get();
-            }
-            else
-            {
-                if($status == null)
-                {
-                    $items = ReturItem::select(DB::raw('COUNT(retur_items.id) as total'), 'distributors.name as distributor_name', 'goods.name as good_name', 'types.name as type_name', 'units.name as unit_name', 'retur_items.created_at', 'retur_items.good_unit_id as id')
-                                      ->join('goods', 'goods.id', 'retur_items.good_id')
-                                      ->leftJoin('types', 'types.id', 'goods.type_id')
-                                      ->join('distributors', 'distributors.id', 'retur_items.last_distributor_id')
-                                      ->join('good_units', 'good_units.id', 'retur_items.good_unit_id')
-                                      ->join('units', 'units.id', 'good_units.unit_id')
-                                      ->where('returned_type', null)
-                                      ->groupBy('retur_items.good_unit_id', 'distributors.name', 'goods.name', 'types.name', 'retur_items.created_at', 'units.name')->paginate($pagination);
-                }
-                else
-                    $items = ReturItem::where('returned_type', $status)->paginate($pagination);
-            }
-        }
-        else
-        {
-            if($pagination == 'all')
-            {
-                $items = ReturItem::where('last_distributor_id', $distributor_id)
-                                  ->where('returned_type', $status)
-                                  ->get();
-            }
-            else
-            {
-                $items = ReturItem::where('last_distributor_id', $distributor_id)
-                                  ->where('returned_type', $status)
-                                  ->paginate($pagination);
-            }
+        $q = ReturItem::query()
+            ->join('goods', 'goods.id', 'retur_items.good_id')
+            ->leftJoin('types', 'types.id', 'goods.type_id')
+            ->join('distributors', 'distributors.id', 'retur_items.last_distributor_id')
+            ->join('good_units', 'good_units.id', 'retur_items.good_unit_id')
+            ->join('units', 'units.id', 'good_units.unit_id');
+
+        if ($distributor_id !== 'all' && $distributor_id !== '' && $distributor_id !== null) {
+            $q->where('retur_items.last_distributor_id', $distributor_id);
         }
 
-        return $items;
+        $kolomBarang = ['retur_items.good_unit_id', 'retur_items.last_distributor_id', 'distributors.name', 'goods.name', 'types.name', 'units.name', 'good_units.buy_price'];
+        $pilihBarang = 'COUNT(retur_items.id) AS total, MIN(retur_items.created_at) AS created_at, retur_items.good_unit_id AS id,
+                        retur_items.last_distributor_id AS distributor_id, distributors.name AS distributor_name,
+                        goods.name AS good_name, types.name AS type_name, units.name AS unit_name, good_units.buy_price';
+
+        if ($status === 'null' || $status === null) {
+            $q->whereNull('retur_items.returned_type')
+              ->selectRaw($pilihBarang)
+              ->groupBy($kolomBarang)
+              ->orderByRaw('MIN(retur_items.created_at) DESC');
+        } else {
+            if ($status === 'uang' || $status === 'barang') {
+                $q->where('retur_items.returned_type', $status);
+            } else {
+                $q->whereNotNull('retur_items.returned_type');
+            }
+
+            $kolomKembali = array_merge($kolomBarang, ['retur_items.returned_date', 'retur_items.returned_type']);
+            $pilih = $pilihBarang . ', retur_items.returned_date, retur_items.returned_type';
+            if ($kolomKas) {
+                $q->leftJoin('journals', function ($j) {
+                    $j->on('journals.id', '=', 'retur_items.journal_id')->whereNull('journals.deleted_at');
+                });
+                $kolomKembali = array_merge($kolomKembali, ['retur_items.cash_account', 'retur_items.cash_drawer', 'retur_items.journal_id', 'retur_items.good_loading_id', 'journals.debit']);
+                $pilih .= ', retur_items.cash_account, retur_items.cash_drawer, retur_items.journal_id, retur_items.good_loading_id, journals.debit AS journal_amount';
+            }
+            $q->selectRaw($pilih)
+              ->groupBy($kolomKembali)
+              ->orderBy('retur_items.returned_date', 'desc')
+              ->orderByRaw('MAX(retur_items.id) DESC');
+        }
+
+        return $pagination === 'all' ? $q->get() : $q->paginate((int) $pagination);
     }
 
     public function storeReturBase($role, $role_id, Request $request)
@@ -134,43 +135,81 @@ trait ReturControllerBase
         return true;
     }
 
+    /**
+     * Kembalikan barang retur dari distributor, dalam bentuk uang atau barang.
+     * Retur uang: pilih uangnya masuk ke kas mana (1111 Kas di Tangan + laci
+     * kasirnya, 1112, 1113); jurnal debit kas itu, kredit 1141 Persediaan.
+     * Laci 1111 yang dipilih ikut bertambah perkiraannya di Tutup Kasir.
+     */
     public function returItemReturBase($item_id, Request $request)
     {
-        $data = $request->input();
-        // dd($data);die;
-        // dd( $data['qty-' . $request->type . '-' . $item_id]);die;
-        $data_item['returned_date'] = date('Y-m-d');
-        $data_item['returned_type'] = $request->type;
-
-        for($i = 0; $i < $data['qty-' . $request->type . '-' . $item_id]; $i++)
-        {
-            $item = ReturItem::where('good_unit_id', $item_id)
-                             ->where('returned_date', null)
-                             ->orderBy('id', 'asc')
-                             ->first();
-            $item->update($data_item);
+        $type = $request->input('type');
+        if (! in_array($type, ['uang', 'barang'], true)) {
+            throw ValidationException::withMessages(['type' => 'Pilih retur uang atau retur barang.']);
         }
 
-        if($request->type == 'uang')
-        {
+        $kolomKas = ReturItem::punyaKolomKas();
+        $qty = (int) unformatNumber((string) $request->input('qty-' . $type . '-' . $item_id, $request->input('qty')));
+
+        $sisa = ReturItem::where('good_unit_id', $item_id)
+                         ->whereNull('returned_date')
+                         ->when($request->filled('distributor_id'), fn ($q) => $q->where('last_distributor_id', $request->input('distributor_id')))
+                         ->orderBy('id', 'asc');
+        $tersedia = (clone $sisa)->count();
+
+        if ($qty < 1) {
+            throw ValidationException::withMessages(['qty' => 'Jumlah barang yang diretur minimal 1.']);
+        }
+        if ($qty > $tersedia) {
+            throw ValidationException::withMessages(['qty' => 'Jumlah yang diretur (' . $qty . ') melebihi barang yang belum diretur (' . $tersedia . ').']);
+        }
+
+        $items = $sisa->limit($qty)->get();
+        $item  = $items->first();
+
+        $data_item['returned_date'] = date('Y-m-d');
+        $data_item['returned_type'] = $type;
+
+        if ($type == 'uang') {
+            $akun = (string) $request->input('cash_account', TutupKasir::KAS_DI_TANGAN);
+            if (! array_key_exists($akun, ReturItem::AKUN_UANG)) {
+                throw ValidationException::withMessages(['cash_account' => 'Pilih uang retur masuk ke kas mana.']);
+            }
+            $laci = null;
+            if ($akun === TutupKasir::KAS_DI_TANGAN && $kolomKas) {
+                $laci = trim((string) $request->input('cash_drawer', ''));
+                if ($laci === '' || ! array_key_exists($laci, TutupKasir::pilihanLaci())) {
+                    throw ValidationException::withMessages(['cash_drawer' => 'Pilih uang retur masuk ke laci/kasir mana: perkiraan isi laci itu di Tutup Kasir ikut bertambah.']);
+                }
+            }
+
             $data_journal['type']               = 'retur';
             $data_journal['journal_date']       = date('Y-m-d');
-            $data_journal['name']               = 'Retur barang ' . $item->good->getFullName() . ' dengan uang tanggal ' . displayDate(date('Y-m-d'));
-            $data_journal['debit_account_id']   = Account::where('code', '1111')->first()->id;
-            $data_journal['debit']              = $item->good_unit->buy_price * $data['qty-' . $request->type . '-' . $item_id];
+            $data_journal['name']               = 'Retur barang ' . $item->good->getFullName() . ' (' . $qty . ' ' . optional($item->good_unit->unit)->name . ') ke ' . optional($item->last_distributor)->name . ' dengan uang'
+                                                . ($laci ? ', masuk laci ' . TutupKasir::namaLaci($laci) : '') . ' tanggal ' . displayDate(date('Y-m-d'));
+            $data_journal['debit_account_id']   = Account::where('code', $akun)->first()->id;
+            $data_journal['debit']              = $item->good_unit->buy_price * $qty;
             $data_journal['credit_account_id']  = Account::where('code', '1141')->first()->id;
             $data_journal['credit']             = $data_journal['debit'];
 
-            Journal::create($data_journal);
+            $journal = Journal::create($data_journal);
+
+            if ($kolomKas) {
+                $data_item['cash_account'] = $akun;
+                $data_item['cash_drawer']  = $laci;
+                $data_item['journal_id']   = $journal->id;
+            }
         }
         else
         {
+            $distributor_id = $item->last_distributor_id ?: optional(optional(optional($item->good->getLastBuy())->good_loading)->distributor)->id;
+
             $data_loading['role']         = 'admin';
             $data_loading['role_id']      = \Auth::user()->id;
             $data_loading['checker']      = 'Load by sistem';
             $data_loading['loading_date'] = date('Y-m-d');
-            $data_loading['distributor_id']   = $item->good->getLastBuy()->good_loading->distributor->id;
-            $data_loading['total_item_price'] = unformatNumber($item->good_unit->buy_price * $data['qty-' . $request->type . '-' . $item_id]);
+            $data_loading['distributor_id']   = $distributor_id;
+            $data_loading['total_item_price'] = unformatNumber($item->good_unit->buy_price * $qty);
             $data_loading['note']             = 'Loading barang retur ' . $item->good->getFullName() . ' (berupa barang)';
             $data_loading['payment']          = 'cash';
 
@@ -179,8 +218,8 @@ trait ReturControllerBase
             $data_detail['good_loading_id'] = $good_loading->id;
             $data_detail['good_unit_id']    = $item->good_unit->id;
             $data_detail['last_stock']      = $item->good->getStock();
-            $data_detail['quantity']        = $data['qty-' . $request->type . '-' . $item_id];
-            $data_detail['real_quantity']   = $data['qty-' . $request->type . '-' . $item_id] * $item->good_unit->unit->quantity;
+            $data_detail['quantity']        = $qty;
+            $data_detail['real_quantity']   = $qty * $item->good_unit->unit->quantity;
             $data_detail['price']           = unformatNumber($item->good_unit->buy_price);
             $data_detail['selling_price']   = unformatNumber($item->good_unit->selling_price);
             $data_detail['expiry_date']     = null;
@@ -204,7 +243,13 @@ trait ReturControllerBase
             $data_journal_loading_retur['credit']             = unformatNumber($data_loading['total_item_price']);
 
             Journal::create($data_journal_loading_retur);
+
+            if ($kolomKas) {
+                $data_item['good_loading_id'] = $good_loading->id;
+            }
         }
+
+        ReturItem::whereIn('id', $items->pluck('id'))->update($data_item);
 
         return true;
     }

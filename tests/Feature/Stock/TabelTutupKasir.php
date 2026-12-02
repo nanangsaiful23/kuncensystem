@@ -51,6 +51,15 @@ trait TabelTutupKasir
         if ($pdo->query("show columns from good_loadings like 'cash_drawer'")->fetch() === false) {
             $pdo->exec('ALTER TABLE `good_loadings` ADD COLUMN `cash_drawer` varchar(40) DEFAULT NULL AFTER `payment`');
         }
+        // Kas/laci tujuan uang retur ke distributor (docs/sql/2026-12-02-retur-ke-kas.sql).
+        if ($pdo->query("show columns from retur_items like 'cash_account'")->fetch() === false) {
+            $pdo->exec('ALTER TABLE `retur_items` ADD COLUMN `cash_account` varchar(10) DEFAULT NULL AFTER `returned_type`,'
+                . ' ADD COLUMN `cash_drawer` varchar(40) DEFAULT NULL AFTER `cash_account`,'
+                . ' ADD COLUMN `journal_id` bigint unsigned DEFAULT NULL AFTER `cash_drawer`,'
+                . ' ADD COLUMN `good_loading_id` bigint unsigned DEFAULT NULL AFTER `journal_id`,'
+                . ' ADD KEY `retur_items_journal_id_index` (`journal_id`)');
+        }
+        \App\Models\ReturItem::lupakanKolomKas();
         \App\Models\StockMinusLog::lupakanTabel(); // tes sebelumnya mungkin sudah mengingat "tabel tidak ada"
         \App\Models\GoodLoading::lupakanKolomLaci();
     }

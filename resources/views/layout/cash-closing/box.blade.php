@@ -123,10 +123,11 @@
               <td class="num">{{ $l['sisa_kemarin'] !== null ? showRupiah($l['sisa_kemarin']) : '–' }}</td>
               <td class="num">
                 {{ $l['masuk'] !== null ? showRupiah($l['masuk']) : '–' }}
-                @if(! empty($l['lain']) || ! empty($l['biaya']) || ! empty($l['loading']))
+                @if(! empty($l['lain']) || ! empty($l['retur']) || ! empty($l['biaya']) || ! empty($l['loading']))
                   <div class="tk-muted" style="white-space:normal; max-width:220px; margin-left:auto">{{ collect([
                       'penjualan ' . showRupiah($l['penjualan']),
                       ! empty($l['lain']) ? 'lain +' . showRupiah($l['lain']) : null,
+                      ! empty($l['retur']) ? 'retur distributor +' . showRupiah($l['retur']) : null,
                       ! empty($l['biaya']) ? 'biaya −' . showRupiah($l['biaya']) : null,
                       ! empty($l['loading']) ? 'loading barang −' . showRupiah($l['loading']) : null,
                   ])->filter()->implode(', ') }}</div>
@@ -283,6 +284,7 @@
                   @if($r['p'])
                     <div class="tk-muted">penjualan {{ showRupiah($r['p']['penjualan']) }} ({{ $r['p']['jumlah'] }} transaksi)</div>
                     @if($r['p']['lain'])<div class="tk-muted">+ transaksi lain {{ showRupiah($r['p']['lain']) }}</div>@endif
+                    @if(! empty($r['p']['retur']))<div class="tk-muted">+ uang retur dari distributor {{ showRupiah($r['p']['retur']) }}</div>@endif
                     @if($r['p']['biaya'])<div class="tk-muted">&minus; biaya lain {{ showRupiah($r['p']['biaya']) }}</div>@endif
                     @if(! empty($r['p']['loading']))<div class="tk-muted">&minus; loading barang cash {{ showRupiah($r['p']['loading']) }}</div>@endif
                   @endif
