@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 
 use App\Models\Account;
 use App\Models\Journal;
+use App\Services\JurnalSumber;
 
 trait JournalControllerBase 
 {
@@ -98,8 +99,17 @@ trait JournalControllerBase
         ]);
 
         $journal = Journal::find($journal_id);
+        $sebelum = JurnalSumber::sebelum($journal);
         $journal->update($data);
 
-        return $journal;
+        // Akun pembayaran jurnal loading/penjualan ikut diubah di loading/transaksinya.
+        $ikut_diubah = JurnalSumber::sinkron(
+            $journal,
+            $sebelum,
+            JurnalSumber::daftarId($request->input('pindah_transfer')),
+            $request->has('cash_drawer') ? (string) $request->input('cash_drawer') : null
+        );
+
+        return [$journal, $ikut_diubah];
     }
 }

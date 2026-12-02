@@ -9,7 +9,8 @@
                     @if(isset($distributor))
                         {!! Form::text('type', 'credit_payment', array('class' => 'form-control', 'readonly' => 'readonly')) !!}
                     @else
-                        {!! Form::select('type', getJournalTypes(), null, ['class' => 'form-control select2', 'style'=>'width: 100%']) !!}
+                        {{-- Tipe yang tidak ada di daftar (mis. good_loading_rounding, piutang) tetap dipertahankan, jangan sampai berganti jadi "Seluruh tipe". --}}
+                        {!! Form::select('type', getJournalTypes() + (isset($journal) && $journal->type && ! array_key_exists($journal->type, getJournalTypes()) ? [$journal->type => $journal->type] : []), null, ['class' => 'form-control select2', 'style'=>'width: 100%']) !!}
                     @endif
                 @endif
             </div>

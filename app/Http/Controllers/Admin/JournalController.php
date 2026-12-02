@@ -66,9 +66,9 @@ class JournalController extends Controller
 
     public function update($journal_id, Request $request)
     {
-        $journal = $this->updateJournalBase($journal_id, $request);
+        [$journal, $ikut_diubah] = $this->updateJournalBase($journal_id, $request);
 
-        session(['alert' => 'edit', 'data' => 'Jurnal barang']);
+        session(['alert' => 'edit', 'data' => $ikut_diubah ? 'Jurnal (ikut diubah: ' . implode('; ', $ikut_diubah) . ')' : 'Jurnal']);
 
         return redirect('/admin/journal/all/all/' . $journal->journal_date . '/' . $journal->journal_date . '/id/asc/15');
     }
