@@ -77,10 +77,11 @@ Aturan:
 - items: satu baris barang di nota = satu item, urut seperti di nota. Baca per baris secara mendatar: semua angka satu item diambil dari baris yang SAMA dengan nama barangnya, jangan bergeser ke baris atas/bawah.
   - Nama yang terpotong ke baris berikutnya (tanpa angka sendiri) tetap satu item.
   - Bukan item: baris "Subtotal dari halaman sebelumnya", subtotal/TOTAL per halaman, "BERSAMBUNG", judul kolom yang terulang di halaman berikutnya.
+  - no: nomor urut baris seperti tertulis di kolom NO nota (nota beberapa halaman biasanya bersambung: 1–9, 10–18, ...). 0 kalau nota tidak punya kolom nomor. Jangan mengarang nomor.
   - nama: nama barang persis seperti tertulis (boleh singkatan), tanpa jumlah/harga.
   - kode: kode/SKU barang distributor kalau ada kolomnya, selain itu "".
   - qty: angka jumlah barang di baris itu, yaitu angka yang kalau dikalikan harga_satuan = kolom jumlah/bruto. Rincian kuantum dalam kurung seperti "(0/ 2/ 0)" atau kolom C/B/U hanya keterangan: JANGAN dipakai untuk qty.
-  - satuan: nama satuan kalau tertulis (DUS, KRT, PAK, PCS, BKS, RTG, LSN, dll.), "" kalau nota tidak menulis nama satuan. Satuan selalu huruf, tidak pernah angka.
+  - satuan: nama satuan yang tertulis di baris itu, persis (DUS, KRT, PAK, PCS, BOX, BKS, RTG, LSN, dll.), biasanya menempel pada angka jumlah ("72 PCS", "1 BOX"). Baca per baris: satu nota bisa berisi PCS dan BOX bercampur, jangan disamakan dengan baris lain. "" kalau nota tidak menulis nama satuan. Satuan selalu huruf, tidak pernah angka.
   - harga_satuan: harga per satuan itu sebelum diskon baris.
   - diskon: total potongan rupiah untuk baris itu, dari kolom diskon (bisa berlabel Disc, Pot, TD, CD, SD, Potongan, Discount Customer, Discount Product). Kalau ada beberapa kolom diskon, JUMLAHKAN semuanya. Kalau tertulis rupiah dan persen sekaligus, pakai rupiahnya; kalau hanya persen, hitung rupiahnya dari jumlah baris. 0 kalau tidak ada.
   - Periksa tiap baris: qty × harga_satuan − diskon harus sama dengan subtotal (atau subtotal sebelum PPN). Kalau tidak sama, baca ulang baris itu.
@@ -115,6 +116,7 @@ TXT;
                     'items' => [
                         'type'       => 'object',
                         'properties' => [
+                            'no'           => $angka,
                             'nama'         => $teks,
                             'kode'         => $teks,
                             'qty'          => $angka,
@@ -124,7 +126,7 @@ TXT;
                             'subtotal'     => $angka,
                             'expired'      => $teks,
                         ],
-                        'required' => ['nama', 'kode', 'qty', 'satuan', 'harga_satuan', 'diskon', 'subtotal', 'expired'],
+                        'required' => ['no', 'nama', 'kode', 'qty', 'satuan', 'harga_satuan', 'diskon', 'subtotal', 'expired'],
                     ],
                 ],
                 'total_nota'  => $angka,
@@ -157,7 +159,9 @@ TXT;
             if ($nama === '') {
                 continue;
             }
+            $no = $angka($it['no'] ?? 0);
             $items[] = [
+                'no'           => $no > 0 && $no < 10000 ? (int) $no : 0,
                 'nama'         => $nama,
                 'kode'         => $teks($it['kode'] ?? '', 64),
                 'qty'          => $angka($it['qty'] ?? 0),

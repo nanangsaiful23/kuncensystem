@@ -167,6 +167,7 @@ window.ntnNota = (function(){
             return { i: i, it: it, ikut: true, status: null, good_id: null, good_name: null, candidates: [], alias: null,
                      unit_id: null, isi: 1, per: 1, units: null, cari: false, ubah: {} };
         });
+        cekNomor();
         cekUlang();
         step('cek');
         if (!n.items.length) {
@@ -403,10 +404,12 @@ window.ntnNota = (function(){
         var it = r.it, $tr = $('#fn-r-' + r.i).empty().toggleClass('off', !r.ikut);
         $tr.append($('<td>').append($('<input type="checkbox" class="fn-ikut">').prop('checked', r.ikut).data('r', r)));
         var digit = /(\d{4})$/.exec(String(it.kode || '').replace(/\s+/g, ''));
-        $tr.append($('<td>').html('<b>' + esc(it.nama) + '</b>' + (it.kode ? '<div class="fn-dinota">kode ' + esc(it.kode)
+        var no = it.no > 0 ? '<span class="fn-no" title="nomor di nota">' + it.no + '</span>' : '<span class="fn-no urut" title="urutan baca (nota tanpa nomor)">' + (r.i + 1) + '.</span>';
+        $tr.append($('<td>').html(no + '<b>' + esc(it.nama) + '</b>' + (r.lompat ? '<div class="fn-warn"><i class="fa fa-exclamation-triangle"></i> ' + esc(r.lompat) + '</div>' : '') + (it.kode ? '<div class="fn-dinota">kode ' + esc(it.kode)
                 + (digit ? ' · <a href="#" class="fn-cari-kode" data-q="' + digit[1] + '" title="Cari barang yang barcodenya berisi ' + digit[1] + '">cari ' + digit[1] + ' di barcode</a>' : '') + '</div>' : '')
             + (it.expired ? '<div class="fn-dinota">ED ' + esc(it.expired) + '</div>' : '')));
-        $tr.append($('<td class="num">').append(inputAngka(r, 'qty'), ' ' + (it.satuan || '')));
+        $tr.append($('<td class="num">').append(inputAngka(r, 'qty'), ' ',
+            $('<input type="text" class="form-control fn-sat" placeholder="sat." title="satuan di nota (ubah kalau salah baca, mis. BOX → PCS)">').val(it.satuan || '').toggleClass('ubah', !!r.ubah.satuan).data('r', r)));
         if (_sup) {
             $tr.append($('<td class="num fn-angka">').append(
                 $('<div>').append('<span class="fn-lbl">harga</span>', inputAngka(r, 'harga_satuan')),
@@ -487,6 +490,24 @@ window.ntnNota = (function(){
         return n >= 2 && Math.abs(x - n) / n <= 0.06 ? n : null;
     }
 
+    /* nomor baris nota (kolom NO): yang melompat/terulang ditandai, supaya baris terlewat/dobel ketahuan */
+    function cekNomor(){
+        var sebelum = 0;
+        st.lompat = [];
+        $.each(st.rows, function(_, r){
+            var no = r.it.no || 0;
+            r.lompat = '';
+            if (!no) return;
+            if (sebelum && no === sebelum) r.lompat = 'nomor ' + no + ' terbaca dua kali — baris dobel?';
+            else if (no > sebelum + 1 && (sebelum || no <= 30)) {
+                var dari = sebelum + 1, sampai = no - 1;
+                r.lompat = 'nomor ' + (dari === sampai ? dari : dari + '–' + sampai) + ' tidak ada — baris terlewat?';
+                st.lompat.push(dari === sampai ? String(dari) : dari + '–' + sampai);
+            } else if (sebelum && no < sebelum) r.lompat = 'urutan nomor mundur (' + sebelum + ' → ' + no + ')';
+            sebelum = Math.max(sebelum, no);
+        });
+    }
+
     /* angka nota diubah user. Baris yang tadinya cocok tetap cocok: subtotal ikut dihitung ulang.
        Baris yang tadinya tidak cocok: subtotal dibiarkan (sedang dibetulkan bagian lain) — peringatannya diperbarui. */
     function ubahAngka(r, k, v){
@@ -517,7 +538,8 @@ window.ntnNota = (function(){
             if (r.good_id && r.units && r.units.length) siap++;
             total += subtotal(r.it) || 0;
         });
-        var html = '<span>Baris nota: <b>' + st.rows.length + '</b></span><span>Diikutkan: <b>' + ikut + '</b></span><span>Siap diisi: <b>' + siap + '</b></span>';
+        var html = (st.lompat && st.lompat.length ? '<span class="fn-warn"><i class="fa fa-exclamation-triangle"></i> nomor nota tidak ada: <b>' + esc(st.lompat.join(', ')) + '</b></span>' : '')
+            + '<span>Baris nota: <b>' + st.rows.length + '</b></span><span>Diikutkan: <b>' + ikut + '</b></span><span>Siap diisi: <b>' + siap + '</b></span>';
         var warn = '';
         if (_sup && st.nota) {
             if (st.cek) html += '<span>Jumlah semua baris: <b>' + numFmt(st.cek.jumlah_baris) + '</b></span>'
@@ -638,6 +660,14 @@ window.ntnNota = (function(){
     }).on('change', '.fn-isi', function(){
         var r = $(this).data('r'), v = numParse($(this).val());
         r.isi = v > 0 ? v : 1; gambarSatu(r); ringkasan();
+    }).on('change', '.fn-sat', function(){
+        var r = $(this).data('r'), v = $.trim($(this).val()).toUpperCase();
+        if (v === (r.it.satuan || '')) return;
+        r.it.satuan = v; r.ubah.satuan = true;
+        if (r.formBaru) r.formBaru.unit_id = tebakUnit(v);
+        /* satuan form ikut dipilih ulang dari satuan nota yang baru, kecuali sudah dari alias */
+        if (r.units && r.units.length && !(r.alias && String(r.alias.good_id) === String(r.good_id))) pilihSatuan(r);
+        gambarSatu(r); ringkasan();
     }).on('change', '.fn-per', function(){
         var r = $(this).data('r'), v = numParse($(this).val());
         r.per = v > 0 ? v : 1; gambarSatu(r); ringkasan();

@@ -45,6 +45,10 @@
     .fn-table input.fn-n[data-k=subtotal] { font-weight: 700; }
     .fn-table input.fn-n.ubah, .fn-nota-angka input.ubah { background: #fffbeb; border-color: #f59e0b; }
     .fn-angka > div { margin-bottom: 2px; white-space: nowrap; }
+    .fn-table input.fn-sat { width: 50px; height: 26px; padding: 2px 4px; display: inline-block; font-size: 12px; text-transform: uppercase; }
+    .fn-table input.fn-sat.ubah { background: #fffbeb; border-color: #f59e0b; }
+    .fn-no { display: inline-block; min-width: 24px; padding: 0 5px; margin-right: 4px; border-radius: 4px; background: #e2e8f0; color: #334155; font-weight: 700; font-size: 11.5px; text-align: center; }
+    .fn-no.urut { background: transparent; color: var(--clr-muted); font-weight: 400; }
     .fn-lbl { display: inline-block; width: 44px; font-size: 10.5px; color: var(--clr-muted); text-align: left; }
     .fn-cek { white-space: normal; max-width: 190px; margin-left: auto; text-align: right; }
     .fn-cek a { font-weight: 700; }

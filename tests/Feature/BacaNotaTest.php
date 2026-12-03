@@ -181,7 +181,7 @@ class BacaNotaTest extends TestCase
             'distributor' => '  PT.  Sumber   Rejeki ',
             'tanggal'     => '2026-02-30',
             'items'       => [
-                ['nama' => ' Nano  nano ', 'kode' => 'NN-1', 'qty' => '2', 'satuan' => 'dus', 'harga_satuan' => '120.000', 'diskon' => -5000, 'subtotal' => 235000, 'expired' => '2028-02'],
+                ['no' => '7', 'nama' => ' Nano  nano ', 'kode' => 'NN-1', 'qty' => '2', 'satuan' => 'dus', 'harga_satuan' => '120.000', 'diskon' => -5000, 'subtotal' => 235000, 'expired' => '2028-02'],
                 ['nama' => '', 'qty' => 1],
                 'bukan array',
             ],
@@ -191,7 +191,7 @@ class BacaNotaTest extends TestCase
         $this->assertSame('PT. Sumber Rejeki', $n['distributor']);
         $this->assertSame('', $n['tanggal']);   // tanggal tidak ada
         $this->assertCount(1, $n['items']);
-        $this->assertSame(['nama' => 'Nano nano', 'kode' => 'NN-1', 'qty' => 2.0, 'satuan' => 'DUS', 'harga_satuan' => 120000.0, 'diskon' => 5000.0, 'subtotal' => 235000.0, 'expired' => '2028-02-29'], $n['items'][0]);
+        $this->assertSame(['no' => 7, 'nama' => 'Nano nano', 'kode' => 'NN-1', 'qty' => 2.0, 'satuan' => 'DUS', 'harga_satuan' => 120000.0, 'diskon' => 5000.0, 'subtotal' => 235000.0, 'expired' => '2028-02-29'], $n['items'][0]);
         $this->assertSame(235000.0, $n['total_nota']);
         $this->assertSame('', $n['no_nota']);
         $this->assertSame(0.0, $n['ppn']);
