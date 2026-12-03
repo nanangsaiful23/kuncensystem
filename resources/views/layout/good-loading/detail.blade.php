@@ -1,175 +1,173 @@
+{{-- Detail loading: same layout as the create and edit pages (layout/good-loading/style) --}}
+<?php
+    $details = $good_loading->detailsWithDeleted();
+    $isSupervisor = canMenu('info.harga_beli');
+    // 12500.00 -> "12.500", 2.50 -> "2,5"
+    $num = function ($v) {
+        $s = number_format((float) $v, 2, ',', '.');
+        return rtrim(rtrim($s, '0'), ',');
+    };
+    $type = $good_loading->type ?? 'normal';
+    $parity = [];
+    $logs = \App\Models\ActionLog::untuk('good_loading_id', $good_loading->id);
+    if ($good_loading->payment == 'cash') {
+        $paymentText = $good_loading->payment;
+    } else {
+        $pay = $good_loading->getPayment();
+        $paymentText = $pay == null ? '-' : $pay->code . ' - ' . $pay->name;
+    }
+?>
 <div class="content-wrapper">
   @include('layout' . '.error')
 
-  <section class="content">
-    <div class="row">
-      <div class="col-xs-12">
-        <div class="box">
-          <div class="box-header">
-            <h3 class="box-title"> {{ $default['page_name'] }}</h3>
-            @if(canMenu('barang.print_barcode'))
-              <a href="{{ url($role . '/good/printBarcode?loading=' . $good_loading->id) }}" target="_blank" class="btn btn-primary btn-flat pull-right">
-                <i class="fa fa-barcode"></i> Cetak Barcode Barang
-              </a>
-            @endif
-          </div>
+  <section class="content" style="padding:0">
+  @include('layout.good-loading.style')
 
-          {!! Form::model($good_loading, array('class' => 'form-horizontal')) !!}
-            <div class="box-body">
-                <div class="panel-body">
-                    <div class="row">
-                        <div class="form-group">
-                            {!! Form::label('system', 'PIC', array('class' => 'col-sm-2 control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('system', $good_loading->created_at . ' ' . $good_loading->actor()->name, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            {!! Form::label('distributor_id', 'Distributor', array('class' => 'col-sm-2 control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('distributor', $good_loading->distributor->name, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            {!! Form::label('loading_date', 'Tanggal Pembelian', array('class' => 'col-sm-2 control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('loading_date', displayDate($good_loading->loading_date), array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            {!! Form::label('type', 'Type', array('class' => 'col-sm-2 left control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('type', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            {!! Form::label('payment', 'Jenis Pembayaran', array('class' => 'col-sm-2 left control-label')) !!}
-                            <div class="col-sm-4">
-                                @if($good_loading->payment == 'cash')
-                                    {!! Form::text('payment', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                                    ini
-                                @else
-                                    @if($good_loading->getPayment() == null)
-                                        {!! Form::text('payment', '-', array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                                    @else
-                                        {!! Form::text('payment', $good_loading->getPayment()->code . ' - ' . $good_loading->getPayment()->name, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
+  <div class="loading-shell">
+
+    <div class="search-bar">
+        <h5 class="page-title">{{ $default['page_name'] }}
+            <small>ID {{ $good_loading->id }} &middot; {{ optional($good_loading->distributor)->name }} &middot; {{ displayDate($good_loading->loading_date) }}</small>
+        </h5>
+        @if($type === 'internal')
+            <span class="type-badge internal">Loading internal</span>
+        @elseif($type === 'transaction-internal')
+            <span class="type-badge transaction-internal">Loading &amp; transaksi internal</span>
+        @endif
+        <span class="kbd-hint">Klik barcode untuk riwayat loading barang &middot; baris merah = barang sudah dihapus</span>
+    </div>
+
+    <div class="loading-body">
+
+        <div class="panel-table">
+            <div class="panel-table-header">
+                <h6><i class="fa fa-list-ul"></i> Daftar Barang</h6>
+                <span class="badge-count">{{ $details->count() }} item &middot; qty {{ $num($details->sum('quantity')) }}</span>
+            </div>
+            <div class="panel-table-scroll">
+                <table class="tbl-items">
+                    <thead>
+                        <tr>
+                            <th class="col-no">#</th>
+                            <th class="col-name">Nama Barang</th>
+                            <th class="col-barcode">Barcode</th>
+                            <th class="col-exp">Expired</th>
+                            <th class="col-qty">Jml</th>
+                            <th class="col-unit">Satuan</th>
+                            <th class="col-qty">Jml Real</th>
+                            @if($isSupervisor)
+                                <th class="col-price">Harga Beli</th>
+                                <th class="col-price">Total</th>
+                            @endif
+                            <th class="col-stock">Stok Sblm</th>
+                            <th class="col-price">Harga Jual</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach($details as $k => $detail)
+                        <?php
+                            $good = $detail->good;
+                            $parity[$good->id] = $parity[$good->id] ?? (count($parity) % 2 ? 'even' : 'odd');
+                            $unit = $detail->good_unit->unit;
+                        ?>
+                        <tr class="group-{{ $parity[$good->id] }}@if($good->deleted_at != null) row-deleted @endif">
+                            <td class="col-no td-no">{{ $k + 1 }}</td>
+                            <td class="col-name">
+                                <div class="cell-txt">{{ $good->getFullName() }}
+                                    @if($good->deleted_at != null)<small class="deleted-tag">barang dihapus</small>@endif
+                                </div>
+                            </td>
+                            <td class="col-barcode">
+                                <a class="cell-txt sm cell-link" href="{{ url($role . '/good/' . $good->id . '/loading/2023-01-01/' . date('Y-m-d') . '/10') }}" target="_blank">{{ $good->code }}</a>
+                            </td>
+                            <td class="col-exp"><div class="cell-txt sm">{{ $detail->expiry_date ?: '-' }}</div></td>
+                            <td class="col-qty td-num"><div class="cell-txt">{{ $num($detail->quantity) }}</div></td>
+                            <td class="col-unit"><div class="cell-txt">{{ $unit->name }}<small>{{ $unit->code }}</small></div></td>
+                            <td class="col-qty td-num"><div class="cell-txt">{{ $num($detail->real_quantity) }}<small>{{ $unit->base }}</small></div></td>
+                            @if($isSupervisor)
+                                <td class="col-price td-num"><div class="cell-txt">{{ showRupiah($detail->price) }}</div></td>
+                                <td class="col-price td-num"><div class="cell-txt">{{ showRupiah($detail->quantity * $detail->price) }}</div></td>
+                            @endif
+                            <td class="col-stock"><div class="cell-txt sm">{{ checkNull($detail->last_stock) }}</div></td>
+                            <td class="col-price td-num">
+                                <div class="cell-txt">{{ showRupiah($detail->selling_price) }}
+                                    @if(canMenu('info.laba'))
+                                        <?php $profit = roundMoney($detail->selling_price) - $detail->price; ?>
+                                        <small class="{{ $profit > 0 ? 'profit-up' : 'profit-down' }}">Untung {{ showRupiah($profit) }} ({{ calculateProfit($detail->price, roundMoney($detail->selling_price)) }}%)</small>
                                     @endif
-                                @endif
-                            </div>
-                        </div>
-                        @if($good_loading->payment == '1111' && \App\Models\GoodLoading::punyaKolomLaci())
-                        <div class="form-group">
-                            {!! Form::label('cash_drawer', 'Diambil dari laci/kasir', array('class' => 'col-sm-2 left control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('cash_drawer', $good_loading->cash_drawer ? \App\Services\TutupKasir::namaLaci($good_loading->cash_drawer) : 'Belum dipilih (ubah loading untuk memilih)', array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        @endif
-                        <div class="form-group">
-                            {!! Form::label('note', 'Catatan', array('class' => 'col-sm-2 left control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('note', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            {!! Form::label('checker', 'PIC Check Barang', array('class' => 'col-sm-2 control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('checker', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        @if($good_loading->potonganNota() > 0)
-                        <div class="form-group">
-                            {!! Form::label('discount', 'Potongan Nota', array('class' => 'col-sm-2 control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('discount', showRupiah($good_loading->potonganNota()), array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                        @endif
-                        <div class="form-group">
-                            {!! Form::label('total_item_price', 'Total Harga', array('class' => 'col-sm-2 control-label')) !!}
-                            <div class="col-sm-4">
-                                {!! Form::text('total_item_price', showRupiah($good_loading->total_item_price), array('class' => 'form-control', 'readonly' => 'readonly')) !!}
-                            </div>
-                        </div>
-                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
 
-                    <div class="form-group col-sm-12" style="overflow-x:scroll">
-                        <table class="table table-bordered table-striped">
-                            <thead>
-                                <th>No</th>
-                                <th>Barcode</th>
-                                <th>Nama</th>
-                                <th>Expired</th>
-                                <th>Jumlah Input</th>
-                                <th>Jumlah Real</th>
-                                @if(canMenu('info.harga_beli'))
-                                    <th>Harga Beli</th>
-                                    <th>Total Harga</th>
-                                @endif
-                                <th>Stock Sebelumnya</th>
-                                <th>Harga Jual</th>
-                            </thead>
-                            <tbody>
-                                <?php $i = 1 ?>
-                                @foreach($good_loading->detailsWithDeleted() as $detail)
-                                    <tr @if($detail->good->deleted_at != null) style="background-color: red" @endif>
-                                        <td>{{ $i++ }}</td>
-                                        <td>
-                                            <a href="{{ url($role . '/good/' . $detail->good->id . '/loading/2023-01-01/' . date('Y-m-d') . '/10') }}" class="btn" target="_blank()">
-                                            {{ $detail->good->code }}</a>
-                                        </td>
-                                        <td>
-                                            {{ $detail->good->getFullName() }}
-                                        </td>
-                                        <td>
-                                            {{ $detail->expiry_date }}
-                                        </td>
-                                        <td>
-                                            {{ $detail->quantity . ' @' . $detail->good_unit->unit->name . ' (' . $detail->good_unit->unit->code . ')' }}
-                                        </td>
-                                        <td>
-                                            {{ $detail->real_quantity . ' ' . $detail->good_unit->unit->base }}
-                                        </td>
-                                        @if(canMenu('info.harga_beli'))
-                                            <td style="text-align: right;">
-                                                {{ showRupiah($detail->price) }}
-                                            </td>
-                                            <td style="text-align: right;">
-                                                {{ showRupiah($detail->quantity * $detail->price) }}
-                                            </td>
-                                        @endif
-                                        <td>
-                                            {{ checkNull($detail->last_stock) }}
-                                        </td>
-                                        <td style="text-align: right;">
-                                            {{ showRupiah($detail->selling_price) }}
-                                            @if(canMenu('info.laba'))
-                                              <br>Untung: {{ showRupiah(roundMoney($detail->selling_price) - $detail->price) . ' (' . calculateProfit($detail->price, roundMoney($detail->selling_price)) }}%)<br>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {!! Form::close() !!}
-                    Total item = {{ $i-1 }}<br>
-                    Total qty = {{ $good_loading->detailsWithDeleted()->sum('quantity') }}
-
-                    @include('layout.action-log', ['logs' => \App\Models\ActionLog::untuk('good_loading_id', $good_loading->id)])
+        <div class="panel-sidebar">
+            <div class="sidebar-card" style="flex:1;overflow-y:auto;">
+                <p class="card-title"><i class="fa fa-file-text-o"></i> Detail Pembelian</p>
+                <div class="field-row">
+                    <label>PIC</label>
+                    <div class="field-val">{{ optional($good_loading->actor())->name }}<small>{{ $good_loading->created_at }}</small></div>
                 </div>
+                <div class="field-row">
+                    <label>Distributor</label>
+                    <div class="field-val">{{ optional($good_loading->distributor)->name }}</div>
+                </div>
+                <div class="field-row">
+                    <label>Tanggal Pembelian</label>
+                    <div class="field-val">{{ displayDate($good_loading->loading_date) }}</div>
+                </div>
+                <div class="field-row">
+                    <label>Jenis Pembayaran</label>
+                    <div class="field-val">{{ $paymentText }}</div>
+                </div>
+                @if($good_loading->payment == '1111' && \App\Models\GoodLoading::punyaKolomLaci())
+                <div class="field-row">
+                    <label>Diambil dari laci/kasir</label>
+                    <div class="field-val{{ $good_loading->cash_drawer ? '' : ' empty' }}">{{ $good_loading->cash_drawer ? \App\Services\TutupKasir::namaLaci($good_loading->cash_drawer) : 'Belum dipilih (ubah loading untuk memilih)' }}</div>
+                </div>
+                @endif
+                <div class="field-row">
+                    <label>PIC Check Barang</label>
+                    <div class="field-val{{ $good_loading->checker ? '' : ' empty' }}">{{ $good_loading->checker ?: '-' }}</div>
+                </div>
+                <div class="field-row">
+                    <label>Catatan</label>
+                    <div class="field-val{{ $good_loading->note ? '' : ' empty' }}">{{ $good_loading->note ?: '-' }}</div>
+                </div>
+                @if($isSupervisor)
+                <div class="total-price-display">
+                    <div class="lbl">Total Harga</div>
+                    <div class="val">{{ showRupiah($good_loading->total_item_price) }}</div>
+                    @if($good_loading->potonganNota() > 0)
+                        <div class="sub">Potongan nota {{ showRupiah($good_loading->potonganNota()) }}</div>
+                    @endif
+                </div>
+                @endif
+
+                <div class="detail-actions">
+                    @if(canMenu('aksi.loading.edit'))
+                        <a href="{{ url($role . '/good-loading/' . $good_loading->id . '/edit') }}" class="btn-submit edit"><i class="fa fa-pencil"></i> Ubah Loading</a>
+                    @endif
+                    <a href="{{ url($role . '/good-loading/' . $good_loading->id . '/print') }}" class="btn-submit secondary"><i class="fa fa-print"></i> Print</a>
+                    @if(canMenu('barang.print_barcode'))
+                        <a href="{{ url($role . '/good/printBarcode?loading=' . $good_loading->id) }}" target="_blank" class="btn-submit secondary"><i class="fa fa-barcode"></i> Cetak Barcode</a>
+                    @endif
+                </div>
+
+                @if($logs->isNotEmpty())
+                <div class="detail-log">
+                    <p class="card-title"><i class="fa fa-history"></i> Riwayat Perubahan</p>
+                    @foreach($logs as $log)
+                        <div class="detail-log-item"><strong>{{ $log->teks() }}</strong>@if($log->note) &mdash; {{ $log->note }}@endif</div>
+                    @endforeach
+                </div>
+                @endif
             </div>
         </div>
     </div>
+  </div>
+  </section>
 </div>
-    </section>
-</div>
-
-<style type="text/css">
-    .select2-container--default .select2-selection--multiple .select2-selection__choice {
-        background-color: rgb(60, 141, 188) !important;
-    }
-</style>
-@section('js-addon')
-@endsection

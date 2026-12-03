@@ -159,4 +159,22 @@
     .tbl-items .fc.price-bad, .tbl-items .fc.price-bad:focus { border:1.5px solid var(--clr-danger); background:#FEF2F2; color:#991B1B; font-weight:700; }
     .tbl-items .fc.price-bad:focus { box-shadow:0 0 0 3px rgba(220,38,38,.25); }
     .tbl-items .fc.price-warn, .tbl-items .fc.price-warn:focus { border:1.5px solid #F59E0B; background:#FFFBEB; color:#92400E; font-weight:700; }
+    /* ---- halaman detail (hanya baca) ---- */
+    .tbl-items td.td-num .cell-txt { text-align:right; white-space:nowrap; word-break:normal; }
+    .tbl-items tr.row-deleted td { background:#FEE2E2 !important; }
+    .cell-txt small.deleted-tag { color:var(--clr-danger); font-weight:700; }
+    .cell-txt small.profit-up { color:var(--clr-success); }
+    .cell-txt small.profit-down { color:var(--clr-danger); font-weight:700; }
+    a.cell-link { display:block; color:var(--clr-primary-dk); text-decoration:underline; }
+    .field-row .field-val { padding:3px 7px; font-size:12px; color:var(--clr-text); background:#F1F5F9; border:1.5px solid var(--clr-border); border-radius:5px; min-height:24px; word-break:break-word; }
+    .field-row .field-val.empty { color:var(--clr-muted); font-style:italic; }
+    .field-row .field-val small { display:block; font-size:10px; color:var(--clr-muted); }
+    .detail-actions { display:flex; flex-direction:column; gap:5px; margin-top:8px; }
+    a.btn-submit { display:block; text-align:center; text-decoration:none; }
+    a.btn-submit:hover, a.btn-submit:focus { color:#fff; text-decoration:none; }
+    .btn-submit.secondary { background:#fff; color:var(--clr-primary-dk); border:1.5px solid var(--clr-border); font-weight:600; padding:5px; }
+    a.btn-submit.secondary:hover, a.btn-submit.secondary:focus { color:var(--clr-primary-dk); background:#EFF6FF; }
+    .detail-log { margin-top:10px; padding-top:8px; border-top:1px solid var(--clr-border); }
+    .detail-log-item { font-size:11px; padding:4px 0; border-top:1px dashed #E2E8F0; word-break:break-word; }
+    .detail-log-item:first-of-type { border-top:none; }
 </style>
