@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 
 use App\Models\Account;
 use App\Models\Journal;
+use App\Services\TutupKasir;
 
 trait OtherPaymentControllerBase 
 {
@@ -27,7 +28,13 @@ trait OtherPaymentControllerBase
         if (! ($request->money > 0)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['money' => 'Jumlah uang biaya lain harus lebih dari Rp0.']);
         }
-        
+
+        // Admin memilih laci tempat uang tunainya diambil; kasir selalu lacinya sendiri.
+        $laci = \Auth::user() instanceof \App\Admin ? trim((string) $request->input('cash_drawer')) : '';
+        if ($laci !== '' && ! array_key_exists($laci, TutupKasir::pilihanLaci())) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['cash_drawer' => 'Laci/kasir yang dipilih tidak dikenal. Pilih ulang dari daftar.']);
+        }
+
         if($request->payment == 'cash')
         {
             $data_payment['credit_account_id']   = Account::where('code', '1111')->first()->id;
@@ -62,8 +69,12 @@ trait OtherPaymentControllerBase
             $data_payment['debit']              = $request->money;
             $data_payment['credit']             = $request->money;
 
-            Journal::create($data_payment);
+            $journal = Journal::create($data_payment);
         // }
+
+        if ($request->payment == 'cash' && TutupKasir::aturLaciJurnal($journal, $laci)) {
+            $journal->save();
+        }
 
         return true;
     }

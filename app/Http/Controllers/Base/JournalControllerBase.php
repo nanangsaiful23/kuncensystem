@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\Account;
 use App\Models\Journal;
 use App\Services\JurnalSumber;
+use App\Services\TutupKasir;
 
 trait JournalControllerBase 
 {
@@ -108,6 +109,9 @@ trait JournalControllerBase
 
         $journal = Journal::find($journal_id);
         $sebelum = JurnalSumber::sebelum($journal);
+        // Transaksi Lain / Biaya Lain: laci = akun penginput, bisa dipindah di sini.
+        $laciBaru = TutupKasir::aturLaciJurnal($journal, $request->input('cash_drawer'))
+            ? TutupKasir::namaLaci(TutupKasir::laciJurnal($journal)) : null;
         $journal->update($data);
 
         // Akun pembayaran jurnal loading/penjualan ikut diubah di loading/transaksinya.
@@ -117,6 +121,9 @@ trait JournalControllerBase
             JurnalSumber::daftarId($request->input('pindah_transfer')),
             $request->has('cash_drawer') ? (string) $request->input('cash_drawer') : null
         );
+        if ($laciBaru !== null) {
+            $ikut_diubah[] = 'laci jadi ' . $laciBaru;
+        }
 
         return [$journal, $ikut_diubah];
     }

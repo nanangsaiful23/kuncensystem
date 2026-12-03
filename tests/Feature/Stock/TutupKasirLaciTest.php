@@ -365,4 +365,61 @@ class TutupKasirLaciTest extends StockTestCase
         $this->assertSame($this->key($this->al), GoodLoading::find($id)->cash_drawer);
         $this->actingAs($this->owner, 'admin')->get('/admin/good-loading/' . $id . '/detail')->assertOk()->assertSee('Kasir Al');
     }
+
+    public function test_admin_pilih_laci_transaksi_lain_saat_tambah_dan_ubah_jurnal(): void
+    {
+        $this->actingAs($this->owner, 'admin')->get('/admin/other-transaction/create')
+             ->assertOk()->assertSee('name="cash_drawer"', false)->assertSee('Kasir M');
+
+        // Tambah: uangnya masuk laci Kasir M, bukan laci admin yang menginput.
+        $this->actingAs($this->owner, 'admin')->post('/admin/other-transaction/store', [
+            'type' => 'box_transaction', 'money' => '5,000', 'note' => 'kardus', 'cash_drawer' => $this->key($this->m),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $j = \App\Models\Journal::where('type', 'box_transaction')->firstOrFail();
+        $this->assertSame($this->key($this->m), TutupKasir::laciJurnal($j));
+        $this->assertEquals(5000, TutupKasir::panduanPerKasir($this->today)[$this->key($this->m)]['lain']);
+
+        $this->actingAs($this->owner, 'admin')->post('/admin/other-transaction/store', [
+            'type' => 'box_transaction', 'money' => '1,000', 'note' => 'x', 'cash_drawer' => 'cashier:999999',
+        ])->assertSessionHasErrors('cash_drawer');
+        $this->assertSame(1, \App\Models\Journal::where('type', 'box_transaction')->count());
+
+        // Ubah di Daftar Jurnal: pindah ke laci Kasir Al.
+        $this->actingAs($this->owner, 'admin')->get('/admin/journal/' . $j->id . '/edit')
+             ->assertOk()->assertSee('Uang masuk ke laci/kasir');
+        $this->actingAs($this->owner, 'admin')->put('/admin/journal/' . $j->id . '/edit', [
+            'type' => $j->type, 'journal_date' => $j->journal_date, 'name' => $j->name,
+            'debit_account_id' => $j->debit_account_id, 'debit' => '5,000', 'credit_account_id' => $j->credit_account_id,
+            'cash_drawer' => $this->key($this->al),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($this->key($this->al), TutupKasir::laciJurnal($j->fresh()));
+        $panduan = TutupKasir::panduanPerKasir($this->today);
+        $this->assertEquals(5000, $panduan[$this->key($this->al)]['lain']);
+        $this->assertArrayNotHasKey($this->key($this->m), $panduan);
+    }
+
+    public function test_admin_pilih_laci_biaya_lain_saat_tambah(): void
+    {
+        $this->actingAs($this->owner, 'admin')->get('/admin/other-payment/create')
+             ->assertOk()->assertSee('name="cash_drawer"', false)->assertSee('Kasir M');
+
+        // Tunai: diambil dari laci Kasir M, bukan laci admin yang menginput.
+        $this->actingAs($this->owner, 'admin')->post('/admin/other-payment/store', [
+            'debit_account_id' => '5220', 'payment' => 'cash', 'money' => '7,000', 'notes' => 'parkir', 'cash_drawer' => $this->key($this->m),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $j = \App\Models\Journal::where('type', 'other_payment')->firstOrFail();
+        $this->assertSame($this->key($this->m), TutupKasir::laciJurnal($j));
+        $this->assertEquals(7000, TutupKasir::panduanPerKasir($this->today)[$this->key($this->m)]['biaya']);
+
+        $this->actingAs($this->owner, 'admin')->post('/admin/other-payment/store', [
+            'debit_account_id' => '5220', 'payment' => 'cash', 'money' => '1,000', 'notes' => 'x', 'cash_drawer' => 'cashier:999999',
+        ])->assertSessionHasErrors('cash_drawer');
+        $this->assertSame(1, \App\Models\Journal::where('type', 'other_payment')->count());
+
+        // Transfer: laci diabaikan, tetap tercatat atas nama admin penginput.
+        $this->actingAs($this->owner, 'admin')->post('/admin/other-payment/store', [
+            'debit_account_id' => '5220', 'payment' => 'transfer', 'money' => '3,000', 'notes' => 'token', 'cash_drawer' => $this->key($this->m),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('admin:' . $this->owner->id, TutupKasir::laciJurnal(\App\Models\Journal::where('type', 'other_payment')->latest('id')->first()));
+    }
 }

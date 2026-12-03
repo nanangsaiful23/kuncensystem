@@ -47,6 +47,23 @@
                   </div>
                 </div>
               @endif
+              @php($jenisLainBiaya = \App\Models\Journal::punyaKolomPembuat() ? \App\Services\TutupKasir::jenisLainBiaya($journal->type) : null)
+              @if($jenisLainBiaya)
+                @php($laciJurnal = \App\Services\TutupKasir::laciJurnal($journal))
+                <div class="form-group" style="margin: 0 0 10px;">
+                  <label class="col-sm-12">{{ $jenisLainBiaya == 'lain' ? 'Uang masuk ke laci/kasir' : 'Diambil dari laci/kasir' }} (hanya untuk 1111 Kas di Tangan)</label>
+                  <div class="col-sm-5">
+                    <select name="cash_drawer" class="form-control select2" style="width:100%;">
+                      @if($laciJurnal === null)
+                        <option value="">Belum dipilih</option>
+                      @endif
+                      @foreach(\App\Services\TutupKasir::pilihanLaci($laciJurnal) as $laciKey => $laciNama)
+                        <option value="{{ $laciKey }}" @selected(old('cash_drawer', $laciJurnal) === $laciKey)>{{ $laciNama }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                </div>
+              @endif
               @include('layout' . '.journal.form', ['SubmitButtonText' => 'Edit'])
 			        {{ method_field('PUT') }}
             </div>

@@ -26,7 +26,7 @@
                 @if($SubmitButtonText == 'View')
                     {!! Form::text('payment', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
                 @else
-                    <select class="form-control select2" style="width: 100%;" name="payment" required="required">
+                    <select class="form-control select2" style="width: 100%;" name="payment" required="required" id="payment-type" onchange="toggleLaci()">
                         <!-- <div> -->
                             <option value="cash">Tunai/Cash</option>
                             <option value="transfer">Transfer</option>
@@ -35,6 +35,20 @@
                 @endif
             </div>
         </div>
+
+        @if($SubmitButtonText != 'View' && ($role ?? null) == 'admin' && \App\Models\Journal::punyaKolomPembuat())
+            @php($laciSaya = 'admin:' . \Auth::user()->id)
+            <div class="form-group" id="laci_div">
+                {!! Form::label('cash_drawer', 'Uang tunai diambil dari laci/kasir (1111 Kas di Tangan)', array('class' => 'col-sm-12')) !!}
+                <div class="col-sm-5">
+                    <select class="form-control select2" style="width: 100%;" name="cash_drawer" id="cash_drawer">
+                        @foreach(\App\Services\TutupKasir::pilihanLaci() as $laciKey => $laciNama)
+                            <option value="{{ $laciKey }}" @selected(old('cash_drawer', $laciSaya) === $laciKey)>{{ $laciNama }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        @endif
 
         <div class="form-group">
             {!! Form::label('notes', 'Keterangan', array('class' => 'col-sm-12')) !!}
@@ -81,7 +95,14 @@
     <script type="text/javascript">
         $(document).ready (function (){
             $('.select2').select2();
+            toggleLaci();
         });
+
+        // Pilihan laci hanya untuk biaya yang dibayar tunai (1111 Kas di Tangan).
+        function toggleLaci()
+        {
+            $("#laci_div").toggle($("#payment-type").val() == 'cash');
+        }
 
         function formatNumber(name)
         {

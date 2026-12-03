@@ -179,6 +179,47 @@ class TutupKasir
     }
 
     /**
+     * Laci jurnal Transaksi Lain / Biaya Lain: akun penginputnya
+     * (journals.created_by_*), mis. "cashier:15". null kalau tidak tercatat
+     * atau jurnalnya bukan transaksi/biaya lain.
+     */
+    public static function laciJurnal(Journal $journal): ?string
+    {
+        if (! Journal::punyaKolomPembuat() || self::jenisLainBiaya($journal->type) === null
+            || $journal->created_by_role === null || $journal->created_by_id === null) {
+            return null;
+        }
+
+        return $journal->created_by_role . ':' . $journal->created_by_id;
+    }
+
+    /**
+     * Pindahkan jurnal Transaksi Lain / Biaya Lain ke laci $laci (kunci dari
+     * pilihanLaci()). Hanya mengisi kolomnya, belum disimpan. Kosong = tidak
+     * diubah. Mengembalikan true kalau lacinya berubah.
+     */
+    public static function aturLaciJurnal(Journal $journal, ?string $laci): bool
+    {
+        $laci = trim((string) $laci);
+        if ($laci === '' || ! Journal::punyaKolomPembuat() || self::jenisLainBiaya($journal->type) === null) {
+            return false;
+        }
+        $lama = self::laciJurnal($journal);
+        if ($laci === $lama) {
+            return false;
+        }
+        [$role, $id] = array_pad(explode(':', $laci, 2), 2, '');
+        if (! in_array($role, ['cashier', 'admin'], true) || ! ctype_digit($id)
+            || ! array_key_exists($laci, self::pilihanLaci($lama))) {
+            throw ValidationException::withMessages(['cash_drawer' => 'Laci/kasir yang dipilih tidak dikenal. Pilih ulang dari daftar.']);
+        }
+        $journal->created_by_role = $role;
+        $journal->created_by_id   = (int) $id;
+
+        return true;
+    }
+
+    /**
      * Jurnal loading barang (dan pembulatannya) yang mengenai Kas di Tangan
      * pada rentang tanggal itu, dengan laci loadingnya. Jurnal loading retur
      * dari kasir (tanpa type_id) tidak ikut: sudah masuk penjualan.
@@ -508,7 +549,7 @@ class TutupKasir
      * 'lain' / 'biaya' kalau jenis jurnal cocok dengan pola LIKE di lainDanBiaya()
      * ('%_transaction', '%_payment%'; "_" di LIKE = satu huruf apa saja), selain itu null.
      */
-    private static function jenisLainBiaya(?string $type): ?string
+    public static function jenisLainBiaya(?string $type): ?string
     {
         $t = strtolower((string) $type);
         if (strlen($t) > 11 && str_ends_with($t, 'transaction')) {

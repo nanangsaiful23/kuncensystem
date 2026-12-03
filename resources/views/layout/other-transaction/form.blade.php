@@ -62,7 +62,7 @@
                 @if($SubmitButtonText == 'View')
                     {!! Form::text('payment', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
                 @else
-                    <select class="form-control select2" style="width: 100%;" name="payment">
+                    <select class="form-control select2" style="width: 100%;" name="payment" id="payment-type" onchange="toggleLaci()">
                         <!-- <div> -->
                             <option value="cash">Tunai/Cash</option>
                             <option value="transfer">Transfer</option>
@@ -71,6 +71,20 @@
                 @endif
             </div>
         </div>
+
+        @if($SubmitButtonText != 'View' && ($role ?? null) == 'admin' && \App\Models\Journal::punyaKolomPembuat())
+            @php($laciSaya = 'admin:' . \Auth::id())
+            <div class="form-group" id="laci_div">
+                {!! Form::label('cash_drawer', 'Uang tunai masuk ke laci/kasir (1111 Kas di Tangan)', array('class' => 'col-sm-12')) !!}
+                <div class="col-sm-5">
+                    <select class="form-control select2" style="width: 100%;" name="cash_drawer" id="cash_drawer">
+                        @foreach(\App\Services\TutupKasir::pilihanLaci() as $laciKey => $laciNama)
+                            <option value="{{ $laciKey }}" @selected(old('cash_drawer', $laciSaya) === $laciKey)>{{ $laciNama }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        @endif
 
         <div class="form-group" id="buy_price_div">
             {!! Form::label('buy_price', 'Harga Beli Pulsa/Token', array('class' => 'col-sm-12')) !!}
@@ -146,7 +160,17 @@
                 $("#no_token").hide();
                 $("#ongkir").hide();
             @endif
+            toggleLaci();
         });
+
+        // Pilihan laci hanya untuk uang yang masuk 1111 Kas di Tangan:
+        // piutang & pulsa hanya kalau dibayar tunai, jenis lain selalu tunai.
+        function toggleLaci()
+        {
+            var type = $("#type").val();
+            var pakaiPembayaran = type == 'piutang_transaction' || type == 'pulsa_transaction';
+            $("#laci_div").toggle(!pakaiPembayaran || $("#payment-type").val() == 'cash');
+        }
 
         function showother_payment()
         {
@@ -183,6 +207,7 @@
                 $("#no_token").hide();
                 $("#ongkir").hide();
             }
+            toggleLaci();
         }
 
 
