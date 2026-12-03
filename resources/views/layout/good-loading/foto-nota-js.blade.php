@@ -550,7 +550,8 @@ window.ntnNota = (function(){
             else if (st.cek && st.cek.total_cocok && st.nota.total_nota > 0) html += '<span style="color:#15803d"><i class="fa fa-check"></i> cocok dengan total nota</span>';
             if (st.cek && !st.cek.total_cocok) warn = 'Jumlah semua baris ' + ((st.nota.diskon_nota || st.nota.ppn) ? '(' + numFmt(st.cek.jumlah_baris) + (st.nota.diskon_nota ? ' − diskon ' + numFmt(st.nota.diskon_nota) : '') + (st.nota.ppn ? ' + PPN ' + numFmt(st.nota.ppn) : '') + ' = ' + numFmt(st.cek.hitung_total) + ')' : numFmt(st.cek.hitung_total)) + ' tidak sama dengan total di nota (' + numFmt(st.nota.total_nota) + '): ' + (st.cek.hitung_total > st.nota.total_nota ? 'lebih ' : 'kurang ') + numFmt(Math.abs(st.cek.hitung_total - st.nota.total_nota)) + '. Mungkin ada baris yang terlewat atau salah baca — cocokkan dengan nota dan betulkan angkanya di tabel.';
             else if (st.cek && st.cek.ppn_baris) warn = 'Jumlah per baris di nota sudah termasuk pajak ±' + numFmt(st.cek.ppn_baris) + '% (kolom "Rp + PPN"): harga beli di form ikut memakai harga sesudah diskon & pajak.';
-            else if (st.nota.diskon_nota || st.nota.ppn) warn = 'Nota punya diskon/PPN untuk seluruh nota. Harga beli di form memakai harga per baris; sesuaikan manual kalau perlu.';
+            else if (st.nota.ppn) warn = 'Nota punya PPN untuk seluruh nota. Harga beli di form memakai harga per baris; sesuaikan manual kalau perlu.' + (st.nota.diskon_nota && $('#discount').length ? ' Diskon nota diisi ke Potongan Nota.' : '');
+            else if (st.nota.diskon_nota && !$('#discount').length) warn = 'Nota punya diskon untuk seluruh nota. Harga beli di form memakai harga per baris; sesuaikan manual kalau perlu.';
         }
         $('#fn-sum').html(html);
         $('#fn-total-warn').toggle(!!warn).text(warn);
@@ -588,6 +589,8 @@ window.ntnNota = (function(){
         if (/^\d{4}-\d{2}-\d{2}$/.test(tgl)) p.tanggal = tgl;
         var no = $.trim($('#fn-no').val());
         if (no && !$.trim($('#note').val())) p.catatan = 'Nota ' + no;
+        /* diskon di bawah total nota -> kolom Potongan Nota (bukan dibagi ke harga barang) */
+        if ($('#discount').length && st.nota && st.nota.diskon_nota > 0) p.potongan = st.nota.diskon_nota;
 
         var $btn = $('#fn-isi').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengisi...');
         ntnLoading.fill(p).done(function(res){

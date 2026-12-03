@@ -187,9 +187,19 @@
                     <textarea name="note" class="form-control" id="note" placeholder="Opsional..."></textarea>
                 </div>
                 @if(canMenu('info.harga_beli'))
+                @if(\App\Models\GoodLoading::punyaKolomPotongan())
+                {{-- Potongan di bawah total nota, bukan per barang: harga beli barang tetap seperti di nota. --}}
+                <div class="field-row">
+                    <label>Potongan Nota (Rp)</label>
+                    <input type="text" name="discount" id="discount" class="form-control" inputmode="decimal" placeholder="0"
+                           oninput="changeTotal()" onchange="formatNumber('discount'); changeTotal();">
+                    <small style="color:var(--clr-muted);">Potongan untuk seluruh nota (di bawah total). Harga beli tiap barang tidak berubah.</small>
+                </div>
+                @endif
                 <div class="total-price-display">
                     <div class="lbl">Total Harga</div>
                     <div class="val" id="total_price_display">Rp 0</div>
+                    <div class="sub" id="total_discount_info" style="display:none;"></div>
                     <input type="hidden" name="total_item_price" id="total_item_price">
                 </div>
                 @endif
@@ -1096,9 +1106,13 @@ function editBuyPrice(i){
 function changeTotal(){
     var t=0;
     for(var ri in row_group){ var el=document.getElementById('total_price-'+ri); if(el) t+=parseFloat(unf(el.value))||0; }
-    $('#total_item_price').val(numPlain(t));
+    $('#total_item_price').val(numPlain(t));   /* jumlah harga barang; potongan dikurangi di server */
+    var disc=numParse($('#discount').val())||0;
     var d=document.getElementById('total_price_display');
-    if(d) d.textContent='Rp '+numFmt(t);
+    if(d) d.textContent='Rp '+numFmt(t-disc);
+    $('#total_discount_info').toggle(disc>0).html(disc>0
+        ? 'Barang Rp '+numFmt(t)+' &minus; potongan Rp '+numFmt(disc)+(disc>=t?' <b style="color:#DC2626">(potongan melebihi total)</b>':'')
+        : '');
 }
 
 function changePriceByUnit(i){
@@ -1188,6 +1202,10 @@ function submitForm(){
     if(total_real_item===0){ok=false;alert('Pilih minimal satu barang');}
     if($('#payment').val()==='0000'){alert('Cek jenis pembayaran');}
     if(ok && $('#payment').val()==='1111' && $('#cash_drawer').length && !$('#cash_drawer').val()){ok=false;alert('Pilih "Diambil dari laci/kasir" untuk pembayaran 1111 Kas di Tangan');}
+    if(ok && $('#discount').length){
+        var disc=numParse($('#discount').val())||0, tot=numParse($('#total_item_price').val())||0;
+        if(disc<0 || (disc>0 && disc>=tot)){ ok=false; alert('Potongan nota harus lebih kecil dari jumlah harga barang (Rp '+numFmt(tot)+')'); $('#discount').focus(); }
+    }
     if(ok && !window._submitting && !confirmPrices(loadingPriceChecks())) ok=false;
     if(ok){
         if(window._submitting) return;
@@ -1200,7 +1218,7 @@ function submitForm(){
 
 @if(($role ?? '') === 'admin' && ($SubmitButtonText ?? '') === 'Tambah')
 /* ═══════ ISI DARI FOTO NOTA (window.ntnLoading) ═════════════════════════
-   ntnLoading.fill({distributor_id, tanggal, payment_account, cash_drawer, pic, catatan,
+   ntnLoading.fill({distributor_id, tanggal, payment_account, cash_drawer, pic, catatan, potongan,
                     items:[{good_id, qty, buy_price, sell_price, expired, unit_id,
                             nota_name, nota_code, unit_qty, nota_qty}]})
      Mengisi form seperti input manual: barang ditambahkan lewat jalur yang sama dengan
@@ -1212,6 +1230,7 @@ function submitForm(){
      - nota_name / nota_code / unit_qty / nota_qty: nama & kode barang di nota dan konversinya
        ("nota_qty satuan nota = unit_qty satuan baris", mis. 12 PCS nota = 1 renteng);
        saat loading disimpan jadi alias distributor (lihat /admin/loading-alias).
+     - potongan  : potongan di bawah total nota (rupiah), bukan per barang.
      - Barang yang sudah ada di form tidak ditambah lagi; barisnya diisi ulang.
      Mengembalikan Promise → {ok, rows_added, goods_added, total, errors:[...]}.
    ntnLoading.read() → isi form saat ini (header + baris berjumlah > 0 / dari nota).
@@ -1260,6 +1279,12 @@ window.ntnLoading = (function(){
         }
         if (p.pic !== undefined && p.pic !== null) $('#checker').val(p.pic);
         if (p.catatan !== undefined && p.catatan !== null) $('#note').val(p.catatan);
+        if (p.potongan !== undefined && p.potongan !== null) {
+            var pot = optNum(p.potongan);
+            if (!$('#discount').length) errors.push('potongan: kolom Potongan Nota tidak ada di form ini');
+            else if (pot === null || pot < 0) errors.push('potongan harus angka >= 0');
+            else { $('#discount').val(pot > 0 ? numFmt(pot) : ''); changeTotal(); }
+        }
     }
 
     function fill(p){
@@ -1423,6 +1448,7 @@ window.ntnLoading = (function(){
             cash_drawer: $('#cash_drawer').length ? ($('#cash_drawer').val() || null) : null,
             pic: $('#checker').val() || null,
             catatan: $('#note').val() || null,
+            potongan: numParse($('#discount').val()) || 0,
             goods: total_real_item,
             total: currentTotal(),
             items: rows,

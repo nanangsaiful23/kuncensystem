@@ -182,6 +182,7 @@ class GoodLoadingController extends Controller
         $default['page'] = 'good-loading';
         $default['section'] = 'create';
         GoodLoading::pastikanKolomLaci(); // field "Diambil dari laci/kasir"
+        GoodLoading::pastikanKolomPotongan(); // field "Potongan nota"
         \App\Models\DistributorGoodAlias::pastikanTabel(); // alias nama nota (window.ntnLoading)
 
         return view('admin.layout.page', compact('default', 'type'));
@@ -199,6 +200,7 @@ public function createnew($type)
         $default['page'] = 'good-loading';
         $default['section'] = 'createnew';
         GoodLoading::pastikanKolomLaci(); // field "Diambil dari laci/kasir"
+        GoodLoading::pastikanKolomPotongan(); // field "Potongan nota"
 
         return view('admin.layout.page', compact('default', 'type'));
     }
@@ -275,6 +277,7 @@ public function createnew($type)
         $default['page'] = 'good-loading';
         $default['section'] = 'edit';
         GoodLoading::pastikanKolomLaci(); // field "Diambil dari laci/kasir"
+        GoodLoading::pastikanKolomPotongan(); // field "Potongan nota"
 
         \App\Services\StockOpnameService::tolakLoading($good_loading_id);
 

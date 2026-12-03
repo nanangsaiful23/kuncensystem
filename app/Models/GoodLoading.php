@@ -19,6 +19,8 @@ class GoodLoading extends Model
         'role', 'role_id', 'type', 'checker', 'loading_date', 'distributor_id', 'total_item_price', 'note', 'payment',
         // Laci Tutup Kasir asal uangnya kalau dibayar dari 1111 Kas di Tangan ("cashier:15"), lihat TutupKasir.
         'cash_drawer',
+        // Potongan di bawah total nota (rupiah), bukan per barang; total_item_price sudah dikurangi ini.
+        'discount',
     ];
 
     protected $hidden = [
@@ -56,6 +58,37 @@ class GoodLoading extends Model
     public static function lupakanKolomLaci(): void
     {
         self::$kolomLaci = null;
+        self::$kolomPotongan = null;
+    }
+
+    private static ?bool $kolomPotongan = null;
+
+    /** Kolom discount (potongan nota) sudah ada? (migrasi 2026_12_03_000004) */
+    public static function punyaKolomPotongan(): bool
+    {
+        return self::$kolomPotongan ??= \Illuminate\Support\Facades\Schema::hasColumn('good_loadings', 'discount');
+    }
+
+    /** Buat kolom discount kalau belum ada. Hanya dari request GET (lihat pastikanKolomLaci). */
+    public static function pastikanKolomPotongan(): bool
+    {
+        if (self::punyaKolomPotongan()) {
+            return true;
+        }
+        try {
+            (require database_path('migrations/2026_12_03_000004_add_discount_to_good_loadings.php'))->up();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        self::$kolomPotongan = null;
+
+        return self::punyaKolomPotongan();
+    }
+
+    /** Potongan nota loading ini (0 kalau tidak ada / kolom belum dibuat). */
+    public function potonganNota(): float
+    {
+        return (float) ($this->attributes['discount'] ?? 0);
     }
 
 

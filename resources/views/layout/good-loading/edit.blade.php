@@ -130,9 +130,20 @@
                     <label>Catatan</label>
                     {!! Form::textarea('note', null, ['class' => 'form-control', 'id' => 'note']) !!}
                 </div>
+                @if(\App\Models\GoodLoading::punyaKolomPotongan())
+                {{-- Potongan di bawah total nota, bukan per barang: harga beli barang tetap seperti di nota. --}}
+                <div class="field-row"@if(!$isSupervisor) style="display:none"@endif>
+                    <label>Potongan Nota (Rp)</label>
+                    <input type="text" name="discount" id="discount" class="form-control" inputmode="decimal" placeholder="0"
+                           value="{{ $good_loading->potonganNota() > 0 ? $num($good_loading->potonganNota()) : '' }}"
+                           oninput="changeTotal()" onchange="tidyNumber(this); changeTotal();">
+                    <small style="color:var(--clr-muted);">Potongan untuk seluruh nota (di bawah total). Harga beli tiap barang tidak berubah.</small>
+                </div>
+                @endif
                 <div class="total-price-display"@if(!$isSupervisor) style="display:none"@endif>
                     <div class="lbl">Total Harga</div>
                     <div class="val" id="total_price_display">Rp 0</div>
+                    <div class="sub" id="total_discount_info" style="display:none;"></div>
                 </div>
                 <input type="hidden" name="total_item_price" id="total_item_price">
                 <input type="hidden" name="change" id="change">
@@ -220,14 +231,22 @@ function editBuyPrice(i) {
 function changeTotal() {
     var t = 0;
     for (var i = 1; i <= TOTAL_ROWS; i++) t += numParse($('#total_price-' + i).val());
-    $('#total_item_price').val(numPlain(t));
-    $('#total_price_display').text('Rp ' + numFmt(t));
+    $('#total_item_price').val(numPlain(t));   /* jumlah harga barang; potongan dikurangi di server */
+    var disc = numParse($('#discount').val()) || 0;
+    $('#total_price_display').text('Rp ' + numFmt(t - disc));
+    $('#total_discount_info').toggle(disc > 0).html(disc > 0
+        ? 'Barang Rp ' + numFmt(t) + ' &minus; potongan Rp ' + numFmt(disc) + (disc >= t ? ' <b style="color:#DC2626">(potongan melebihi total)</b>' : '')
+        : '');
 }
 
 function submitForm() {
     if ($('#loading_date').val() === '') { alert('Isi tanggal pembelian'); return; }
     if ($('#payment').val() === '0000') { alert('Cek kembali jenis pembayaran'); }
     if (window._submitting) return;
+    if ($('#discount').length) {
+        var disc = numParse($('#discount').val()) || 0, tot = numParse($('#total_item_price').val()) || 0;
+        if (disc < 0 || (disc > 0 && disc >= tot)) { alert('Potongan nota harus lebih kecil dari jumlah harga barang (Rp ' + numFmt(tot) + ')'); $('#discount').focus(); return; }
+    }
     if (!confirmPrices(changedPriceChecks())) return;
     window._submitting = true;
     $('#change').val(Object.keys(changed).join(';'));

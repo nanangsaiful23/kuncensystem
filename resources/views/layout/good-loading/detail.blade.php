@@ -77,6 +77,14 @@
                                 {!! Form::text('checker', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}
                             </div>
                         </div>
+                        @if($good_loading->potonganNota() > 0)
+                        <div class="form-group">
+                            {!! Form::label('discount', 'Potongan Nota', array('class' => 'col-sm-2 control-label')) !!}
+                            <div class="col-sm-4">
+                                {!! Form::text('discount', showRupiah($good_loading->potonganNota()), array('class' => 'form-control', 'readonly' => 'readonly')) !!}
+                            </div>
+                        </div>
+                        @endif
                         <div class="form-group">
                             {!! Form::label('total_item_price', 'Total Harga', array('class' => 'col-sm-2 control-label')) !!}
                             <div class="col-sm-4">

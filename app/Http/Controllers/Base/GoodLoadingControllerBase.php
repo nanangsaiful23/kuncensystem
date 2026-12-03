@@ -48,11 +48,21 @@ trait GoodLoadingControllerBase
             return;
         }
 
+        // Potongan nota ikut di jurnal ini: totalnya sudah dikurangi potongan, nilai barangnya tidak.
+        $discount = $good_loading->potonganNota();
+        if ($discount <= 0) {
+            $name = 'Selisih pembulatan loading ID ' . $good_loading->id;
+        } elseif (abs($difference + $discount) < 0.01) {
+            $name = 'Potongan nota loading ID ' . $good_loading->id;
+        } else {
+            $name = 'Potongan nota & selisih pembulatan loading ID ' . $good_loading->id;
+        }
+
         Journal::create([
             'type'              => 'good_loading_rounding',
             'type_id'           => $good_loading->id,
             'journal_date'      => $journal_date,
-            'name'              => 'Selisih pembulatan loading ID ' . $good_loading->id,
+            'name'              => $name,
             'debit_account_id'  => $difference > 0 ? Account::where('code', '5223')->first()->id : $credit_account_id,
             'debit'             => abs($difference),
             'credit_account_id' => $difference > 0 ? $credit_account_id : Account::where('code', '6101')->first()->id,
@@ -142,8 +152,10 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                 $merge[$field] = array_map(fn ($v) => ($v === null || $v === '') ? $v : (parseNumber($v) ?? 0), $values);
             }
         }
-        if ($request->has('total_item_price')) {
-            $merge['total_item_price'] = parseNumber($request->input('total_item_price')) ?? 0;
+        foreach (['total_item_price', 'discount'] as $field) {
+            if ($request->has($field)) {
+                $merge[$field] = parseNumber($request->input($field)) ?? 0;
+            }
         }
         $request->merge($merge);
     }
@@ -197,6 +209,31 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
         return $laci;
     }
 
+    /**
+     * Potongan nota (good_loadings.discount): potongan di bawah total nota
+     * distributor, bukan per barang. Harga beli tiap barang tetap seperti di
+     * nota; yang dibayar = jumlah barang - potongan. Selisihnya dengan nilai
+     * barang dijurnal ke 6101 Pendapatan Lain-lain (syncLoadingRoundingJournal).
+     * $goods_total: jumlah harga semua baris di form.
+     */
+    private function potonganNotaDariForm(array $data, float $goods_total): float
+    {
+        if (! GoodLoading::punyaKolomPotongan()) {
+            return 0.0;
+        }
+
+        $discount = round((float) ($data['discount'] ?? 0), 2);
+        if ($discount < 0) {
+            throw ValidationException::withMessages(['discount' => 'Potongan nota tidak boleh minus.']);
+        }
+        if ($discount > 0 && $discount >= $goods_total) {
+            throw ValidationException::withMessages(['discount' =>
+                'Potongan nota (' . showRupiah($discount) . ') harus lebih kecil dari jumlah harga barang (' . showRupiah($goods_total) . ').']);
+        }
+
+        return $discount;
+    }
+
     public function storeGoodLoadingBase($role, $role_id, $type, Request $request)
     {
         $this->normalizeLoadingNumbers($request);
@@ -227,9 +264,14 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
             $data['distributor_id'] = $distributor->id;
         }
 
-        $total_item_price = (float) $data['total_item_price'];
+        // total_item_price dari form = jumlah harga barang; yang dibayar dikurangi potongan nota
+        $discount = $this->potonganNotaDariForm($data, (float) $data['total_item_price']);
+        $total_item_price = round((float) $data['total_item_price'] - $discount, 2);
         $data_loading['note']      = $data['note'];
         $data_loading['total_item_price'] = $total_item_price;
+        if (GoodLoading::punyaKolomPotongan()) {
+            $data_loading['discount'] = $discount;
+        }
         if($data['payment'] != '1112')
         {
             if($total_item_price % 1000 > 0 && $total_item_price % 1000 <= 500 && $total_item_price > 1000)
@@ -636,9 +678,14 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
         }
         $this->checkLoadingPrices($data, $rows);
 
-        $total_item_price = (float) $data['total_item_price'];
+        // total_item_price dari form = jumlah harga barang; yang dibayar dikurangi potongan nota
+        $discount = $this->potonganNotaDariForm($data, (float) $data['total_item_price']);
+        $total_item_price = round((float) $data['total_item_price'] - $discount, 2);
         $data_loading['note']      = $data['note'];
         $data_loading['total_item_price'] = $total_item_price;
+        if (GoodLoading::punyaKolomPotongan()) {
+            $data_loading['discount'] = $discount;
+        }
         if($data['payment'] != '1112')
         {
             if($total_item_price % 1000 > 0 && $total_item_price % 1000 <= 500 && $total_item_price > 1000)

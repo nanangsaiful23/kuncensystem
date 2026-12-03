@@ -77,6 +77,7 @@
     .total-price-display { background:#EFF6FF; border:1.5px solid #BFDBFE; border-radius:6px; padding:4px 8px; text-align:right; }
     .total-price-display .lbl { font-size:9px; font-weight:600; color:var(--clr-muted); text-transform:uppercase; }
     .total-price-display .val { font-size:15px; font-weight:700; color:var(--clr-primary-dk); }
+    .total-price-display .sub { font-size:10px; color:var(--clr-muted); }
     .btn-submit { width:100%; padding:7px; font-size:13px; font-weight:700; border:none; border-radius:6px; cursor:pointer; transition:filter .15s; }
     .btn-submit:hover { filter:brightness(1.07); }
     .btn-submit.tambah { background:var(--clr-success); color:#fff; }

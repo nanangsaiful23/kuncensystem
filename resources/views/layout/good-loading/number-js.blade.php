@@ -32,7 +32,7 @@ function numPlain(n) { return String(numRound(n)); }
 /* Before submit: every number field of the form as a plain number. */
 function numNormalizeForm(form) {
     $(form).find('input,textarea').filter(function () {
-        return /^(prices|sell_prices|quantities|total_prices)\[\]$|^total_item_price$/.test(this.name || '');
+        return /^(prices|sell_prices|quantities|total_prices)\[\]$|^(total_item_price|discount)$/.test(this.name || '');
     }).each(function () {
         if (this.value !== '') this.value = numPlain(this.value);
     });
