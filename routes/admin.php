@@ -243,6 +243,11 @@ Route::group(['prefix' => 'other-transaction'], function () {
 	Route::get('/{start_date}/{end_date}/{pagination}', 'OtherTransactionController@index');
 });
 
+// Loading dari foto nota: cocokkan nama nota → barang (hanya baca) dan alias per distributor
+Route::get('api/loading-match', 'LoadingAliasController@match')->name('api.loading-match');
+Route::get('loading-alias', 'LoadingAliasController@index')->name('loading-alias.index');
+Route::put('loading-alias/{id}', 'LoadingAliasController@update')->name('loading-alias.update')->whereNumber('id');
+
 Route::group(['prefix' => 'retur'], function () {
 	Route::get('/create', 'ReturController@create');
 	Route::post('/store', 'ReturController@store')->name('retur.store');

@@ -138,7 +138,7 @@ return [
             ],
             'loading.tambah' => [
                 'grup' => 'Barang', 'induk' => 'Loading Barang', 'label' => 'Tambah Loading Barang',
-                'bawaan' => $semua, 'paths' => ['good-loading/normal/create', 'good-loading/normal/createnew', 'good-loading/normal/store'],
+                'bawaan' => $semua, 'paths' => ['good-loading/normal/create', 'good-loading/normal/createnew', 'good-loading/normal/store', 'api/loading-match'],
             ],
             'loading.tambah_internal' => [
                 'grup' => 'Barang', 'induk' => 'Loading Barang', 'label' => 'Tambah Loading Barang Internal',
@@ -153,6 +153,11 @@ return [
             'loading.import' => [
                 'grup' => 'Barang', 'induk' => 'Loading Barang', 'label' => 'Import Data Excel',
                 'bawaan' => $semua, 'paths' => ['good-loading/excel', 'good-loading/storeExcel'],
+            ],
+            'loading.alias' => [
+                'grup' => 'Barang', 'induk' => 'Loading Barang', 'label' => 'Alias Barang Distributor',
+                'bawaan' => $semua, 'paths' => ['loading-alias', 'loading-alias/*'],
+                'catatan' => 'nama barang di nota distributor yang sudah dicocokkan (loading dari foto nota)',
             ],
 
             // ---------------- Transaksi ----------------

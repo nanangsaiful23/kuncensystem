@@ -182,6 +182,7 @@ class GoodLoadingController extends Controller
         $default['page'] = 'good-loading';
         $default['section'] = 'create';
         GoodLoading::pastikanKolomLaci(); // field "Diambil dari laci/kasir"
+        \App\Models\DistributorGoodAlias::pastikanTabel(); // alias nama nota (window.ntnLoading)
 
         return view('admin.layout.page', compact('default', 'type'));
     }
@@ -205,6 +206,15 @@ public function createnew($type)
     public function store($type, Request $request)
     {
         $good_loading = $this->storeGoodLoadingBase('admin', \Auth::user()->id, $type, $request);
+
+        // Baris yang diisi dari foto nota (window.ntnLoading.fill) membawa nama nota:
+        // pasangan nama nota → barang dicatat sebagai alias distributor. Langkah
+        // tambahan sesudah loading tersimpan; kalau gagal, loading-nya tetap tersimpan.
+        try {
+            \App\Models\DistributorGoodAlias::simpanDariLoading($good_loading, $request->input(), \Auth::user()->id);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         session(['alert' => 'add', 'data' => 'loading barang']);
 

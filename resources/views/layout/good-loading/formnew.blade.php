@@ -81,6 +81,9 @@
                                 <input type="hidden" name="names[]"      id="name-{{ $i }}">
                                 <input type="hidden" name="name_temps[]" id="name_temp-{{ $i }}">
                                 <input type="hidden" name="name_changed[]" id="name_changed-{{ $i }}" value="0">
+                                <input type="hidden" name="nota_names[]" id="nota_name-{{ $i }}">
+                                <input type="hidden" name="nota_codes[]" id="nota_code-{{ $i }}">
+                                <input type="hidden" name="nota_unit_qtys[]" id="nota_unit_qty-{{ $i }}">
                             </td>
                             <td class="col-barcode td-merged"     id="td-barcode-{{ $i }}"   rowspan="1">
                                 <div class="cell-txt sm" id="barcode_display-{{ $i }}"></div>
@@ -338,6 +341,10 @@ function buildRow(i) {
     +  '<input type="hidden" name="names[]"      id="name-'+i+'">'
     +  '<input type="hidden" name="name_temps[]" id="name_temp-'+i+'">'
     +  '<input type="hidden" name="name_changed[]" id="name_changed-'+i+'" value="0">'
+    /* nama/kode barang di nota distributor (window.ntnLoading.fill): jadi alias saat disimpan */
+    +  '<input type="hidden" name="nota_names[]" id="nota_name-'+i+'">'
+    +  '<input type="hidden" name="nota_codes[]" id="nota_code-'+i+'">'
+    +  '<input type="hidden" name="nota_unit_qtys[]" id="nota_unit_qty-'+i+'">'
     +'</td>'
     +'<td class="col-barcode td-merged"     id="td-barcode-'+i+'"   rowspan="1">'
     +  '<div class="cell-txt sm" id="barcode_display-'+i+'"></div>'
@@ -1179,6 +1186,240 @@ function submitForm(){
         document.getElementById('loading-form').submit();
     }
 }
+
+@if(($role ?? '') === 'admin' && ($SubmitButtonText ?? '') === 'Tambah')
+/* ═══════ ISI DARI FOTO NOTA (window.ntnLoading) ═════════════════════════
+   ntnLoading.fill({distributor_id, tanggal, payment_account, cash_drawer, pic, catatan,
+                    items:[{good_id, qty, buy_price, sell_price, expired, unit_id,
+                            nota_name, nota_code, unit_qty}]})
+     Mengisi form seperti input manual: barang ditambahkan lewat jalur yang sama dengan
+     pencarian (fillItem, semua satuannya), lalu jumlah & harga diketik ke baris satuannya
+     dan total/stok/cek harga dihitung ulang. TIDAK menyimpan: Simpan tetap diklik user.
+     - unit_id   : satuan baris yang diisi (kosong = satuan dasar barang).
+     - buy_price : harga beli per satuan itu; null = harga beli saat ini.
+     - sell_price: null = harga jual saat ini.
+     - nota_name / nota_code / unit_qty: nama & kode barang di nota dan isi per satuan nota;
+       saat loading disimpan jadi alias distributor (lihat /admin/loading-alias).
+     - Barang yang sudah ada di form tidak ditambah lagi; barisnya diisi ulang.
+     Mengembalikan Promise → {ok, rows_added, goods_added, total, errors:[...]}.
+   ntnLoading.read() → isi form saat ini (header + baris berjumlah > 0 / dari nota).
+   ═══════════════════════════════════════════════════════════════════════ */
+window.ntnLoading = (function(){
+    function hasOption(sel, val){
+        return $(sel).find('option').filter(function(){ return this.value === String(val); }).length > 0;
+    }
+    function optNum(v){ return (v === null || v === undefined || v === '') ? null : numParse(v); }
+    function rowNum(id){ var v = $(id).val(); return (v === undefined || v === '') ? null : numParse(v); }
+
+    function fetchUnits(gid){
+        var d = $.Deferred();
+        $.ajax({ url: URL_BYID + encodeURIComponent(gid) })
+            .done(function(res){ d.resolve(res && res.units && res.units.length ? res.units : null); })
+            .fail(function(){ d.resolve(null); });
+        return d.promise();
+    }
+
+    /* baris grup untuk satuan itu; rows[i] sejajar dengan satuan ke-i saat ditambahkan */
+    function rowForUnit(gid, unitId){
+        var rows = group_map[gid].rows;
+        for (var i = 0; i < rows.length; i++) {
+            if (unitId ? String($('#unit-' + rows[i]).val()) === String(unitId)
+                       : numParse($('#base_qty-' + rows[i]).val()) === group_map[gid].base_qty) return rows[i];
+        }
+        return unitId ? null : rows[0];
+    }
+
+    function setHeader(p, errors){
+        if (p.distributor_id !== undefined && p.distributor_id !== null) {
+            if (hasOption('#all_distributor', p.distributor_id)) $('#all_distributor').val(String(p.distributor_id)).trigger('change');
+            else errors.push('distributor_id ' + p.distributor_id + ' tidak ada di daftar distributor');
+        }
+        if (p.tanggal) {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(p.tanggal)) { $('#loading_date').datepicker('update', p.tanggal); $('#loading_date').val(p.tanggal); }
+            else errors.push('tanggal harus yyyy-mm-dd: ' + p.tanggal);
+        }
+        if (p.payment_account) {
+            if (hasOption('#payment', p.payment_account)) $('#payment').val(String(p.payment_account)).trigger('change');
+            else errors.push('payment_account ' + p.payment_account + ' tidak ada di pilihan Jenis Pembayaran');
+        }
+        if (p.cash_drawer) {
+            if (hasOption('#cash_drawer', p.cash_drawer)) $('#cash_drawer').val(String(p.cash_drawer)).trigger('change');
+            else errors.push('cash_drawer ' + p.cash_drawer + ' tidak ada di pilihan laci/kasir');
+        }
+        if (p.pic !== undefined && p.pic !== null) $('#checker').val(p.pic);
+        if (p.catatan !== undefined && p.catatan !== null) $('#note').val(p.catatan);
+    }
+
+    function fill(p){
+        p = p || {};
+        var errors = [];
+        setHeader(p, errors);
+
+        var items = $.isArray(p.items) ? p.items : [];
+        if (sr.adding) {
+            errors.push('Form sedang menambahkan barang; panggil fill() lagi sebentar lagi');
+            return $.Deferred().resolve({ ok:false, rows_added:0, goods_added:0, total:currentTotal(), errors:errors }).promise();
+        }
+
+        var ids = [];
+        $.each(items, function(n, it){
+            var gid = it && it.good_id ? String(parseInt(it.good_id, 10)) : '';
+            if (!gid || gid === 'NaN') { errors.push('items[' + n + ']: good_id kosong'); return; }
+            if (!group_map[gid] && ids.indexOf(gid) < 0) ids.push(gid);
+        });
+
+        sr.adding = true;
+        setBusy(true, false);
+        var calls = $.map(ids, fetchUnits);
+        var d = $.Deferred();
+
+        var goodsAdded = 0, rowsAdded = 0;
+        function finish(){
+            sr.adding = false;
+            setBusy(false, false);
+            if (sr.queue.length) processQueue();
+            if (rowsAdded) notify(rowsAdded + ' baris diisi dari nota. Periksa lalu klik Simpan.', 'success');
+            if (errors.length) notify(errors.length + ' catatan saat mengisi dari nota (lihat hasil fill)', 'warning');
+            d.resolve({ ok: errors.length === 0, rows_added: rowsAdded, goods_added: goodsAdded, total: currentTotal(), errors: errors });
+        }
+
+        $.when.apply($, calls.length ? calls : [null]).done(function(){
+            var results = calls.length === 1 ? [arguments[0]] : Array.prototype.slice.call(arguments);
+            try {
+                /* 1. tambah barang yang belum ada, persis seperti dari pencarian */
+                $.each(ids, function(n, gid){
+                    var r = results[n];
+                    if (!r) { errors.push('good_id ' + gid + ' tidak ditemukan'); return; }
+                    /* satuan yang diminta harus ada di barang ini; kalau tidak ada item yang valid, barang tidak ditambahkan */
+                    var unitIds = $.map(r, function(u){ return String(u.unit_id); }), anyValid = false;
+                    $.each(items, function(k, it){
+                        if (!it || String(parseInt(it.good_id, 10)) !== gid) return;
+                        if (it.unit_id && unitIds.indexOf(String(it.unit_id)) < 0) {
+                            errors.push('items[' + k + '] (good_id ' + gid + '): satuan unit_id ' + it.unit_id + ' tidak ada di barang ini');
+                            it._skip = true;
+                        } else anyValid = true;
+                    });
+                    if (!anyValid) return;
+                    for (var i = 0; i < r.length; i++) {
+                        var gps = { unit_id:r[i].unit_id, unit_qty:r[i].unit_qty, base_buy_price:r[i].good_base_buy_price, selling_price:r[i].selling_price };
+                        fillItem({ id:r[i].good_id, name:r[i].name, code:r[i].code, getPcsSellingPrice:gps, old_stock:r[i].stock }, -1, i, r.length - 1);
+                    }
+                    group_map[gid].base_qty = numParse(r[0].good_base_qty);
+                    goodsAdded++;
+                });
+            } catch (err) {
+                errors.push('Kesalahan saat menambahkan barang: ' + (err && err.message ? err.message : err));
+                if (window.console) console.error(err);
+            }
+            /* baris baru memicu changePriceByUnit (AJAX) yang menulis harga satuan;
+               tunggu selesai supaya tidak menimpa harga dari nota */
+            waitAjaxIdle(function(){ applyItems(items, errors); finish(); });
+        });
+
+        function applyItems(items, errors){
+            var used = {}, priced = [];
+            try {
+                /* 2. ketik jumlah, harga, expired ke baris satuannya */
+                $.each(items, function(n, it){
+                    var gid = it && it.good_id ? String(parseInt(it.good_id, 10)) : '';
+                    if (!gid || !group_map[gid] || it._skip) return;
+                    var label = 'items[' + n + '] (good_id ' + gid + ')';
+                    var ri = rowForUnit(gid, it.unit_id);
+                    if (!ri) { errors.push(label + ': satuan unit_id ' + it.unit_id + ' tidak ada di barang ini'); return; }
+                    if (used[ri] !== undefined) { errors.push(label + ': baris satuan yang sama sudah diisi oleh items[' + used[ri] + ']; jumlahkan jadi satu item'); return; }
+                    var qty = optNum(it.qty), buy = optNum(it.buy_price), sell = optNum(it.sell_price);
+                    if (qty === null || qty < 0) { errors.push(label + ': qty harus angka >= 0'); return; }
+                    if (buy !== null && !(buy > 0)) { errors.push(label + ': buy_price harus > 0'); return; }
+                    if (sell !== null && !(sell > 0)) { errors.push(label + ': sell_price harus > 0'); return; }
+                    if (it.expired && !/^\d{4}-\d{2}-\d{2}$/.test(it.expired)) errors.push(label + ': expired harus yyyy-mm-dd, diabaikan');
+                    used[ri] = n;
+
+                    $('#quantity-' + ri).val(numFmt(qty));
+                    if (buy !== null) { $('#price-' + ri).val(numFmt(buy)); editBuyPrice(ri); priced.push([ri, buy]); }   /* harga satuan lain ikut menyesuaikan, seperti diketik */
+                    else editPrice(ri);
+                    if (sell !== null) { $('#sell_price-' + ri).val(numFmt(sell)); checkRowPrice(ri); }
+                    if (it.expired && /^\d{4}-\d{2}-\d{2}$/.test(it.expired)) {
+                        var first = group_map[gid].rows[0];
+                        $('#exp-' + first).val(it.expired);
+                        if (ri !== first) $('#exp-' + ri).val(it.expired);
+                    }
+                    /* hanya ditimpa kalau dikirim: fill ulang tanpa nama nota tidak menghapusnya */
+                    if (it.nota_name !== undefined) $('#nota_name-' + ri).val(it.nota_name ? String(it.nota_name) : '');
+                    if (it.nota_code !== undefined) $('#nota_code-' + ri).val(it.nota_code ? String(it.nota_code) : '');
+                    if (it.unit_qty !== undefined)  $('#nota_unit_qty-' + ri).val(optNum(it.unit_qty) > 0 ? numPlain(it.unit_qty) : '');
+                    rowsAdded++;
+                });
+
+                /* 3. dua satuan dari barang yang sama sama-sama diberi harga: harga yang dikirim yang dipakai */
+                $.each(priced, function(_, x){ $('#price-' + x[0]).val(numFmt(x[1])); editPrice(x[0]); });
+                changeTotal();
+            } catch (err) {
+                errors.push('Kesalahan saat mengisi form: ' + (err && err.message ? err.message : err));
+                if (window.console) console.error(err);
+            }
+        }
+
+        return d.promise();
+    }
+
+    /* jalankan cb setelah tidak ada AJAX jQuery yang berjalan (maks. 15 detik) */
+    function waitAjaxIdle(cb){
+        var start = Date.now();
+        (function tick(){
+            if ($.active === 0 || Date.now() - start > 15000) cb();
+            else setTimeout(tick, 50);
+        })();
+    }
+
+    function currentTotal(){
+        var t = 0;
+        for (var ri in row_group) t += numParse($('#total_price-' + ri).val()) || 0;
+        return numRound(t);
+    }
+
+    function read(){
+        var rows = [], skipped = 0;
+        $('#table-transaction tr').each(function(){
+            var m = /^row-data-(\d+)$/.exec(this.id);
+            if (!m) return;
+            var idx = parseInt(m[1], 10), gid = row_group[idx];
+            if (!gid) return;
+            var qty = numParse($('#quantity-' + idx).val()) || 0, nota = $('#nota_name-' + idx).val();
+            if (qty <= 0 && !nota) { skipped++; return; }
+            var buy = rowNum('#price-' + idx), sell = rowNum('#sell_price-' + idx), first = group_map[gid].rows[0];
+            var problem = priceProblem(buy, sell);
+            rows.push({
+                good_id: parseInt(gid, 10), row: idx, name: group_map[gid].name,
+                unit_id: parseInt($('#unit-' + idx).val(), 10) || null,
+                unit: $.trim($('#unit-' + idx + ' option:selected').text()),
+                qty: qty, buy_price: buy, sell_price: sell,
+                subtotal: rowNum('#total_price-' + idx),
+                old_stock: numParse($('#old_stock-' + first).val()), new_stock: numParse($('#new_stock-' + first).val()),
+                expired: $('#exp-' + idx).val() || $('#exp-' + first).val() || null,
+                nota_name: nota || null, nota_code: $('#nota_code-' + idx).val() || null,
+                unit_qty: rowNum('#nota_unit_qty-' + idx),
+                price_problem: problem ? problem.msg : null
+            });
+        });
+        var dist = $('#all_distributor').val();
+        return {
+            distributor_id: dist && dist !== 'null' ? parseInt(dist, 10) : null,
+            distributor: dist && dist !== 'null' ? $.trim($('#all_distributor option:selected').text()) : null,
+            tanggal: $('#loading_date').val() || null,
+            payment_account: $('#payment').val() || null,
+            cash_drawer: $('#cash_drawer').length ? ($('#cash_drawer').val() || null) : null,
+            pic: $('#checker').val() || null,
+            catatan: $('#note').val() || null,
+            goods: total_real_item,
+            total: currentTotal(),
+            items: rows,
+            zero_qty_rows_hidden: skipped
+        };
+    }
+
+    return { fill: fill, read: read };
+})();
+@endif
 
 /* ═══════ UTILS ══════════════════════════════════════════════════════════ */
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }

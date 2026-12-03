@@ -137,6 +137,9 @@
               @if(canMenu('loading.import'))
                 <li class="{{ Request::segment(2) == 'good-loading' && Request::segment(4) == 'excel' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good-loading/excel') }}"><i class="fa fa-circle-o"></i> Import Data Excel</a></li>
               @endif
+              @if($role === 'admin' && canMenu('loading.alias'))
+                <li class="{{ Request::segment(2) == 'loading-alias' ? 'active' : ''  }}"><a href="{{ url('/admin/loading-alias') }}"><i class="fa fa-circle-o"></i> Alias Barang Distributor</a></li>
+              @endif
           </ul>
         </li>
       @endif
