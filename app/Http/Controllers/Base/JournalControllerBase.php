@@ -33,36 +33,44 @@ trait JournalControllerBase
         $periode = '((DATE(journals.created_at) >= ? AND DATE(journals.created_at) <= ?) OR (DATE(journals.updated_at) >= ? AND DATE(journals.updated_at) <= ?))';
         $tanggal = [$start_date, $end_date, $start_date, $end_date];
 
-        if($pagination == 'all')
+        $query = Journal::whereRaw($periode, $tanggal);
+
+        if(!($code == 'all' && $type == 'all'))
+            $query->whereRaw("coalesce(journals.type, '') like ? AND (coalesce(journals.debit_account_id, '') like ? OR coalesce(journals.credit_account_id, '') like ? )", [$whereType, $whereAcccount, $whereAcccount]);
+
+        // Kata kunci dari kotak "Cari jurnal" (?q=): nama, ID, tipe ID,
+        // nominal, atau kode/nama akun debet/kredit. Tetap dalam filter di atas.
+        $keyword = trim((string) request('q', ''));
+        if($keyword !== '')
         {
-            if($code == 'all' && $type == 'all')
-            { 
-               $journals = Journal::whereRaw($periode, $tanggal)
-                                  ->orderBy($sort, $order)
-                                  ->get(); 
-            }
-            else
-            {
-                $journals = Journal::whereRaw($periode . " AND coalesce(journals.type, '') like ? AND (coalesce(journals.debit_account_id, '') like ? OR coalesce(journals.credit_account_id, '') like ? )", array_merge($tanggal, [$whereType, $whereAcccount, $whereAcccount]))
-                                      ->orderBy($sort, $order)
-                                      ->get();
-            }
+            $like = '%' . $keyword . '%';
+            $akun = Account::where('code', 'like', $like)->orWhere('name', 'like', $like)->pluck('id')->all();
+            $angka = preg_replace('/[^0-9]/', '', $keyword);
+
+            $query->where(function ($q) use ($like, $akun, $angka) {
+                $q->where('journals.name', 'like', $like)
+                  ->orWhere('journals.type', 'like', $like);
+                if($angka !== '')
+                {
+                    $q->orWhere('journals.id', $angka)
+                      ->orWhere('journals.type_id', $angka)
+                      ->orWhere('journals.debit', $angka)
+                      ->orWhere('journals.credit', $angka);
+                }
+                if(count($akun) > 0)
+                {
+                    $q->orWhereIn('journals.debit_account_id', $akun)
+                      ->orWhereIn('journals.credit_account_id', $akun);
+                }
+            });
         }
+
+        $query->orderBy($sort, $order);
+
+        if($pagination == 'all')
+            $journals = $query->get();
         else
-        { 
-            if($code == 'all' && $type == 'all')
-            { 
-               $journals = Journal::whereRaw($periode, $tanggal)
-                                  ->orderBy($sort, $order)
-                                  ->paginate($pagination); 
-            }
-            else
-            {
-                $journals = Journal::whereRaw($periode . " AND coalesce(journals.type, '') like ? AND (coalesce(journals.debit_account_id, '') like ? OR coalesce(journals.credit_account_id, '') like ? )", array_merge($tanggal, [$whereType, $whereAcccount, $whereAcccount]))
-                                      ->orderBy($sort, $order)
-                                      ->paginate($pagination);
-            }
-        }
+            $journals = $query->paginate($pagination)->appends(request()->only('q'));
 
         return $journals;
     }

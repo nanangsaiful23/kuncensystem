@@ -500,6 +500,8 @@
 <div class="content-wrapper journal-wrapper">
   @include('layout' . '.alert-message', ['type' => $default['type'], 'data' => $default['data'], 'color' => $default['color']])
 
+  @php $qs = request('q') ? '?q=' . urlencode(request('q')) : ''; @endphp
+
   {{-- Header --}}
   <div class="journal-header">
     <h1 class="journal-header__title">Daftar <span>Jurnal</span></h1>
@@ -513,11 +515,11 @@
   <div class="filter-card">
     {{-- Row 1: Search --}}
     <div class="filter-search" style="margin-bottom: 16px;">
-      <input type="text" class="filter-control" id="search-input" placeholder="Cari jurnal…" style="max-width: 360px;">
+      <input type="text" class="filter-control" id="search-input" value="{{ request('q') }}" placeholder="Cari nama, ID, nominal, akun…" style="max-width: 360px;">
       <button class="btn-search" id="search-btn" title="Cari">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="m21 21-4.35-4.35"/></svg>
       </button>
-      <button class="btn-clear" title="Reset">
+      <button class="btn-clear" id="search-clear" title="Reset">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
     </div>
@@ -565,9 +567,9 @@
             <th>Tipe</th>
             <th>
               @if($order == 'desc')
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/id/asc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/id/asc/' . $pagination) . $qs }}">
               @else
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/id/desc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/id/desc/' . $pagination) . $qs }}">
               @endif
                 <svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
                 ID
@@ -576,9 +578,9 @@
             <th>Tipe ID</th>
             <th>
               @if($order == 'desc')
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/journal_date/asc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/journal_date/asc/' . $pagination) . $qs }}">
               @else
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/journal_date/desc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/journal_date/desc/' . $pagination) . $qs }}">
               @endif
                 <svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
                 Tanggal
@@ -587,9 +589,9 @@
             <th>Nama</th>
             <th class="th-debit">
               @if($order == 'desc')
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit_account_id/asc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit_account_id/asc/' . $pagination) . $qs }}">
               @else
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit_account_id/desc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit_account_id/desc/' . $pagination) . $qs }}">
               @endif
                 <svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
                 No Akun (D)
@@ -598,9 +600,9 @@
             <th class="th-debit">Akun Debet</th>
             <th class="th-debit">
               @if($order == 'desc')
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit/asc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit/asc/' . $pagination) . $qs }}">
               @else
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit/desc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/debit/desc/' . $pagination) . $qs }}">
               @endif
                 <svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
                 Debet
@@ -608,9 +610,9 @@
             </th>
             <th class="th-credit">
               @if($order == 'desc')
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/credit_account_id/asc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/credit_account_id/asc/' . $pagination) . $qs }}">
               @else
-                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/credit_account_id/desc/' . $pagination) }}">
+                <a href="{{ url($role . '/journal/' . $code . '/' . $type . '/' . $start_date . '/' . $end_date . '/credit_account_id/desc/' . $pagination) . $qs }}">
               @endif
                 <svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
                 No Akun (K)
@@ -760,21 +762,32 @@ $(document).ready(function(){
   }
 
   // Search on enter
-  $('#search-input').keyup(function(e){ if(e.keyCode == 13) ajaxFunction(); });
-  $('#search-btn').click(function(){ ajaxFunction(); });
+  $('#search-input').keyup(function(e){ if(e.keyCode == 13) searchJournal(); });
+  $('#search-btn').click(function(){ searchJournal(); });
+  $('#search-clear').click(function(){ $('#search-input').val(''); searchJournal(); });
 });
 
+// Kata kunci ikut dibawa saat filter lain diganti
+function withKeyword(url) {
+  var q = $.trim($('#search-input').val());
+  return q === '' ? url : url + '?q=' + encodeURIComponent(q);
+}
+
+function searchJournal() {
+  window.location = withKeyword(window.location.origin + '/{{ $role }}/journal/{{ $code }}/{{ $type }}/{{ $start_date }}/{{ $end_date }}/{{ $sort }}/{{ $order }}/{{ $pagination }}');
+}
+
 function changeDate() {
-  window.location = window.location.origin + '/{{ $role }}/journal/{{ $code }}/{{ $type }}/'
+  window.location = withKeyword(window.location.origin + '/{{ $role }}/journal/{{ $code }}/{{ $type }}/'
     + $('#datepicker').val() + '/' + $('#datepicker2').val()
-    + '/{{ $sort }}/{{ $order }}/{{ $pagination }}';
+    + '/{{ $sort }}/{{ $order }}/{{ $pagination }}');
 }
 
 function advanceSearch() {
-  window.location = window.location.origin + '/{{ $role }}/journal/'
+  window.location = withKeyword(window.location.origin + '/{{ $role }}/journal/'
     + $('#code').val() + '/' + $('#journal_type').val()
     + '/{{ $start_date }}/{{ $end_date }}/'
-    + $('#sort').val() + '/{{ $order }}/' + $('#show').val();
+    + $('#sort').val() + '/{{ $order }}/' + $('#show').val());
 }
 
 function highlight(id) {
