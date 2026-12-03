@@ -138,7 +138,7 @@ return [
             ],
             'loading.tambah' => [
                 'grup' => 'Barang', 'induk' => 'Loading Barang', 'label' => 'Tambah Loading Barang',
-                'bawaan' => $semua, 'paths' => ['good-loading/normal/create', 'good-loading/normal/createnew', 'good-loading/normal/store', 'api/loading-match'],
+                'bawaan' => $semua, 'paths' => ['good-loading/normal/create', 'good-loading/normal/createnew', 'good-loading/normal/store', 'api/loading-match', 'api/loading-read-nota'],
             ],
             'loading.tambah_internal' => [
                 'grup' => 'Barang', 'induk' => 'Loading Barang', 'label' => 'Tambah Loading Barang Internal',

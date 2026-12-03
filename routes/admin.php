@@ -245,6 +245,7 @@ Route::group(['prefix' => 'other-transaction'], function () {
 
 // Loading dari foto nota: cocokkan nama nota → barang (hanya baca) dan alias per distributor
 Route::get('api/loading-match', 'LoadingAliasController@match')->name('api.loading-match');
+Route::post('api/loading-read-nota', 'BacaNotaController@read')->name('api.loading-read-nota');
 Route::get('loading-alias', 'LoadingAliasController@index')->name('loading-alias.index');
 Route::put('loading-alias/{id}', 'LoadingAliasController@update')->name('loading-alias.update')->whereNumber('id');
 
@@ -285,6 +286,9 @@ Route::post('hak-akses', 'MenuAksesController@update')->name('menu-akses.update'
 Route::get('hak-akses/lihat-sebagai/{role}', 'MenuAksesController@lihatSebagai')->name('menu-akses.lihat-sebagai');
 
 // Kasir HP (superadmin): perangkat & transaksi HP yang ditolak.
+Route::get('pengaturan-ai', 'AiSettingController@index')->name('pengaturan-ai.index');
+Route::post('pengaturan-ai', 'AiSettingController@update')->name('pengaturan-ai.update');
+Route::post('pengaturan-ai/model', 'AiSettingController@models')->name('pengaturan-ai.models');
 Route::get('kasir-hp', 'KasirHpController@index')->name('kasir-hp.index');
 Route::post('kasir-hp', 'KasirHpController@store')->name('kasir-hp.store');
 Route::post('kasir-hp/{device}/kode-pasang', 'KasirHpController@pairCode')->name('kasir-hp.pair');

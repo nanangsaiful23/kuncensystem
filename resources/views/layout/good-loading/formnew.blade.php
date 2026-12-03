@@ -1,6 +1,6 @@
 @include('layout.good-loading.style')
 
-<?php $distributors = getDistributors(); $canEditUnit = (isSuperadmin()); $canEditName = true; if (!isset($SubmitButtonText)) { $SubmitButtonText = 'Tambah'; } ?>
+<?php $distributors = getDistributors(); $canEditUnit = (isSuperadmin()); $canEditName = true; if (!isset($SubmitButtonText)) { $SubmitButtonText = 'Tambah'; } $fotoNota = ($role ?? '') === 'admin' && $SubmitButtonText === 'Tambah' && \App\Models\AiSetting::aktif(); ?>
 
 <div class="loading-shell">
 
@@ -127,6 +127,11 @@
 
         {{-- SIDEBAR --}}
         <div class="panel-sidebar">
+            @if($fotoNota)
+            <button type="button" class="btn-add-good btn-foto-nota" onclick="ntnNota.buka()" title="Foto nota distributor dibaca AI, lalu barangnya diisi ke form">
+                <i class="fa fa-camera"></i> Isi dari Foto Nota
+            </button>
+            @endif
             @if(canMenu('info.harga_beli'))
             <button type="button" class="btn-add-good" data-toggle="modal" data-target="#modal-good">
                 <i class="fa fa-plus-circle"></i> Tambah Barang Baru
@@ -228,6 +233,10 @@
         </div>
     </div></div>
 </div>
+@endif
+
+@if($fotoNota)
+    @include('layout.good-loading.foto-nota-modal')
 @endif
 
 {!! Form::close() !!}
@@ -1419,6 +1428,10 @@ window.ntnLoading = (function(){
 
     return { fill: fill, read: read };
 })();
+
+@if($fotoNota)
+@include('layout.good-loading.foto-nota-js')
+@endif
 @endif
 
 /* ═══════ UTILS ══════════════════════════════════════════════════════════ */
