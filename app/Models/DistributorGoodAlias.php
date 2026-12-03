@@ -20,19 +20,21 @@ class DistributorGoodAlias extends Model
     protected $table = 'distributor_good_aliases';
 
     protected $fillable = [
-        'distributor_id', 'alias_name', 'alias_code', 'good_id', 'unit_id', 'unit_qty',
+        'distributor_id', 'alias_name', 'alias_code', 'good_id', 'unit_id', 'unit_qty', 'nota_qty',
         'is_active', 'inactive_reason', 'used_count', 'last_good_loading_id', 'confirmed_by',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
         'unit_qty'  => 'float',
+        'nota_qty'  => 'float',
     ];
 
     public const NONAKTIF_DISCONTINUE = 'discontinue';
     public const NONAKTIF_MANUAL      = 'manual';
 
     private static ?bool $tabelAda = null;
+    private static ?bool $kolomNotaQty = null;
 
     public function good()
     {
@@ -70,21 +72,34 @@ class DistributorGoodAlias extends Model
         return self::$tabelAda ??= Schema::hasTable('distributor_good_aliases');
     }
 
+    /** Kolom nota_qty (migrasi 2026_12_03_000003) sudah ada? */
+    public static function punyaNotaQty(): bool
+    {
+        return self::$kolomNotaQty ??= self::punyaTabel() && Schema::hasColumn('distributor_good_aliases', 'nota_qty');
+    }
+
     /**
      * Buat tabelnya kalau belum ada. Hanya dari request GET: CREATE TABLE di
      * MySQL menutup transaksi yang dibuka AtomicRequest untuk POST.
      */
     public static function pastikanTabel(): bool
     {
-        if (self::punyaTabel()) {
-            return true;
+        if (! self::punyaTabel()) {
+            try {
+                (require database_path('migrations/2026_12_03_000001_create_distributor_good_aliases_table.php'))->up();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            self::lupakanTabel();
         }
-        try {
-            (require database_path('migrations/2026_12_03_000001_create_distributor_good_aliases_table.php'))->up();
-        } catch (\Throwable $e) {
-            report($e);
+        if (self::punyaTabel() && ! self::punyaNotaQty()) {
+            try {
+                (require database_path('migrations/2026_12_03_000003_add_nota_qty_to_distributor_good_aliases.php'))->up();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            self::$kolomNotaQty = null;
         }
-        self::$tabelAda = null;
 
         return self::punyaTabel();
     }
@@ -93,6 +108,7 @@ class DistributorGoodAlias extends Model
     public static function lupakanTabel(): void
     {
         self::$tabelAda = null;
+        self::$kolomNotaQty = null;
     }
 
     /**
@@ -117,8 +133,9 @@ class DistributorGoodAlias extends Model
 
     /**
      * Simpan alias dari baris loading yang membawa nama nota (input
-     * nota_names[], nota_codes[], nota_unit_qtys[] sejajar dengan names[] dan
-     * units[]). Mengembalikan jumlah alias yang dibuat/diperbarui.
+     * nota_names[], nota_codes[], nota_unit_qtys[], nota_qtys[] sejajar dengan
+     * names[] dan units[]): "nota_qtys satuan nota = nota_unit_qtys satuan
+     * loading". Mengembalikan jumlah alias yang dibuat/diperbarui.
      */
     public static function simpanDariLoading(GoodLoading $loading, array $data, ?int $adminId): int
     {
@@ -136,6 +153,7 @@ class DistributorGoodAlias extends Model
 
             $unitId  = (int) ($data['units'][$i] ?? 0) ?: null;
             $isi     = (float) parseNumber($data['nota_unit_qtys'][$i] ?? null);
+            $per     = (float) parseNumber($data['nota_qtys'][$i] ?? null);
             $kode    = self::rapikanKode($data['nota_codes'][$i] ?? null);
 
             $alias = self::firstOrNew(['distributor_id' => $loading->distributor_id, 'alias_name' => $nama]);
@@ -144,6 +162,9 @@ class DistributorGoodAlias extends Model
             $alias->good_id         = $goodId;
             $alias->unit_id         = $unitId;
             $alias->unit_qty        = $isi > 0 ? $isi : 1;
+            if (self::punyaNotaQty()) {
+                $alias->nota_qty = $per > 0 ? $per : 1;
+            }
             $alias->alias_code      = $kode ?? $alias->alias_code;
             $alias->is_active       = true;
             $alias->inactive_reason = null;

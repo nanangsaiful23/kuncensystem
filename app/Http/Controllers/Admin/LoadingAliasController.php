@@ -120,6 +120,7 @@ class LoadingAliasController extends Controller
             'good_id'    => 'required|integer',
             'unit_id'    => 'nullable|integer',
             'unit_qty'   => 'required',
+            'nota_qty'   => 'nullable',
             'alias_code' => 'nullable|string|max:64',
             'is_active'  => 'nullable|boolean',
         ]);
@@ -136,11 +137,18 @@ class LoadingAliasController extends Controller
         if ($isi <= 0) {
             throw ValidationException::withMessages(['unit_qty' => 'Isi per satuan nota harus lebih dari 0.']);
         }
+        $per = ($data['nota_qty'] ?? '') === '' || $data['nota_qty'] === null ? 1.0 : (float) parseNumber($data['nota_qty']);
+        if ($per <= 0) {
+            throw ValidationException::withMessages(['nota_qty' => 'Jumlah satuan nota harus lebih dari 0.']);
+        }
 
         $aktif = $request->boolean('is_active');
         $alias->good_id    = $good->id;
         $alias->unit_id    = $unitId ?: null;
         $alias->unit_qty   = $isi;
+        if (DistributorGoodAlias::punyaNotaQty()) {
+            $alias->nota_qty = $per;
+        }
         $alias->alias_code = DistributorGoodAlias::rapikanKode($data['alias_code'] ?? null);
         if ($aktif) {
             $alias->inactive_reason = null;

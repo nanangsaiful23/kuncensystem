@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\DB;
  *   2. alias_code (kode barang distributor, kalau dikirim)      → status "alias"
  *   3. pencarian nama (PencarianBarang), barang yang terakhir
  *      dibeli dari distributor yang sama didahulukan            → status "kandidat"
+ *      4 angka terakhir kode nota yang ada di barcode barang
+ *      ("1010749" → barcode berisi "0749") ikut menjadi kandidat dan
+ *      menaikkan urutan; lihat kandidatKode()                      → "kode_cocok"
  *   tidak ada yang cocok                                         → "tidak_ditemukan"
  *
  * Alias yang tidak aktif, atau barangnya discontinue/terhapus, dilewati (nama
@@ -23,6 +26,9 @@ class PencocokanLoading
 {
     public const MAKS_NAMA     = 60;
     public const MAKS_KANDIDAT = 5;
+
+    /** Banyak angka terakhir kode nota yang dicari di barcode barang. */
+    public const DIGIT_KODE = 4;
 
     private const PERINGKAT = [PencarianBarang::TEPAT => 0, PencarianBarang::MIRIP => 1, PencarianBarang::SEBAGIAN => 2];
 
@@ -67,6 +73,9 @@ class PencocokanLoading
             ? DB::table('goods')->whereIntegerInRaw('id', $idAlias)->whereNull('deleted_at')->where('is_discontinued', 0)->pluck('id')->flip()->all()
             : [];
 
+        // ── 4 angka terakhir kode nota di barcode barang, sekali query untuk semua kode ──
+        $barcode = $this->barangDenganDigit(array_filter(array_map([self::class, 'digitKode'], $codes)));
+
         $hasil = [];
         $perluInfo = [];   // good_id => unit_id yang diminta (null = satuan dasar)
         foreach ($names as $i => $nama) {
@@ -89,6 +98,7 @@ class PencocokanLoading
                     'good_id'  => (int) $a->good_id,
                     'unit_id'  => $a->unit_id ? (int) $a->unit_id : null,
                     'unit_qty' => (float) $a->unit_qty,
+                    'nota_qty' => (float) ($a->nota_qty ?? 1) ?: 1.0,
                 ];
                 $perluInfo[(int) $a->good_id][] = $a->unit_id ? (int) $a->unit_id : null;
                 $hasil[] = $baris;
@@ -102,9 +112,10 @@ class PencocokanLoading
                 ];
             }
 
-            $kandidat = $this->cariKandidat($nama);
+            $digit = self::digitKode($codes[$i] ?? null);
+            $kandidat = self::gabungKandidatKode($this->cariKandidat($nama), $digit ? ($barcode[$digit] ?? []) : [], $nama);
             $baris['status'] = $kandidat ? 'kandidat' : 'tidak_ditemukan';
-            $baris['candidates'] = $kandidat;   // sementara: [id, cocok]; diganti info lengkap di bawah
+            $baris['candidates'] = $kandidat;   // sementara: [id, cocok, kode, urut]; diganti info lengkap di bawah
             foreach ($kandidat as $k) {
                 $perluInfo[$k['id']][] = null;
             }
@@ -125,7 +136,7 @@ class PencocokanLoading
             $kandidat = [];
             foreach ($baris['candidates'] as $k) {
                 if (isset($info[$k['id']][0])) {
-                    $kandidat[] = $info[$k['id']][0] + ['match' => $k['cocok']];
+                    $kandidat[] = $info[$k['id']][0] + ['match' => $k['cocok'], 'kode_cocok' => $k['kode'], '_dasar' => $k['urut']];
                 }
             }
             $kandidat = $this->urutkanDistributor($kandidat, $distributorId);
@@ -192,16 +203,140 @@ class PencocokanLoading
     private function urutkanDistributor(array $kandidat, int $distributorId): array
     {
         foreach ($kandidat as $i => &$k) {
-            $k['_urut'] = [self::PERINGKAT[$k['match']] - ($k['last_distributor_id'] === $distributorId ? 0.5 : 0), $i];
+            $k['_urut'] = [$k['_dasar'] - ($k['last_distributor_id'] === $distributorId ? 0.5 : 0), $i];
         }
         unset($k);
         usort($kandidat, fn ($a, $b) => $a['_urut'] <=> $b['_urut']);
 
         return array_map(function ($k) {
-            unset($k['_urut']);
+            unset($k['_urut'], $k['_dasar']);
 
             return $k;
         }, $kandidat);
+    }
+
+    /**
+     * 4 angka terakhir kode barang di nota ("1010749" → "0749", "61304" →
+     * "1304"). Kode distributor sering sama dengan sebagian barcode barang.
+     * Null kalau kodenya tidak diakhiri 4 angka.
+     */
+    public static function digitKode(?string $kode): ?string
+    {
+        $kode = preg_replace('/\s+/u', '', (string) $kode);
+
+        return preg_match('/(\d{' . self::DIGIT_KODE . '})$/', $kode, $m) ? $m[1] : null;
+    }
+
+    /**
+     * Barang aktif yang barcodenya berisi angka-angka itu:
+     * [digit => [[id, nama lengkap], ...]]. Satu query untuk semua kode.
+     */
+    private function barangDenganDigit(array $digits): array
+    {
+        $digits = array_values(array_unique($digits));
+        if (! $digits) {
+            return [];
+        }
+
+        $baris = DB::table('goods')
+            ->leftJoin('types', 'types.id', '=', 'goods.type_id')
+            ->leftJoin('brands', 'brands.id', '=', 'goods.brand_id')
+            ->whereNull('goods.deleted_at')
+            ->where('goods.is_discontinued', 0)
+            ->where(function ($q) use ($digits) {
+                foreach ($digits as $d) {
+                    $q->orWhere('goods.code', 'like', '%' . $d . '%');
+                }
+            })
+            ->limit(2000)
+            ->get(['goods.id', 'goods.code', 'goods.name', 'types.name as type_name', 'brands.name as brand_name']);
+
+        $hasil = [];
+        foreach ($baris as $g) {
+            foreach ($digits as $d) {
+                if (str_contains((string) $g->code, $d)) {
+                    $hasil[$d][] = ['id' => (int) $g->id, 'nama' => trim($g->type_name . ' ' . $g->name . ' ' . $g->brand_name)];
+                }
+            }
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Gabungkan kandidat dari nama dengan barang yang barcodenya berisi 4 angka
+     * terakhir kode nota. Angka urut (kecil = atas, sebelum bonus distributor):
+     *   cocok nama + kode          : tingkat nama − 3 (selalu paling atas)
+     *   cocok nama saja            : tingkat nama (tepat 0, mirip 1, sebagian 2)
+     *   kode saja, ≥2 kata sama    : 0,25 (sesudah yang cocok tepat)
+     *   kode saja, 1 kata sama     : 1,75
+     *   kode saja, tanpa kata sama : 3, hanya kalau nama tidak menemukan apa-apa
+     *                                dan barang berkode itu tidak lebih dari 5
+     * 4 angka bisa kebetulan ada di barcode barang lain, jadi barang yang
+     * namanya sama sekali berbeda tidak ikut kecuali tidak ada pilihan lain.
+     *
+     * @param array $dariNama [[id, cocok], ...] dari cariKandidat()
+     * @param array $dariKode [[id, nama], ...] dari barangDenganDigit()
+     * @return array [[id, cocok, kode(bool), urut], ...]
+     */
+    public static function gabungKandidatKode(array $dariNama, array $dariKode, string $namaNota): array
+    {
+        $kodeId = array_flip(array_column($dariKode, 'id'));
+        $hasil = [];
+        foreach ($dariNama as $b) {
+            $kode = isset($kodeId[$b['id']]);
+            $hasil[$b['id']] = ['id' => $b['id'], 'cocok' => $b['cocok'], 'kode' => $kode,
+                'urut' => self::PERINGKAT[$b['cocok']] - ($kode ? 3 : 0)];
+        }
+
+        $tanpaKata = [];
+        foreach ($dariKode as $g) {
+            if (isset($hasil[$g['id']])) {
+                continue;
+            }
+            $sama = self::kataSama($namaNota, $g['nama']);
+            $baris = ['id' => $g['id'], 'cocok' => 'kode', 'kode' => true, 'urut' => $sama >= 2 ? 0.25 : ($sama === 1 ? 1.75 : 3)];
+            if ($sama > 0) {
+                $hasil[$g['id']] = $baris;
+            } else {
+                $tanpaKata[] = $baris;
+            }
+        }
+        if (! $hasil && count($dariKode) <= 5) {
+            foreach ($tanpaKata as $baris) {
+                $hasil[$baris['id']] = $baris;
+            }
+        }
+
+        $hasil = array_values($hasil);
+        usort($hasil, fn ($a, $b) => $a['urut'] <=> $b['urut']);
+
+        return array_slice($hasil, 0, 12);
+    }
+
+    /**
+     * Banyak kata nama nota yang ada di nama barang. Nama nota sering
+     * disingkat ("TREATM" = "treatment"), jadi awal kata minimal 3 huruf
+     * juga dihitung. Angka & satuan (10, ml, pcs) tidak dihitung.
+     */
+    public static function kataSama(string $namaNota, string $namaBarang): int
+    {
+        $abaikan = ['l', 'ml', 'g', 'kg', 'cm', 'pcs', 'gr', 'pch', 'sct', 'btl', 'box', 'pak', 'pck'];
+        $saring = fn ($kata) => array_values(array_unique(array_filter($kata,
+            fn ($k) => mb_strlen($k) >= 3 && ! ctype_digit(str_replace('.', '', $k)) && ! in_array($k, $abaikan, true))));
+
+        $barang = $saring(PencarianBarang::pecahKata($namaBarang));
+        $sama = 0;
+        foreach ($saring(PencarianBarang::pecahKata($namaNota)) as $k) {
+            foreach ($barang as $b) {
+                if ($k === $b || str_starts_with($b, $k) || str_starts_with($k, $b)) {
+                    $sama++;
+                    break;
+                }
+            }
+        }
+
+        return $sama;
     }
 
     /**

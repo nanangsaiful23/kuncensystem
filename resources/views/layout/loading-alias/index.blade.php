@@ -62,7 +62,7 @@
                     <th>Kode</th>
                     <th>Barang di sistem</th>
                     <th>Satuan</th>
-                    <th>Isi / satuan nota</th>
+                    <th>Konversi</th>
                     <th>Status</th>
                     <th>Dipakai</th>
                     <th></th>
@@ -77,7 +77,7 @@
                         'id' => $a->id, 'distributor_id' => $a->distributor_id, 'alias_name' => $a->alias_name,
                         'alias_code' => $a->alias_code, 'good_id' => $a->good_id,
                         'good_name' => $good ? $good->getFullName() : null, 'unit_id' => $a->unit_id,
-                        'unit_qty' => $a->unit_qty, 'is_active' => $a->is_active, 'units' => $units,
+                        'unit_qty' => $a->unit_qty, 'nota_qty' => $a->nota_qty ?? 1, 'is_active' => $a->is_active, 'units' => $units,
                       ];
                     @endphp
                     <tr class="{{ $a->is_active ? '' : 'alias-off' }}">
@@ -94,7 +94,8 @@
                         @endif
                       </td>
                       <td>{{ optional($a->unit)->name ?? '—' }}</td>
-                      <td>{{ rtrim(rtrim(number_format($a->unit_qty, 3, ',', '.'), '0'), ',') }}</td>
+                      @php $angka = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ','); @endphp
+                      <td>{{ $angka($a->nota_qty ?? 1) }} nota = {{ $angka($a->unit_qty) }} {{ optional($a->unit)->name ?? 'satuan dasar' }}</td>
                       <td>
                         @if($a->is_active)
                           <span class="label label-success">aktif</span>
@@ -160,9 +161,14 @@
             <select name="unit_id" id="alias-unit" class="form-control"></select>
           </div>
           <div class="col-sm-6 form-group">
-            <label>Isi per satuan nota</label>
-            <input type="text" name="unit_qty" id="alias-qty" class="form-control">
-            <small class="alias-muted">Mis. nota per BOX isi 10 dan loading per PCS → 10.</small>
+            <label>Konversi</label>
+            <div style="display:flex;align-items:center;gap:6px">
+              <input type="text" name="nota_qty" id="alias-per" class="form-control" style="width:70px" inputmode="decimal">
+              <span>nota =</span>
+              <input type="text" name="unit_qty" id="alias-qty" class="form-control" style="width:70px" inputmode="decimal">
+              <span>satuan loading</span>
+            </div>
+            <small class="alias-muted">Nota per BOX isi 10, loading per PCS → 1 = 10. Nota per PCS (sachet), toko per renteng isi 12 → 12 = 1.</small>
           </div>
         </div>
         <div class="form-group">
@@ -207,6 +213,7 @@ $(function () {
     $('#alias-good-id').val(cur.good_id);
     $('#alias-good-name').text(cur.good_name || ('Barang #' + cur.good_id));
     $('#alias-qty').val(cur.unit_qty);
+    $('#alias-per').val(cur.nota_qty || 1);
     $('#alias-code').val(cur.alias_code || '');
     $('#alias-active').prop('checked', !!cur.is_active);
     $('#alias-search').val('');

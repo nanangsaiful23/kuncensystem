@@ -84,6 +84,7 @@
                                 <input type="hidden" name="nota_names[]" id="nota_name-{{ $i }}">
                                 <input type="hidden" name="nota_codes[]" id="nota_code-{{ $i }}">
                                 <input type="hidden" name="nota_unit_qtys[]" id="nota_unit_qty-{{ $i }}">
+                                <input type="hidden" name="nota_qtys[]" id="nota_qty-{{ $i }}">
                             </td>
                             <td class="col-barcode td-merged"     id="td-barcode-{{ $i }}"   rowspan="1">
                                 <div class="cell-txt sm" id="barcode_display-{{ $i }}"></div>
@@ -354,6 +355,7 @@ function buildRow(i) {
     +  '<input type="hidden" name="nota_names[]" id="nota_name-'+i+'">'
     +  '<input type="hidden" name="nota_codes[]" id="nota_code-'+i+'">'
     +  '<input type="hidden" name="nota_unit_qtys[]" id="nota_unit_qty-'+i+'">'
+    +  '<input type="hidden" name="nota_qtys[]" id="nota_qty-'+i+'">'
     +'</td>'
     +'<td class="col-barcode td-merged"     id="td-barcode-'+i+'"   rowspan="1">'
     +  '<div class="cell-txt sm" id="barcode_display-'+i+'"></div>'
@@ -1200,14 +1202,15 @@ function submitForm(){
 /* ═══════ ISI DARI FOTO NOTA (window.ntnLoading) ═════════════════════════
    ntnLoading.fill({distributor_id, tanggal, payment_account, cash_drawer, pic, catatan,
                     items:[{good_id, qty, buy_price, sell_price, expired, unit_id,
-                            nota_name, nota_code, unit_qty}]})
+                            nota_name, nota_code, unit_qty, nota_qty}]})
      Mengisi form seperti input manual: barang ditambahkan lewat jalur yang sama dengan
      pencarian (fillItem, semua satuannya), lalu jumlah & harga diketik ke baris satuannya
      dan total/stok/cek harga dihitung ulang. TIDAK menyimpan: Simpan tetap diklik user.
      - unit_id   : satuan baris yang diisi (kosong = satuan dasar barang).
      - buy_price : harga beli per satuan itu; null = harga beli saat ini.
      - sell_price: null = harga jual saat ini.
-     - nota_name / nota_code / unit_qty: nama & kode barang di nota dan isi per satuan nota;
+     - nota_name / nota_code / unit_qty / nota_qty: nama & kode barang di nota dan konversinya
+       ("nota_qty satuan nota = unit_qty satuan baris", mis. 12 PCS nota = 1 renteng);
        saat loading disimpan jadi alias distributor (lihat /admin/loading-alias).
      - Barang yang sudah ada di form tidak ditambah lagi; barisnya diisi ulang.
      Mengembalikan Promise → {ok, rows_added, goods_added, total, errors:[...]}.
@@ -1356,6 +1359,7 @@ window.ntnLoading = (function(){
                     if (it.nota_name !== undefined) $('#nota_name-' + ri).val(it.nota_name ? String(it.nota_name) : '');
                     if (it.nota_code !== undefined) $('#nota_code-' + ri).val(it.nota_code ? String(it.nota_code) : '');
                     if (it.unit_qty !== undefined)  $('#nota_unit_qty-' + ri).val(optNum(it.unit_qty) > 0 ? numPlain(it.unit_qty) : '');
+                    if (it.nota_qty !== undefined)  $('#nota_qty-' + ri).val(optNum(it.nota_qty) > 0 ? numPlain(it.nota_qty) : '');
                     rowsAdded++;
                 });
 
@@ -1406,7 +1410,7 @@ window.ntnLoading = (function(){
                 old_stock: numParse($('#old_stock-' + first).val()), new_stock: numParse($('#new_stock-' + first).val()),
                 expired: $('#exp-' + idx).val() || $('#exp-' + first).val() || null,
                 nota_name: nota || null, nota_code: $('#nota_code-' + idx).val() || null,
-                unit_qty: rowNum('#nota_unit_qty-' + idx),
+                unit_qty: rowNum('#nota_unit_qty-' + idx), nota_qty: rowNum('#nota_qty-' + idx),
                 price_problem: problem ? problem.msg : null
             });
         });

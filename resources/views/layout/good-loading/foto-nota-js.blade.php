@@ -3,7 +3,9 @@
       (AI membaca isi nota; foto tidak disimpan)
    2. nama-nama di nota dicocokkan lewat GET api/loading-match (alias distributor dulu)
    3. user mengecek barang, satuan & isi per satuan nota → ntnLoading.fill().
-   Jumlah di form = jumlah nota × isi; harga beli per satuan form = subtotal nota ÷ jumlah form.
+   Konversi "per satuan nota = isi satuan form" (1 BOX = 10 pcs, atau 12 PCS = 1 renteng):
+   jumlah di form = jumlah nota × isi ÷ per; harga beli per satuan form = subtotal nota ÷ jumlah form.
+   Kalau harga per satuan nota jauh dari harga beli lama, ditawarkan konversi (tebakIsi) — tidak otomatis.
    Angka nota (jumlah, harga, diskon, subtotal, total) bisa dibetulkan user sebelum diisi;
    cek hitungan (sama dengan BacaNota::cekHitungan) dihitung ulang di sini setiap ada perubahan.
    Tidak menyimpan: Simpan tetap diklik user (alias tersimpan saat itu).
@@ -163,7 +165,7 @@ window.ntnNota = (function(){
 
         st.rows = $.map(n.items, function(it, i){
             return { i: i, it: it, ikut: true, status: null, good_id: null, good_name: null, candidates: [], alias: null,
-                     unit_id: null, isi: 1, units: null, cari: false, ubah: {} };
+                     unit_id: null, isi: 1, per: 1, units: null, cari: false, ubah: {} };
         });
         cekUlang();
         step('cek');
@@ -178,7 +180,7 @@ window.ntnNota = (function(){
     function cocokkan(){
         var dist = $('#fn-distributor').val();
         var seq = ++st.matchSeq;
-        $.each(st.rows, function(_, r){ r.status = null; r.good_id = null; r.candidates = []; r.alias = null; r.units = null; r.unit_id = null; r.isi = 1; });
+        $.each(st.rows, function(_, r){ r.status = null; r.good_id = null; r.candidates = []; r.alias = null; r.units = null; r.unit_id = null; r.isi = 1; r.per = 1; });
         if (!dist || dist === 'null') { gambarBaris('Pilih distributor dulu untuk mencocokkan barang.'); return; }
         gambarBaris('<i class="fa fa-spinner fa-spin"></i> Mencocokkan barang...');
         $.ajax({ url: URL_MATCH, data: {
@@ -194,7 +196,10 @@ window.ntnNota = (function(){
                     r.alias = h; r.good_id = h.good_id; r.good_name = h.good.name;
                     r.candidates = [{ good_id: h.good_id, name: h.good.name }];
                 } else if (h.candidates && h.candidates.length) {
-                    r.candidates = $.map(h.candidates, function(c){ return { good_id: c.good_id, name: c.name, info: c.last_distributor ? 'terakhir dari ' + c.last_distributor : '' }; });
+                    r.candidates = $.map(h.candidates, function(c){
+                        var info = $.grep([c.kode_cocok ? '✓ kode nota ada di barcode' : '', c.last_distributor ? 'terakhir dari ' + c.last_distributor : ''], Boolean).join(' · ');
+                        return { good_id: c.good_id, name: c.name, info: info };
+                    });
                     r.good_id = r.candidates[0].good_id; r.good_name = r.candidates[0].name;
                 } else {
                     r.status = 'tidak_ditemukan';
@@ -231,6 +236,7 @@ window.ntnNota = (function(){
             var ada = $.grep(r.units, function(u){ return String(u.unit_id) === String(r.alias.unit_id); })[0];
             r.unit_id = ada ? ada.unit_id : dasar(r.units).unit_id;
             r.isi = r.alias.unit_qty > 0 ? r.alias.unit_qty : 1;
+            r.per = r.alias.nota_qty > 0 ? r.alias.nota_qty : 1;
             return;
         }
         var sat = (r.it.satuan || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -239,7 +245,7 @@ window.ntnNota = (function(){
             return nm && (nm === sat || nm.indexOf(sat) === 0 || sat.indexOf(nm) === 0);
         })[0] : null;
         r.unit_id = (sama || dasar(r.units)).unit_id;
-        r.isi = 1;
+        r.isi = 1; r.per = 1;
     }
     function dasar(units){
         var d = $.grep(units, function(u){ return numParse(u.unit_qty) === numParse(u.good_base_qty); })[0];
@@ -254,7 +260,7 @@ window.ntnNota = (function(){
         return it.subtotal || Math.max(0, it.qty * it.harga_satuan - it.diskon);
     }
     function hitung(r){
-        var qty = numRound(r.it.qty * (r.isi > 0 ? r.isi : 1));
+        var qty = numRound(r.it.qty * (r.isi > 0 ? r.isi : 1) / (r.per > 0 ? r.per : 1));
         var sub = subtotal(r.it);
         return { qty: qty, buy: (sub && qty > 0) ? Math.round(sub / qty * 100) / 100 : null };
     }
@@ -374,7 +380,7 @@ window.ntnNota = (function(){
             r.candidates.unshift({ good_id: g.id, name: g.name || f.name, info: sudahAda ? 'sudah ada, dipakai' : 'baru dibuat' });
             r.good_id = parseInt(g.id, 10); r.good_name = g.name || f.name;
             r.baru = false; r.cari = false; r.status = sudahAda ? 'manual' : 'baru';
-            r.unit_id = null; r.isi = 1; r.units = null; delete unitCache[String(g.id)];
+            r.unit_id = null; r.isi = 1; r.per = 1; r.units = null; delete unitCache[String(g.id)];
             muatSatuan(r);
             gambarSatu(r); ringkasan();
             notify(sudahAda ? 'Barang "' + f.name + '" sudah ada di master, barang itu yang dipakai.' : 'Barang baru "' + f.name + '" dibuat.', sudahAda ? 'warning' : 'success');
@@ -396,7 +402,9 @@ window.ntnNota = (function(){
     function gambarSatu(r, pesan){
         var it = r.it, $tr = $('#fn-r-' + r.i).empty().toggleClass('off', !r.ikut);
         $tr.append($('<td>').append($('<input type="checkbox" class="fn-ikut">').prop('checked', r.ikut).data('r', r)));
-        $tr.append($('<td>').html('<b>' + esc(it.nama) + '</b>' + (it.kode ? '<div class="fn-dinota">kode ' + esc(it.kode) + '</div>' : '')
+        var digit = /(\d{4})$/.exec(String(it.kode || '').replace(/\s+/g, ''));
+        $tr.append($('<td>').html('<b>' + esc(it.nama) + '</b>' + (it.kode ? '<div class="fn-dinota">kode ' + esc(it.kode)
+                + (digit ? ' · <a href="#" class="fn-cari-kode" data-q="' + digit[1] + '" title="Cari barang yang barcodenya berisi ' + digit[1] + '">cari ' + digit[1] + ' di barcode</a>' : '') + '</div>' : '')
             + (it.expired ? '<div class="fn-dinota">ED ' + esc(it.expired) + '</div>' : '')));
         $tr.append($('<td class="num">').append(inputAngka(r, 'qty'), ' ' + (it.satuan || '')));
         if (_sup) {
@@ -442,21 +450,41 @@ window.ntnNota = (function(){
             var $u = $('<select class="form-control fn-unit" style="display:inline-block;width:auto;max-width:110px">').data('r', r);
             $.each(r.units, function(_, u){ $u.append($('<option>').val(u.unit_id).text(u.unit)); });
             $u.val(String(r.unit_id));
-            var $isi = $('<input type="text" class="form-control fn-isi" style="display:inline-block;width:62px;text-align:right" inputmode="decimal">').val(numFmt(r.isi)).data('r', r);
-            $s.append($('<div>').append('<span class="fn-dinota">1 ' + esc(it.satuan || 'satuan nota') + ' = </span>', $isi, ' ', $u));
+            var $isi = $('<input type="text" class="form-control fn-isi" style="display:inline-block;width:56px;text-align:right" inputmode="decimal" title="isi dalam satuan form">').val(numFmt(r.isi)).data('r', r);
+            var $per = $('<input type="text" class="form-control fn-per" style="display:inline-block;width:50px;text-align:right" inputmode="decimal" title="banyak satuan nota">').val(numFmt(r.per)).data('r', r);
+            $s.append($('<div style="white-space:nowrap">').append($per, '<span class="fn-dinota"> ' + esc(it.satuan || 'sat. nota') + ' = </span>', $isi, ' ', $u));
             var h = hitung(r), su = satuanDipilih(r);
             var info = '→ ' + numFmt(h.qty) + ' ' + esc(su ? su.unit : '');
             if (_sup) info += h.buy ? ' @ ' + numFmt(h.buy) : ' · harga beli lama';
             $s.append($('<div class="fn-hasil">').html(info));
             var satNota = (it.satuan || '').toUpperCase().replace(/[^A-Z]/g, ''), satForm = String(su ? su.unit : '').toUpperCase().replace(/[^A-Z]/g, '');
-            if (!r.alias && satNota && r.isi === 1 && satNota !== satForm && satForm.indexOf(satNota) !== 0 && satNota.indexOf(satForm) !== 0)
+            if (!r.alias && satNota && r.isi === 1 && r.per === 1 && satNota !== satForm && satForm.indexOf(satNota) !== 0 && satNota.indexOf(satForm) !== 0)
                 $s.append('<div class="fn-warn"><i class="fa fa-exclamation-triangle"></i> satuan nota ' + esc(it.satuan) + ' ≠ ' + esc(su ? su.unit : '') + ', isi sudah benar?</div>');
             if (_sup && su && h.buy && su.buy_price && numParse(su.buy_price) > 0) {
                 var lama = numParse(su.buy_price), beda = (h.buy - lama) / lama;
                 if (Math.abs(beda) >= 0.25) $s.append('<div class="fn-warn">harga lama ' + numFmt(lama) + ' (' + (beda > 0 ? '+' : '') + Math.round(beda * 100) + '%)</div>');
+                /* belum ada konversi & harga jauh berbeda: mungkin satuan nota ≠ satuan toko (per pcs vs per renteng) */
+                if (r.isi === 1 && r.per === 1) {
+                    var nPer = lama / h.buy >= 1.5 ? tebakIsi(lama / h.buy) : null;
+                    var nIsi = h.buy / lama >= 1.5 ? tebakIsi(h.buy / lama) : null;
+                    var sat = esc(it.satuan || 'sat. nota'), un = esc(su.unit);
+                    if (nPer) $s.append('<div class="fn-saran">mungkin <b>' + nPer + ' ' + sat + ' nota = 1 ' + un + '</b> (' + numFmt(h.buy * nPer) + ' per ' + un + ') <a href="#" class="fn-pakai-isi" data-per="' + nPer + '" data-isi="1">pakai</a></div>');
+                    else if (nIsi) $s.append('<div class="fn-saran">mungkin <b>1 ' + sat + ' nota = ' + nIsi + ' ' + un + '</b> (' + numFmt(h.buy / nIsi) + ' per ' + un + ') <a href="#" class="fn-pakai-isi" data-per="1" data-isi="' + nIsi + '">pakai</a></div>');
+                }
             }
         }
         return $s;
+    }
+
+    /* banyak isi yang paling masuk akal dari perbandingan harga (12,1 → 12), null kalau tidak meyakinkan.
+       Ukuran kemasan umum didahulukan; selain itu bilangan bulat terdekat kalau selisihnya kecil. */
+    var KEMASAN = [2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 24, 25, 30, 36, 40, 48, 50, 60, 72, 100, 120, 144];
+    function tebakIsi(x){
+        var best = null, err = Infinity;
+        $.each(KEMASAN, function(_, k){ var e = Math.abs(x - k) / k; if (e < err) { err = e; best = k; } });
+        if (err <= 0.12) return best;
+        var n = Math.round(x);
+        return n >= 2 && Math.abs(x - n) / n <= 0.06 ? n : null;
     }
 
     /* angka nota diubah user. Baris yang tadinya cocok tetap cocok: subtotal ikut dihitung ulang.
@@ -519,7 +547,7 @@ window.ntnNota = (function(){
             var sub = subtotal(r.it);
             if (!gabung[key]) {
                 gabung[key] = { good_id: r.good_id, unit_id: r.unit_id, qty: 0, sub: 0, adaHarga: true,
-                                nota_name: r.it.nama, nota_code: r.it.kode || null, unit_qty: r.isi, expired: r.it.expired || null };
+                                nota_name: r.it.nama, nota_code: r.it.kode || null, unit_qty: r.isi, nota_qty: r.per, expired: r.it.expired || null };
                 urut.push(key);
             }
             gabung[key].qty += h.qty;
@@ -529,7 +557,7 @@ window.ntnNota = (function(){
             var g = gabung[k];
             return { good_id: g.good_id, unit_id: g.unit_id, qty: numRound(g.qty),
                      buy_price: _sup && g.adaHarga && g.sub > 0 ? Math.round(g.sub / g.qty * 100) / 100 : null,
-                     nota_name: g.nota_name, nota_code: g.nota_code, unit_qty: g.unit_qty, expired: g.expired || undefined };
+                     nota_name: g.nota_name, nota_code: g.nota_code, unit_qty: g.unit_qty, nota_qty: g.nota_qty, expired: g.expired || undefined };
         });
         if (!items.length) { alert('Belum ada baris yang siap diisi.'); return; }
 
@@ -610,6 +638,20 @@ window.ntnNota = (function(){
     }).on('change', '.fn-isi', function(){
         var r = $(this).data('r'), v = numParse($(this).val());
         r.isi = v > 0 ? v : 1; gambarSatu(r); ringkasan();
+    }).on('change', '.fn-per', function(){
+        var r = $(this).data('r'), v = numParse($(this).val());
+        r.per = v > 0 ? v : 1; gambarSatu(r); ringkasan();
+    }).on('click', '.fn-pakai-isi', function(e){
+        e.preventDefault();
+        var r = $(this).closest('tr').find('.fn-ikut').data('r');
+        r.per = parseFloat($(this).data('per')) || 1; r.isi = parseFloat($(this).data('isi')) || 1;
+        gambarSatu(r); ringkasan();
+    }).on('click', '.fn-cari-kode', function(e){
+        e.preventDefault();
+        var r = $(this).closest('tr').find('.fn-ikut').data('r'), q = String($(this).data('q'));
+        r.cari = true; r.baru = false; r.good_id = null; r.units = null; r.cari_q = q;
+        gambarSatu(r); ringkasan();
+        $('#fn-r-' + r.i + ' .fn-cari-input').val(q).trigger('input').focus();
     }).on('input', '.fn-cari-input', function(){
         var r = $(this).data('r'), q = $.trim($(this).val()), $list = $(this).next('.fn-cari-list');
         r.cari_q = q;
