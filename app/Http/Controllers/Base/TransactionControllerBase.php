@@ -858,74 +858,51 @@ trait TransactionControllerBase
 
     public function resumeTransactionBase($type, $category_id, $distributor_id, $start_date, $end_date, $pagination)
     {
-        if($category_id == 'all')
-            $whereCategory = '%%';
-        else
-            $whereCategory = $category_id;
+        // Rentang tanggal sebagai batas created_at (bukan DATE(created_at)) supaya
+        // index idx_td_created_type terpakai. Detail dijumlah dulu per
+        // good_unit + harga, baru di-join ke barang: jauh lebih sedikit baris
+        // yang perlu di-join dan dikelompokkan.
+        $start = $start_date . ' 00:00:00';
+        $end   = date('Y-m-d', strtotime($end_date . ' +1 day')) . ' 00:00:00';
 
-        if($distributor_id == 'all')
-            $whereDistributor = '%%';
-        else
-            $whereDistributor = $distributor_id;
+        $filterGoods = function ($query) use ($category_id, $distributor_id) {
+            if($category_id != 'all')
+                $query->where('goods.category_id', $category_id);
+            if($distributor_id != 'all')
+                $query->where('goods.last_distributor_id', $distributor_id);
+        };
 
-        if($category_id == 'all' && $distributor_id == 'all')
+        $details = DB::table('transaction_details')
+                     ->where('transaction_details.created_at', '>=', $start)
+                     ->where('transaction_details.created_at', '<', $end)
+                     ->where('transaction_details.type', $type)
+                     ->whereNull('transaction_details.deleted_at');
+
+        $total_query = (clone $details);
+        if($category_id != 'all' || $distributor_id != 'all')
         {
-            $total = TransactionDetail::whereDate('transaction_details.created_at', '>=', $start_date)
-                                      ->whereDate('transaction_details.created_at', '<=', $end_date) 
-                                      ->where('transaction_details.type', $type)
-                                      ->get();
-
-            $transaction_details = TransactionDetail::join('good_units', 'good_units.id', 'transaction_details.good_unit_id')
-                                                    ->join('goods', 'goods.id', 'good_units.good_id')
-                                                    ->join('units', 'units.id', 'good_units.unit_id')
-                                                    ->leftjoin('types', 'goods.type_id', 'types.id')
-                                                    ->select(DB::raw("goods.id, goods.code, goods.name, goods.last_stock, units.name as unit_name, SUM(transaction_details.quantity) as quantity, transaction_details.buy_price, transaction_details.selling_price, types.name as type_name"))
-                                                    ->whereDate('transaction_details.created_at', '>=', $start_date)
-                                                    ->whereDate('transaction_details.created_at', '<=', $end_date) 
-                                                    ->where('transaction_details.type', $type)
-                                                    ->groupBy('goods.id')
-                                                    ->groupBy('goods.code')
-                                                    ->groupBy('goods.name')
-                                                    ->groupBy('types.name')
-                                                    ->groupBy('goods.last_stock')
-                                                    ->groupBy('units.name')
-                                                    ->groupBy('transaction_details.buy_price')
-                                                    ->groupBy('transaction_details.selling_price')
-                                                    ->orderBy('selling_price', 'desc')
-                                                    ->orderBy('quantity', 'desc')
-                                                    ->paginate($pagination);
+            $total_query->join('good_units', 'good_units.id', 'transaction_details.good_unit_id')
+                        ->join('goods', 'goods.id', 'good_units.good_id');
+            $filterGoods($total_query);
         }
-        else
-        {
-            $total = TransactionDetail::join('good_units', 'good_units.id', 'transaction_details.good_unit_id')
-                                      ->join('goods', 'goods.id', 'good_units.good_id')
-                                      ->where('transaction_details.type', $type)
-                                      ->whereDate('transaction_details.created_at', '>=', $start_date)
-                                      ->whereDate('transaction_details.created_at', '<=', $end_date) 
-                                      ->whereRaw('goods.last_distributor_id like ? AND goods.category_id like ?', array($whereDistributor, $whereCategory))
-                                      ->get();
+        $total = (float) $total_query->sum('transaction_details.sum_price');
 
-            $transaction_details = TransactionDetail::join('good_units', 'good_units.id', 'transaction_details.good_unit_id')
-                                                    ->join('goods', 'goods.id', 'good_units.good_id')
-                                                    ->join('units', 'units.id', 'good_units.unit_id')
-                                                    ->leftjoin('types', 'goods.type_id', 'types.id')
-                                                    ->select(DB::raw("goods.id, goods.code, goods.name, goods.last_stock, units.name as unit_name, SUM(transaction_details.quantity) as quantity, transaction_details.buy_price, transaction_details.selling_price, types.name as type_name"))
-                                                    ->where('transaction_details.type', $type)
-                                                    ->whereDate('transaction_details.created_at', '>=', $start_date)
-                                                    ->whereDate('transaction_details.created_at', '<=', $end_date) 
-                                                    ->whereRaw('goods.last_distributor_id like ? AND goods.category_id like ?', array($whereDistributor, $whereCategory))
-                                                    ->groupBy('goods.id')
-                                                    ->groupBy('goods.code')
-                                                    ->groupBy('goods.name')
-                                                    ->groupBy('types.name')
-                                                    ->groupBy('goods.last_stock')
-                                                    ->groupBy('units.name')
-                                                    ->groupBy('transaction_details.buy_price')
-                                                    ->groupBy('transaction_details.selling_price')
-                                                    ->orderBy('selling_price', 'desc')
-                                                    ->orderBy('quantity', 'desc')
-                                                    ->paginate($pagination);
-        }
+        $per_unit = (clone $details)
+                      ->select('good_unit_id', 'buy_price', 'selling_price', DB::raw('SUM(quantity) as quantity'))
+                      ->groupBy('good_unit_id', 'buy_price', 'selling_price');
+
+        $transaction_details = DB::query()
+                                 ->fromSub($per_unit, 'td')
+                                 ->join('good_units', 'good_units.id', 'td.good_unit_id')
+                                 ->join('goods', 'goods.id', 'good_units.good_id')
+                                 ->join('units', 'units.id', 'good_units.unit_id')
+                                 ->leftjoin('types', 'goods.type_id', 'types.id')
+                                 ->select(DB::raw("goods.id, goods.code, goods.name, goods.last_stock, units.name as unit_name, SUM(td.quantity) as quantity, td.buy_price, td.selling_price, types.name as type_name"))
+                                 ->where($filterGoods)
+                                 ->groupBy('goods.id', 'goods.code', 'goods.name', 'types.name', 'goods.last_stock', 'units.name', 'td.buy_price', 'td.selling_price')
+                                 ->orderBy('selling_price', 'desc')
+                                 ->orderBy('quantity', 'desc')
+                                 ->paginate($pagination);
 
         return [$transaction_details, $total];
     }

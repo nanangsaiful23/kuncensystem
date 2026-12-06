@@ -40,7 +40,7 @@
             </div>
           </div>
           <div class="box-body" style="overflow-x:scroll; color: black !important">
-            <h3>Total transaksi: {{ showRupiah($total->sum('sum_price')) }}</h3>
+            <h3>Total transaksi: {{ showRupiah($total) }}</h3>
             <table id="example1" class="table table-bordered table-striped">
               <thead>
               <tr>

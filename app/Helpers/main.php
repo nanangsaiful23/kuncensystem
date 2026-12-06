@@ -688,7 +688,10 @@
     function getTransactionDetailTypes($start_date, $end_date)
     {
         $types = [];
-        foreach (DB::select("SELECT DISTINCT type FROM transaction_details WHERE DATE(transaction_details.created_at) >= '" . $start_date . "' AND DATE(transaction_details.created_at) <= '" . $end_date . "' ORDER BY type") as $data) {
+        $end = date('Y-m-d', strtotime($end_date . ' +1 day'));
+        // Daftar tipe diambil dari index (type, created_at), lalu tiap tipe dicek
+        // ada-tidaknya di rentang tanggal: jauh lebih cepat daripada memindai tabel.
+        foreach (DB::select("SELECT t.type FROM (SELECT DISTINCT type FROM transaction_details) t WHERE EXISTS (SELECT 1 FROM transaction_details d WHERE d.type = t.type AND d.created_at >= ? AND d.created_at < ? AND d.deleted_at IS NULL) ORDER BY t.type", [$start_date . ' 00:00:00', $end . ' 00:00:00']) as $data) {
             $types = Arr::add($types, $data->type, $data->type);
         }
         return $types;
