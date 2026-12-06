@@ -82,9 +82,6 @@
             @if(canMenu('barang.grosir'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'wholesalePrice' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/wholesalePrice') }}"><i class="fa fa-circle-o"></i> Harga Grosir Tidak Sesuai</a></li>
             @endif
-            @if(canMenu('barang.rangkuman'))
-              <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'resume'  ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/resume/price/desc/20') }}"><i class="fa fa-circle-o"></i> Rangkuman Barang</a></li>
-            @endif
             @if(canMenu('barang.ganti_nama'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'changeNameImport'  ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/changeNameImport') }}"><i class="fa fa-circle-o"></i> Ganti Nama Barang</a></li>
             @endif

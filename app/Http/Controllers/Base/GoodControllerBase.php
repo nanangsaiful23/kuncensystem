@@ -917,12 +917,6 @@ trait GoodControllerBase
         return $goods;
     }
 
-    public function resumeGoodBase($sort, $order, $pagination)
-    {
-
-        return $goods;
-    }
-
     public function wholesalePriceGoodBase()
     {
           $perPage = 20;
