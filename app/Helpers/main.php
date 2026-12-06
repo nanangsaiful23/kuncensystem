@@ -717,7 +717,7 @@
         foreach (Admin::where('is_active', 1)->orderBy('name', 'asc')->get() as $data) {
             $users = Arr::add($users, 'admin/' . $data->id, $data->name . ' (admin)');
         }
-        foreach (Cashier::where('is_active', 1)->orderBy('name', 'asc')->get() as $data) {
+        foreach (Cashier::kasir()->where('is_active', 1)->orderBy('name', 'asc')->get() as $data) {
             $users = Arr::add($users, 'cashier/' . $data->id, $data->name . ' (kasir)');
         }
 

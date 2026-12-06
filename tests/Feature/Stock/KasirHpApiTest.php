@@ -68,6 +68,16 @@ class KasirHpApiTest extends StockTestCase
             }
             $pdo->exec($statement);
         }
+
+        // Pegawai (kasir / non-kasir) & menu per perangkat.
+        if ($pdo->query("show columns from cashiers like 'jenis'")->fetch() === false) {
+            $sql = preg_replace('/^--.*$/m', '', file_get_contents(dirname(__DIR__, 3) . '/docs/sql/2026-12-06-pegawai-dan-menu-perangkat.sql'));
+            foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+                if (! str_contains($statement, '`migrations`')) {
+                    $pdo->exec($statement);
+                }
+            }
+        }
     }
 
     private function api(): self
@@ -438,20 +448,142 @@ class KasirHpApiTest extends StockTestCase
         $super = $this->admin('superadmin');
         $this->actingAs($super, 'admin')->get('/admin/kasir-hp')->assertOk()->assertSee('HP Test');
 
-        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 2'])->assertRedirect('/admin/kasir-hp');
+        // HP baru bawaannya menu Absen saja, jadi wajib ada pegawai pemiliknya.
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 2'])->assertSessionHasErrors('cashier_id');
+        $pemilik = $this->pegawaiNonKasir('Budi');
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 2', 'cashier_id' => $pemilik])->assertRedirect('/admin/kasir-hp');
         $device = PosDevice::where('name', 'HP Kasir 2')->first();
         $this->assertSame('HP2', $device->code);
         $this->assertNotNull($device->pair_code);
+        $this->assertSame(['absen'], $device->daftarMenu());
+        $this->assertSame($pemilik, (int) $device->cashier_id);
 
         $this->actingAs($super, 'admin')->get('/admin/kasir-hp')->assertOk()->assertSee($device->pair_code);
 
         // Kasir PC (aplikasi Windows) mendapat kode sendiri: PC1, PC2, ...
         $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'PC Kasir Depan', 'jenis' => 'pc'])->assertRedirect('/admin/kasir-hp');
         $this->assertSame('PC1', PosDevice::where('name', 'PC Kasir Depan')->value('code'));
-        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 3', 'jenis' => 'hp'])->assertRedirect('/admin/kasir-hp');
+        $this->assertSame(['kasir'], PosDevice::where('name', 'PC Kasir Depan')->first()->daftarMenu());
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 3', 'jenis' => 'hp', 'cashier_id' => $pemilik])->assertRedirect('/admin/kasir-hp');
         $this->assertSame('HP3', PosDevice::where('name', 'HP Kasir 3')->value('code'));
 
         $this->actingAs($super, 'admin')->post('/admin/kasir-hp/' . $this->device->id . '/aktif')->assertRedirect();
         $this->assertFalse($this->device->fresh()->is_active);
+    }
+
+    private function pegawaiNonKasir(string $name): int
+    {
+        return DB::table('cashiers')->insertGetId(['name' => $name, 'jenis' => 'non_kasir', 'is_active' => 1]);
+    }
+
+    public function test_perangkat_lama_tetap_kasir_dan_ping_mengirim_menu(): void
+    {
+        // HP yang sudah ada sebelum kolom menus dibuat tetap bermenu Kasir.
+        $this->assertSame('kasir', DB::table('pos_devices')->where('id', $this->device->id)->value('menus'));
+
+        $this->api()->getJson('/api/pos/v1/ping')->assertOk()
+             ->assertJsonPath('device.menus', ['kasir'])
+             ->assertJsonPath('device.owner', null);
+    }
+
+    public function test_hp_tanpa_menu_kasir_tidak_bisa_login_atau_unduh_katalog(): void
+    {
+        $budi = $this->pegawaiNonKasir('Budi');
+        DB::table('pos_devices')->where('id', $this->device->id)->update(['menus' => 'absen', 'cashier_id' => $budi]);
+
+        $this->api()->getJson('/api/pos/v1/ping')->assertOk()
+             ->assertJsonPath('device.menus', ['absen'])
+             ->assertJsonPath('device.owner.name', 'Budi');
+
+        $this->api()->getJson('/api/pos/v1/catalog')->assertStatus(403)->assertJsonPath('code', 'menu_off');
+        $this->api()->getJson('/api/pos/v1/members')->assertStatus(403)->assertJsonPath('code', 'menu_off');
+        $this->api()->postJson('/api/pos/v1/login', ['email' => 'x@test', 'password' => 'x'])->assertStatus(403)->assertJsonPath('code', 'menu_off');
+
+        // Penjualan yang belum terkirim tetap diterima walaupun menu Kasir sudah dimatikan.
+        [$good, $pcs] = $this->makeGood('Teh', 1000, 1500);
+        $this->send($this->sale([[$pcs, 1, 1500]]))->assertOk()->assertJsonPath('results.0.status', 'saved');
+
+        DB::table('pos_devices')->where('id', $this->device->id)->update(['menus' => 'kasir,absen']);
+        $this->api()->getJson('/api/pos/v1/catalog')->assertOk();
+    }
+
+    public function test_pegawai_non_kasir_tidak_bisa_login_kasir(): void
+    {
+        $id = DB::table('cashiers')->insertGetId([
+            'name' => 'Rina', 'jenis' => 'non_kasir', 'email' => 'rina@test',
+            'password' => Hash::make('rahasia' . Cashier::PASSWORD_SUFFIX), 'is_active' => 1,
+        ]);
+
+        $this->post('/cashier/login', ['email' => 'rina@test', 'password' => 'rahasia'])
+             ->assertRedirect(route('cashier.login'))->assertSessionHasErrors('email');
+        $this->assertGuest('cashier');
+
+        $this->api()->postJson('/api/pos/v1/login', ['email' => 'rina@test', 'password' => 'rahasia'])->assertStatus(403);
+
+        // Transaksi offline atas nama akun yang sudah dijadikan non-kasir ditolak (masuk daftar ditolak).
+        [$good, $pcs] = $this->makeGood('Kopi', 1000, 1500);
+        $this->send($this->sale([[$pcs, 1, 1500]], ['cashier_id' => $id]))->assertOk()->assertJsonPath('results.0.status', 'rejected');
+
+        // Non-kasir tidak muncul di pilihan laci & filter user.
+        $this->assertArrayNotHasKey('cashier:' . $id, \App\Services\TutupKasir::pilihanLaci());
+        $this->assertArrayNotHasKey('cashier/' . $id, getUsers());
+    }
+
+    public function test_halaman_pegawai(): void
+    {
+        $this->actingAs($this->admin('admin'), 'admin')->get('/admin/pegawai')->assertForbidden();
+
+        $super = $this->admin('superadmin');
+        $this->actingAs($super, 'admin')->get('/admin/pegawai')->assertOk();
+
+        // Non-kasir cukup nama.
+        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['name' => 'Budi Gudang', 'jenis' => 'non_kasir'])->assertRedirect('/admin/pegawai');
+        $budi = Cashier::where('name', 'Budi Gudang')->first();
+        $this->assertSame('non_kasir', $budi->jenis);
+        $this->assertNull($budi->email);
+        $this->assertTrue((bool) $budi->is_active);
+
+        // Kasir wajib email & password; password disimpan dengan PASSWORD_SUFFIX supaya bisa login.
+        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['name' => 'Sari', 'jenis' => 'kasir'])->assertSessionHasErrors(['email', 'password']);
+        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['name' => 'Sari', 'jenis' => 'kasir', 'email' => 'sari@test.com', 'password' => 'rahasia'])->assertRedirect('/admin/pegawai');
+        $sari = Cashier::where('email', 'sari@test.com')->first();
+        $this->assertTrue(Hash::check('rahasia' . Cashier::PASSWORD_SUFFIX, $sari->password));
+
+        // Non-kasir dijadikan kasir: butuh email & password.
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $budi->id . '/ubah', ['name' => 'Budi', 'jenis' => 'kasir'])->assertSessionHasErrors(['email', 'password']);
+        // Kasir dijadikan non-kasir: password lama tetap, tidak wajib diisi ulang.
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $sari->id . '/ubah', ['name' => 'Sari', 'jenis' => 'non_kasir', 'email' => 'sari@test.com'])->assertRedirect('/admin/pegawai');
+        $this->assertSame('non_kasir', $sari->fresh()->jenis);
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $sari->id . '/ubah', ['name' => 'Sari', 'jenis' => 'kasir', 'email' => 'sari@test.com'])->assertRedirect('/admin/pegawai');
+        $this->assertSame('kasir', $sari->fresh()->jenis);
+
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $budi->id . '/aktif')->assertRedirect();
+        $this->assertFalse((bool) $budi->fresh()->is_active);
+
+        $this->actingAs($super, 'admin')->get('/admin/pegawai')->assertOk()->assertSee('Budi Gudang')->assertSee('Sari');
+    }
+
+    public function test_ubah_nama_menu_dan_pemilik_hp(): void
+    {
+        $super = $this->admin('superadmin');
+        $budi  = $this->pegawaiNonKasir('Budi');
+        $url   = '/admin/kasir-hp/' . $this->device->id . '/ubah';
+
+        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => []])->assertSessionHasErrors('menus');
+        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => ['absen']])->assertSessionHasErrors('cashier_id');
+        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => ['kasir', 'lain']])->assertSessionHasErrors('menus.1');
+
+        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => ['absen', 'kasir'], 'cashier_id' => $budi])->assertRedirect('/admin/kasir-hp');
+        $device = $this->device->fresh();
+        $this->assertSame('HP Budi', $device->name);
+        $this->assertSame('kasir,absen', $device->menus);
+        $this->assertSame($budi, (int) $device->cashier_id);
+
+        $this->actingAs($super, 'admin')->get('/admin/kasir-hp')->assertOk()->assertSee('HP Budi')->assertSee('milik Budi');
+        $this->api()->getJson('/api/pos/v1/ping')->assertJsonPath('device.name', 'HP Budi')->assertJsonPath('device.menus', ['kasir', 'absen']);
+
+        // Kasir saja: pemilik boleh dikosongkan (HP toko).
+        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Toko', 'menus' => ['kasir']])->assertRedirect('/admin/kasir-hp');
+        $this->assertNull($this->device->fresh()->cashier_id);
     }
 }

@@ -68,6 +68,10 @@ class DeviceController extends Controller
             return response()->json(['message' => 'Akun kasir ini tidak aktif.'], 403);
         }
 
+        if (! $cashier->isKasir()) {
+            return response()->json(['message' => 'Akun ini pegawai non-kasir, tidak bisa masuk kasir.'], 403);
+        }
+
         return response()->json([
             'cashier' => ['id' => $cashier->id, 'name' => $cashier->name, 'email' => $cashier->email],
         ]);
@@ -75,6 +79,15 @@ class DeviceController extends Controller
 
     private function deviceData(PosDevice $device): array
     {
-        return ['id' => $device->id, 'code' => $device->code, 'name' => $device->name];
+        // menus: menu yang ditampilkan aplikasi (diatur di admin Kasir HP). owner: pegawai pemilik HP (untuk absen).
+        $owner = $device->cashier_id ? $device->owner : null;
+
+        return [
+            'id'    => $device->id,
+            'code'  => $device->code,
+            'name'  => $device->name,
+            'menus' => $device->daftarMenu(),
+            'owner' => $owner ? ['id' => $owner->id, 'name' => $owner->name] : null,
+        ];
     }
 }

@@ -44,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.guest' => \App\Http\Middleware\RedirectIfAdmin::class,
             'menu.akses' => \App\Http\Middleware\CekAksesMenu::class,
             'pos.device' => \App\Http\Middleware\PosDeviceAuth::class,
+            'pos.menu' => \App\Http\Middleware\PosDeviceMenu::class,
         ]);
 
         // Old App\Http\Kernel: the api group was throttled to 60 requests/minute.

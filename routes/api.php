@@ -63,9 +63,10 @@ Route::prefix('pos/v1')->group(function () {
 
     Route::middleware('pos.device')->group(function () {
         Route::get('ping', [PosDeviceController::class, 'ping']);
-        Route::post('login', [PosDeviceController::class, 'login'])->middleware('throttle:10,1');
-        Route::get('catalog', [PosCatalogController::class, 'catalog']);
-        Route::get('members', [PosCatalogController::class, 'members']);
+        // Login kasir & data barang hanya untuk perangkat bermenu Kasir (HP pribadi absen tidak mengunduh katalog).
+        Route::post('login', [PosDeviceController::class, 'login'])->middleware(['pos.menu:kasir', 'throttle:10,1']);
+        Route::get('catalog', [PosCatalogController::class, 'catalog'])->middleware('pos.menu:kasir');
+        Route::get('members', [PosCatalogController::class, 'members'])->middleware('pos.menu:kasir');
         Route::post('transactions', [PosTransactionSyncController::class, 'store']);
         Route::get('transactions/cancelled', [PosTransactionSyncController::class, 'cancelled']);
         Route::get('transactions/changed', [PosTransactionSyncController::class, 'changed']);

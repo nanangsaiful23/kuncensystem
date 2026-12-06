@@ -292,6 +292,8 @@ class TransactionSyncController extends Controller
             $fail('Kasir tidak ditemukan.');
         } elseif (! $cashier->is_active) {
             $fail('Akun kasir ' . $cashier->name . ' tidak aktif.');
+        } elseif (! $cashier->isKasir()) {
+            $fail('Akun ' . $cashier->name . ' sudah diubah menjadi pegawai non-kasir.');
         }
 
         // Member: hanya yang sudah ada (HP tidak bisa menambah member).

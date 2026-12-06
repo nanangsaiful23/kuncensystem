@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Cashier;
 use App\Http\Controllers\Controller;
 use App\Models\PosDevice;
 use App\Models\PosSyncReject;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /** Pengaturan > Kasir HP: daftar HP kasir, kode pasang, dan transaksi HP yang ditolak. */
 class KasirHpController extends Controller
@@ -27,8 +29,9 @@ class KasirHpController extends Controller
         if (! PosDevice::pastikanTabel()) {
             return view('admin.kasir-hp', ['tabelAda' => false]);
         }
+        $kolomMenu = Cashier::pastikanKolom() && PosDevice::kolomMenuAda();
 
-        $devices = PosDevice::orderBy('code')->get();
+        $devices = PosDevice::when($kolomMenu, fn ($q) => $q->with('owner'))->orderBy('code')->get();
 
         $today = DB::table('transactions')
             ->whereNotNull('pos_device_id')
@@ -47,6 +50,8 @@ class KasirHpController extends Controller
 
         return view('admin.kasir-hp', [
             'tabelAda'      => true,
+            'kolomMenu'     => $kolomMenu,
+            'pegawai'       => $kolomMenu ? Cashier::whereNull('deleted_at')->where('is_active', 1)->orderBy('name')->get(['id', 'name', 'jenis']) : collect(),
             'devices'       => $devices,
             'today'         => $today,
             'rejects'       => $rejects,
@@ -57,21 +62,59 @@ class KasirHpController extends Controller
 
     public function store(Request $request)
     {
+        $pc = $request->jenis === 'pc';
+        $kolomMenu = PosDevice::kolomMenuAda();
         $request->validate([
-            'name'  => 'required|string|max:100',
-            'jenis' => 'nullable|in:hp,pc',
+            'name'       => 'required|string|max:100',
+            'jenis'      => 'nullable|in:hp,pc',
+            // HP baru bawaannya menu Absen saja, jadi harus jelas milik pegawai siapa.
+            'cashier_id' => [Rule::requiredIf($kolomMenu && ! $pc), 'nullable', 'integer', Rule::exists('cashiers', 'id')->whereNull('deleted_at')],
+        ], [
+            'cashier_id.required' => 'Pilih pegawai pemilik HP (HP baru bawaannya untuk absen pegawai itu).',
         ]);
 
-        $device = PosDevice::create([
+        $device = new PosDevice([
             'name'       => $request->name,
-            'code'       => PosDevice::nextCode($request->jenis === 'pc' ? 'PC' : 'HP'),
+            'code'       => PosDevice::nextCode($pc ? 'PC' : 'HP'),
             'is_active'  => true,
             'created_by' => \Auth::user()->id,
         ]);
+        if ($kolomMenu) {
+            $device->aturMenu($pc ? PosDevice::MENU_BAWAAN_PC : PosDevice::MENU_BAWAAN_HP);
+            $device->cashier_id = $request->cashier_id ?: null;
+        }
+        $device->save();
         $code = $device->newPairCode();
 
         return redirect()->route('admin.kasir-hp.index')
             ->with('kasir_hp_pair', ['device' => $device->name . ' (' . $device->code . ')', 'code' => $code]);
+    }
+
+    /** Ubah nama, menu yang tampil di aplikasi, dan pegawai pemilik HP. */
+    public function update(Request $request, PosDevice $device)
+    {
+        abort_unless(PosDevice::kolomMenuAda(), 422, 'Buka halaman Kasir HP sekali dulu supaya kolomnya dibuat.');
+
+        $menus = (array) $request->input('menus', []);
+        $data  = $request->validate([
+            'name'       => 'required|string|max:100',
+            'menus'      => 'required|array|min:1',
+            'menus.*'    => ['string', Rule::in(array_keys(PosDevice::MENU))],
+            'cashier_id' => [
+                Rule::requiredIf(in_array('absen', $menus, true)), 'nullable', 'integer',
+                Rule::exists('cashiers', 'id')->whereNull('deleted_at'),
+            ],
+        ], [
+            'menus.required'      => 'Centang minimal satu menu.',
+            'cashier_id.required' => 'Menu Absen butuh pegawai pemilik HP.',
+        ]);
+
+        $device->name       = $data['name'];
+        $device->cashier_id = $data['cashier_id'] ?? null;
+        $device->aturMenu($data['menus']);
+        $device->save();
+
+        return redirect()->route('admin.kasir-hp.index')->with('kasir_hp_ok', $device->name . ' (' . $device->code . ') disimpan. HP mengikuti menu baru saat terhubung ke internet.');
     }
 
     public function pairCode(PosDevice $device)

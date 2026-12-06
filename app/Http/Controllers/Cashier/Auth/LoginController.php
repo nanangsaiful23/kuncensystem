@@ -76,6 +76,20 @@ class LoginController extends Controller
         return redirect($this->redirectAfterLogout);
     }
 
+    /** Pegawai non-kasir (hanya untuk absensi) tidak boleh masuk halaman kasir. */
+    protected function authenticated(Request $request, $user)
+    {
+        if (! $user->isKasir()) {
+            $this->guard()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('cashier.login')
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => 'Akun ini pegawai non-kasir, tidak bisa masuk kasir.']);
+        }
+    }
+
     protected function credentials(Request $request)
     {
         $data = $request->only('email', 'password');

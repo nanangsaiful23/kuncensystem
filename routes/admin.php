@@ -294,6 +294,13 @@ Route::post('kasir-hp', 'KasirHpController@store')->name('kasir-hp.store');
 Route::post('kasir-hp/{device}/kode-pasang', 'KasirHpController@pairCode')->name('kasir-hp.pair');
 Route::post('kasir-hp/{device}/aktif', 'KasirHpController@toggle')->name('kasir-hp.toggle');
 Route::post('kasir-hp/ditolak/{reject}', 'KasirHpController@resolve')->name('kasir-hp.resolve');
+Route::post('kasir-hp/{device}/ubah', 'KasirHpController@update')->name('kasir-hp.update');
+
+// Pegawai (superadmin): kasir & non-kasir (non-kasir hanya untuk absensi).
+Route::get('pegawai', 'PegawaiController@index')->name('pegawai.index');
+Route::post('pegawai', 'PegawaiController@store')->name('pegawai.store');
+Route::post('pegawai/{pegawai}/ubah', 'PegawaiController@update')->name('pegawai.update');
+Route::post('pegawai/{pegawai}/aktif', 'PegawaiController@toggle')->name('pegawai.toggle');
 
 Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::get('/', 'StockInspectionController@index')->name('sidak.index');

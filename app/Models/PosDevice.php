@@ -16,8 +16,50 @@ class PosDevice extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'name', 'code', 'is_active', 'created_by',
+        'name', 'code', 'is_active', 'menus', 'cashier_id', 'created_by',
     ];
+
+    /**
+     * Menu yang bisa ditampilkan di aplikasi (kolom menus, dipisah koma). Perangkat yang
+     * sudah ada sebelum kolom ini dibuat = 'kasir'. HP baru bawaannya hanya Absen.
+     */
+    public const MENU = [
+        'kasir' => 'Kasir',
+        'absen' => 'Absen',
+    ];
+
+    public const MENU_BAWAAN_HP = ['absen'];
+    public const MENU_BAWAAN_PC = ['kasir'];
+
+    /** Daftar menu perangkat ini, mis. ['kasir', 'absen']. */
+    public function daftarMenu(): array
+    {
+        $menus = $this->menus ?? 'kasir'; // kolom belum ada = perangkat kasir lama
+
+        return array_values(array_intersect(array_keys(self::MENU), array_map('trim', explode(',', $menus))));
+    }
+
+    public function punyaMenu(string $menu): bool
+    {
+        return in_array($menu, $this->daftarMenu(), true);
+    }
+
+    /** Simpan daftar menu (urutan mengikuti MENU, yang tidak dikenal dibuang). */
+    public function aturMenu(array $menus): void
+    {
+        $this->menus = implode(',', array_values(array_intersect(array_keys(self::MENU), $menus)));
+    }
+
+    public function isPc(): bool
+    {
+        return str_starts_with((string) $this->code, 'PC');
+    }
+
+    /** Pegawai pemilik HP pribadi (untuk absen). */
+    public function owner()
+    {
+        return $this->belongsTo(\App\Cashier::class, 'cashier_id');
+    }
 
     protected $hidden = [
         'token_hash', 'pair_code',
@@ -44,16 +86,21 @@ class PosDevice extends Model
      */
     public static function pastikanTabel(): bool
     {
-        if (self::tabelAda()) {
-            return true;
-        }
-        try {
-            (require database_path('migrations/2026_11_23_000001_create_kasir_hp_tables.php'))->up();
-        } catch (\Throwable $e) {
-            report($e);
+        if (! self::tabelAda()) {
+            try {
+                (require database_path('migrations/2026_11_23_000001_create_kasir_hp_tables.php'))->up();
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
         return self::tabelAda();
+    }
+
+    /** Kolom menu & pemilik sudah ada? Dibuat lewat \App\Cashier::pastikanKolom(). */
+    public static function kolomMenuAda(): bool
+    {
+        return Schema::hasColumn('pos_devices', 'menus');
     }
 
     public static function hashToken(string $token): string

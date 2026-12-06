@@ -166,7 +166,7 @@ class TutupKasir
     public static function pilihanLaci(?string $tetap = null): array
     {
         $hasil = [];
-        foreach (\App\Cashier::where('is_active', 1)->orderBy('name')->get(['id', 'name']) as $c) {
+        foreach (\App\Cashier::kasir()->where('is_active', 1)->orderBy('name')->get(['id', 'name']) as $c) {
             $hasil['cashier:' . $c->id] = $c->name;
         }
         foreach (\App\Admin::where('is_active', 1)->orderBy('name')->get(['id', 'name']) as $a) {

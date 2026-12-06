@@ -17,6 +17,11 @@
   .kh-form-inline { display: flex; gap: 8px; flex-wrap: wrap; }
   .kh-form-inline input[type=text] { flex: 1; min-width: 200px; }
   .kh-scroll { overflow-x: auto; }
+  .kh-edit { background: #fafafa; }
+  .kh-edit form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .kh-edit .form-control { width: auto; }
+  .kh-menu { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #d9edf7; color: #31708f; margin-right: 3px; }
+  .kh-menu-absen { background: #fcf8e3; color: #8a6d3b; }
 </style>
 
 <div class="content-wrapper">
@@ -59,7 +64,7 @@
     <table class="kh-table">
       <thead>
         <tr>
-          <th>Kode</th><th>Nama</th><th>Status</th><th>Terakhir terhubung</th><th>Terakhir kirim</th><th>Hari ini</th><th></th>
+          <th>Kode</th><th>Nama</th>@if($kolomMenu)<th>Menu di HP</th>@endif<th>Status</th><th>Terakhir terhubung</th><th>Terakhir kirim</th><th>Hari ini</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -68,13 +73,24 @@
           <tr>
             <td><b>{{ $device->code }}</b></td>
             <td>{{ $device->name }}
+              @if($kolomMenu && $device->owner)<div class="kh-muted">milik {{ $device->owner->name }}</div>@endif
               @if(! $device->token_hash)<div class="kh-muted">belum dipasang di HP</div>@endif
             </td>
+            @if($kolomMenu)
+              <td>
+                @foreach($device->daftarMenu() as $m)
+                  <span class="kh-menu kh-menu-{{ $m }}">{{ \App\Models\PosDevice::MENU[$m] }}</span>
+                @endforeach
+              </td>
+            @endif
             <td><span class="kh-badge {{ $device->is_active ? 'kh-on' : 'kh-off' }}">{{ $device->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
             <td>{{ $device->last_seen_at ? $device->last_seen_at->format('d-m-Y H:i') : '-' }}</td>
             <td>{{ $device->last_sync_at ? $device->last_sync_at->format('d-m-Y H:i') : '-' }}</td>
             <td>{{ $t ? $t->jumlah . ' transaksi, ' . showRupiah($t->total) : '-' }}</td>
             <td style="white-space:nowrap">
+              @if($kolomMenu)
+                <button type="button" class="btn btn-xs btn-default" onclick="khEdit({{ $device->id }})">Ubah</button>
+              @endif
               @if($device->is_active)
                 <form method="POST" action="{{ route('admin.kasir-hp.pair', $device) }}" style="display:inline">
                   {{ csrf_field() }}
@@ -88,8 +104,41 @@
               </form>
             </td>
           </tr>
+          @if($kolomMenu)
+            @php
+              $lama = old('_device') == $device->id;
+              $menuDipilih = $lama ? (array) old('menus', []) : $device->daftarMenu();
+              $pemilik = $lama ? old('cashier_id') : $device->cashier_id;
+            @endphp
+            <tr id="kh-edit-{{ $device->id }}" class="kh-edit" style="{{ $lama ? '' : 'display:none' }}">
+              <td colspan="8">
+                <form method="POST" action="{{ route('admin.kasir-hp.update', $device) }}">
+                  {{ csrf_field() }}
+                  <input type="hidden" name="_device" value="{{ $device->id }}">
+                  <input type="text" name="name" class="form-control" style="min-width:220px" maxlength="100" required
+                         value="{{ $lama ? old('name') : $device->name }}" placeholder="Nama perangkat">
+                  <span>Menu:</span>
+                  @foreach(\App\Models\PosDevice::MENU as $kode => $label)
+                    <label style="font-weight:normal;margin:0">
+                      <input type="checkbox" name="menus[]" value="{{ $kode }}" {{ in_array($kode, $menuDipilih, true) ? 'checked' : '' }}> {{ $label }}
+                    </label>
+                  @endforeach
+                  <select name="cashier_id" class="form-control" title="Pegawai pemilik HP pribadi (wajib kalau menu Absen dicentang)">
+                    <option value="">- Pemilik HP (pegawai) -</option>
+                    @foreach($pegawai as $p)
+                      <option value="{{ $p->id }}" {{ (string) $pemilik === (string) $p->id ? 'selected' : '' }}>{{ $p->name }}{{ $p->isKasir() ? '' : ' (non-kasir)' }}</option>
+                    @endforeach
+                    @if($device->owner && ! $pegawai->contains('id', $device->owner->id))
+                      <option value="{{ $device->owner->id }}" {{ (string) $pemilik === (string) $device->owner->id ? 'selected' : '' }}>{{ $device->owner->name }} (nonaktif)</option>
+                    @endif
+                  </select>
+                  <button class="btn btn-primary btn-sm">Simpan</button>
+                </form>
+              </td>
+            </tr>
+          @endif
         @empty
-          <tr><td colspan="7" class="kh-muted">Belum ada perangkat.</td></tr>
+          <tr><td colspan="8" class="kh-muted">Belum ada perangkat.</td></tr>
         @endforelse
       </tbody>
     </table>
@@ -97,13 +146,25 @@
 
     <form method="POST" action="{{ route('admin.kasir-hp.store') }}" class="kh-form-inline" style="margin-top:15px">
       {{ csrf_field() }}
-      <select name="jenis" class="form-control" style="width:auto" title="HP Android = aplikasi Kasir HP, Komputer = aplikasi Kasir PC (Windows)">
+      <select name="jenis" class="form-control" style="width:auto" title="HP Android = aplikasi Kasir HP, Komputer = aplikasi Kasir PC (Windows)" onchange="khJenis(this)">
         <option value="hp">HP Android (kode HP…)</option>
-        <option value="pc">Komputer / Kasir PC (kode PC…)</option>
+        <option value="pc" {{ old('jenis') === 'pc' ? 'selected' : '' }}>Komputer / Kasir PC (kode PC…)</option>
       </select>
-      <input type="text" name="name" class="form-control" placeholder="Nama perangkat, mis. HP Kasir 1 (Samsung A05) / PC Kasir Depan" maxlength="100" required>
+      <input type="text" name="name" class="form-control" placeholder="Nama perangkat, mis. HP Andi (Samsung A05) / PC Kasir Depan" maxlength="100" required value="{{ old('_device') ? '' : old('name') }}">
+      @if($kolomMenu)
+        <select name="cashier_id" id="kh-owner-baru" class="form-control" style="width:auto{{ old('jenis') === 'pc' ? ';display:none' : '' }}" title="Pegawai pemilik HP">
+          <option value="">- Pemilik HP (pegawai) -</option>
+          @foreach($pegawai as $p)
+            <option value="{{ $p->id }}" {{ ! old('_device') && (string) old('cashier_id') === (string) $p->id ? 'selected' : '' }}>{{ $p->name }}{{ $p->isKasir() ? '' : ' (non-kasir)' }}</option>
+          @endforeach
+        </select>
+      @endif
       <button class="btn btn-primary"><i class="fa fa-plus"></i> Tambah perangkat</button>
     </form>
+    @if($kolomMenu)
+      <div class="kh-muted" style="margin-top:6px">HP baru awalnya hanya bermenu <b>Absen</b> untuk pegawai pemiliknya.
+        Kalau HP itu untuk berjualan, klik <b>Ubah</b> lalu centang <b>Kasir</b>. Komputer (Kasir PC) awalnya bermenu Kasir.</div>
+    @endif
     @if($errors->any())
       <div class="text-danger" style="margin-top:6px">{{ $errors->first() }}</div>
     @endif
@@ -173,4 +234,15 @@
   @endif
 </div>
 </div>
+
+<script>
+  function khEdit(id) {
+    var row = document.getElementById('kh-edit-' + id);
+    row.style.display = row.style.display === 'none' ? '' : 'none';
+  }
+  function khJenis(sel) {
+    var owner = document.getElementById('kh-owner-baru');
+    if (owner) owner.style.display = sel.value === 'pc' ? 'none' : '';
+  }
+</script>
 @endsection
