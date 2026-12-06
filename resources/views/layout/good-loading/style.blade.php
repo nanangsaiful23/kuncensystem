@@ -158,6 +158,18 @@
     /* ---- cek harga (layout/good/price-check-js): merah = salah, kuning = jual sama dengan beli ---- */
     .tbl-items .fc.price-bad, .tbl-items .fc.price-bad:focus { border:1.5px solid var(--clr-danger); background:#FEF2F2; color:#991B1B; font-weight:700; }
     .tbl-items .fc.price-bad:focus { box-shadow:0 0 0 3px rgba(220,38,38,.25); }
+    /* kolom Perubahan: harga beli dibanding harga beli lama + laba (formnew showBuyPriceDelta) */
+    .col-change  { width:190px; min-width:190px; }
+    .tbl-items td.col-change { font-size:10.5px; line-height:1.25; white-space:nowrap; color:var(--clr-muted); vertical-align:middle; cursor:help; }
+    .tbl-items td.col-change .pc-arah { font-size:11px; }
+    .tbl-items td.col-change .pc-arah.up { color:#DC2626; }
+    .tbl-items td.col-change .pc-arah.down { color:#15803D; }
+    .tbl-items td.col-change .pc-lama { color:#475569; }
+    .tbl-items td.col-change .pc-laba { color:#334155; }
+    .tbl-items td.col-change .pc-laba.kurang { color:#B45309; font-weight:700; }
+    .tbl-items td.col-change .pc-laba.rugi { color:#DC2626; font-weight:700; }
+    .tbl-items td.col-change .jaga-laba { display:inline-block; padding:0 4px; border-radius:3px; background:#DBEAFE; color:#1D4ED8; font-weight:700; text-decoration:none; }
+    .tbl-items td.col-change .jaga-laba:hover { background:#BFDBFE; }
     .tbl-items .fc.price-warn, .tbl-items .fc.price-warn:focus { border:1.5px solid #F59E0B; background:#FFFBEB; color:#92400E; font-weight:700; }
     /* ---- halaman detail (hanya baca) ---- */
     .tbl-items td.td-num .cell-txt { text-align:right; white-space:nowrap; word-break:normal; }

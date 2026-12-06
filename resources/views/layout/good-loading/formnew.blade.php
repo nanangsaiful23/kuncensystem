@@ -67,6 +67,7 @@
                             <th class="col-price">Harga Beli</th>
                             <th class="col-price">Total</th>
                             <th class="col-price">Harga Jual</th>
+                            <th class="col-change" title="Harga beli dibanding harga beli lama, dan laba">Perubahan</th>
                             @endif
                             <th class="col-act"></th>
                         </tr>
@@ -117,6 +118,7 @@
                             <td class="col-price"{!! $ps !!}><input type="text" class="fc" name="prices[]"       id="price-{{ $i }}"       onchange="editBuyPrice('{{ $i }}')" onkeyup="editBuyPrice('{{ $i }}')"></td>
                             <td class="col-price"{!! $ps !!}><input type="text" class="fc" name="total_prices[]" id="total_price-{{ $i }}" readonly></td>
                             <td class="col-price"{!! $ps !!}><input type="text" class="fc" name="sell_prices[]"  id="sell_price-{{ $i }}" oninput="checkRowPrice('{{ $i }}')"></td>
+                            <td class="col-change"{!! $ps !!} id="price_info-{{ $i }}"></td>
                             <td class="col-act td-merged"         id="td-act-{{ $i }}"       rowspan="1">
                                 <button type="button" class="btn-delete" onclick="deleteGroup('{{ $i }}')" title="Hapus"><i class="fa fa-trash"></i></button>
                             </td>
@@ -392,6 +394,7 @@ function buildRow(i) {
     +'<td class="col-price"'+ps+'><input type="text" class="fc" name="prices[]"       id="price-'+i+'"       onchange="editBuyPrice('+i+')" onkeyup="editBuyPrice('+i+')"></td>'
     +'<td class="col-price"'+ps+'><input type="text" class="fc" name="total_prices[]" id="total_price-'+i+'" readonly></td>'
     +'<td class="col-price"'+ps+'><input type="text" class="fc" name="sell_prices[]"  id="sell_price-'+i+'" oninput="checkRowPrice('+i+')"></td>'
+    +'<td class="col-change"'+ps+' id="price_info-'+i+'"></td>'
     /* MERGED action */
     +'<td class="col-act td-merged" id="td-act-'+i+'" rowspan="1">'
     +  '<button type="button" class="btn-delete" onclick="deleteGroup('+i+')" title="Hapus"><i class="fa fa-trash"></i></button>'
@@ -1119,6 +1122,9 @@ function changePriceByUnit(i){
     $.ajax({ url:"{!! url($role.'/good/getPriceUnit/') !!}/"+$('#name-'+i).val()+'/'+$('#unit-'+i).val(),
         success:function(res){
             var gu=res.good_unit;
+            /* harga beli & jual sekarang di master: pembanding naik/turun dan laba lama */
+            $('#price-'+i).data('lama', gu?numParse(gu.buy_price):0);
+            $('#sell_price-'+i).data('lama', gu?numParse(gu.selling_price):0);
             $('#price-'+i).val(numFmt(gu?gu.buy_price:0));
             $('#sell_price-'+i).val(numFmt(gu?gu.selling_price:0));
             $('#total_price-'+i).val(fmt(numParse(gu?gu.buy_price:0)*(numParse($('#quantity-'+i).val())||0)));
@@ -1136,7 +1142,62 @@ function checkRowPrice(i){
     var b=document.getElementById('price-'+i), s=document.getElementById('sell_price-'+i);
     if(!b||!s) return;
     markPriceInputs(b, s, row_group[i] ? priceProblem(b.value, s.value) : null);
+    showBuyPriceDelta(i);
 }
+
+/* ═══════ HARGA BELI BERUBAH ═════════════════════════════════════════════
+   Harga beli baris dibanding harga beli sekarang di master (diambil saat satuan dimuat),
+   ditulis ringkas di kolom "Perubahan" (maks. 2 baris, tinggi baris tabel tidak bertambah):
+     ▲ 5,7%  lama 113.500                 ← naik merah / turun hijau
+     laba −1,3% · dulu 4,4%  [jual 125.300] ← tombol = harga jual dengan persen laba
+                                              seperti dulu (diklik = diisi; tidak otomatis)
+   Rincian rupiahnya ada di tooltip.
+   ═══════════════════════════════════════════════════════════════════════ */
+function buyPriceDelta(i){
+    var lama=$('#price-'+i).data('lama'), baru=numParse($('#price-'+i).val());
+    if(!row_group[i] || !(lama>0) || !(baru>0) || Math.abs(baru-lama)<0.5) return null;
+    return { lama:lama, baru:baru, beda:(baru-lama)/lama };
+}
+function persenTeks(r){ var p=Math.abs(r)*100; return numFmt(p>=10?Math.round(p):Math.round(p*10)/10)+'%'; }
+/* harga jual dengan persen laba yang sama, dibulatkan ke atas (100; di bawah 1.000: 50) */
+function saranJual(jualLama, beliLama, beliBaru){
+    var x=jualLama*beliBaru/beliLama, step=x>=1000?100:50;
+    return Math.ceil(x/step - 1e-9)*step;
+}
+function showBuyPriceDelta(i){
+    var $c=$('#price_info-'+i), d=buyPriceDelta(i);
+    if(!$c.length) return;
+    if(!d){ $c.empty().removeAttr('title'); return; }
+    var naik=d.beda>0, rp=function(n){ return (n<0?'−':'')+numFmt(Math.abs(n)); };
+    var tip=['Harga beli lama '+numFmt(d.lama)+' → baru '+numFmt(d.baru)+' ('+(naik?'+':'−')+numFmt(Math.abs(d.baru-d.lama))+')'];
+    var h='<div class="pc-l"><b class="pc-arah '+(naik?'up':'down')+'">'+(naik?'&#9650; ':'&#9660; ')+persenTeks(d.beda)+'</b>'
+        + ' <span class="pc-lama">lama '+numFmt(d.lama)+'</span></div>';
+
+    var jual=numParse($('#sell_price-'+i).val()), jualLama=numParse($('#sell_price-'+i).data('lama'));
+    if(jual>0){
+        var laba=jual-d.baru, labaLama=jualLama>0 ? jualLama-d.lama : null;
+        var kls=laba<=0 ? 'rugi' : (labaLama!==null && laba<labaLama-0.5 ? 'kurang' : '');
+        var l2='<span class="pc-laba '+kls+'">laba '+(laba<0?'−':'')+persenTeks(laba/d.baru)+'</span>';
+        tip.push('Laba sekarang '+rp(laba)+' (jual '+numFmt(jual)+')');
+        if(labaLama!==null){
+            l2+=' <span class="pc-dulu">· dulu '+(labaLama<0?'−':'')+persenTeks(labaLama/d.lama)+'</span>';
+            tip.push('Laba dulu '+rp(labaLama)+' (jual lama '+numFmt(jualLama)+')');
+            var saran=naik && labaLama>0 ? saranJual(jualLama, d.lama, d.baru) : 0;
+            if(saran>jual){
+                l2+=' <a href="#" class="jaga-laba" data-i="'+i+'" data-v="'+saran+'" title="Isi harga jual '+numFmt(saran)+' supaya persen laba sama seperti dulu">jual '+numFmt(saran)+'</a>';
+                tip.push('Saran harga jual (persen laba sama): '+numFmt(saran));
+            }
+        }
+        h+='<div class="pc-l">'+l2+'</div>';
+    }
+    $c.html(h).attr('title', tip.join('\n'));
+}
+$(document).on('click', '.jaga-laba', function(e){
+    e.preventDefault();
+    var i=$(this).data('i');
+    $('#sell_price-'+i).val(numFmt($(this).data('v')));
+    checkRowPrice(i);
+});
 
 /* form Tambah Barang Baru: tandai langsung saat harga diketik */
 $(document).ready(function(){

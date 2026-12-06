@@ -463,9 +463,10 @@ window.ntnNota = (function(){
             var satNota = (it.satuan || '').toUpperCase().replace(/[^A-Z]/g, ''), satForm = String(su ? su.unit : '').toUpperCase().replace(/[^A-Z]/g, '');
             if (!r.alias && satNota && r.isi === 1 && r.per === 1 && satNota !== satForm && satForm.indexOf(satNota) !== 0 && satNota.indexOf(satForm) !== 0)
                 $s.append('<div class="fn-warn"><i class="fa fa-exclamation-triangle"></i> satuan nota ' + esc(it.satuan) + ' ≠ ' + esc(su ? su.unit : '') + ', isi sudah benar?</div>');
-            if (_sup && su && h.buy && su.buy_price && numParse(su.buy_price) > 0) {
-                var lama = numParse(su.buy_price), beda = (h.buy - lama) / lama;
-                if (Math.abs(beda) >= 0.25) $s.append('<div class="fn-warn">harga lama ' + numFmt(lama) + ' (' + (beda > 0 ? '+' : '') + Math.round(beda * 100) + '%)</div>');
+            var bh = bandingHarga(r);
+            if (bh) {
+                var lama = bh.lama;
+                $s.append(hargaBerubahHtml(bh));
                 /* belum ada konversi & harga jauh berbeda: mungkin satuan nota ≠ satuan toko (per pcs vs per renteng) */
                 if (r.isi === 1 && r.per === 1) {
                     var nPer = lama / h.buy >= 1.5 ? tebakIsi(lama / h.buy) : null;
@@ -477,6 +478,26 @@ window.ntnNota = (function(){
             }
         }
         return $s;
+    }
+
+    /* harga beli dari nota dibanding harga beli lama satuan yang dipilih: {lama, baru, beda (rasio)}.
+       null kalau tidak bisa dibandingkan (bukan pemegang info harga beli, harga belum ada). */
+    function bandingHarga(r){
+        if (!_sup || !r.good_id || !r.units) return null;
+        var su = satuanDipilih(r), h = hitung(r);
+        if (!su || !h.buy || !(numParse(su.buy_price) > 0)) return null;
+        var lama = numParse(su.buy_price);
+        return { lama: lama, baru: h.buy, beda: (h.buy - lama) / lama, sama: Math.abs(h.buy - lama) < 0.5 };
+    }
+    function persen(beda){
+        var p = Math.abs(beda) * 100;
+        return numFmt(p >= 10 ? Math.round(p) : Math.round(p * 10) / 10) + '%';
+    }
+    function hargaBerubahHtml(bh){
+        if (bh.sama) return '<div class="fn-harga-sama">= harga lama ' + numFmt(bh.lama) + '</div>';
+        return bh.baru > bh.lama
+            ? '<div class="fn-naik"><i class="fa fa-arrow-up"></i> naik ' + persen(bh.beda) + ' (+' + numFmt(bh.baru - bh.lama) + ') · lama ' + numFmt(bh.lama) + '</div>'
+            : '<div class="fn-turun"><i class="fa fa-arrow-down"></i> turun ' + persen(bh.beda) + ' (−' + numFmt(bh.lama - bh.baru) + ') · lama ' + numFmt(bh.lama) + '</div>';
     }
 
     /* banyak isi yang paling masuk akal dari perbandingan harga (12,1 → 12), null kalau tidak meyakinkan.
@@ -531,14 +552,18 @@ window.ntnNota = (function(){
     }
 
     function ringkasan(){
-        var ikut = 0, siap = 0, total = 0;
+        var ikut = 0, siap = 0, total = 0, naik = 0, turun = 0;
         $.each(st.rows, function(_, r){
             if (!r.ikut) return;
             ikut++;
             if (r.good_id && r.units && r.units.length) siap++;
             total += subtotal(r.it) || 0;
+            var bh = bandingHarga(r);
+            if (bh && !bh.sama) { if (bh.baru > bh.lama) naik++; else turun++; }
         });
         var html = (st.lompat && st.lompat.length ? '<span class="fn-warn"><i class="fa fa-exclamation-triangle"></i> nomor nota tidak ada: <b>' + esc(st.lompat.join(', ')) + '</b></span>' : '')
+            + (naik ? '<span class="fn-naik"><i class="fa fa-arrow-up"></i> <b>' + naik + '</b> barang harga beli naik</span>' : '')
+            + (turun ? '<span class="fn-turun"><i class="fa fa-arrow-down"></i> <b>' + turun + '</b> barang harga beli turun</span>' : '')
             + '<span>Baris nota: <b>' + st.rows.length + '</b></span><span>Diikutkan: <b>' + ikut + '</b></span><span>Siap diisi: <b>' + siap + '</b></span>';
         var warn = '';
         if (_sup && st.nota) {
@@ -592,15 +617,20 @@ window.ntnNota = (function(){
         /* diskon di bawah total nota -> kolom Potongan Nota (bukan dibagi ke harga barang) */
         if ($('#discount').length && st.nota && st.nota.diskon_nota > 0) p.potongan = st.nota.diskon_nota;
 
+        var naik = $.grep(st.rows, function(r){
+            var bh = r.ikut ? bandingHarga(r) : null;
+            return bh && !bh.sama && bh.baru > bh.lama;
+        }).length;
         var $btn = $('#fn-isi').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengisi...');
         ntnLoading.fill(p).done(function(res){
             $m.modal('hide');
             st.nota = null; st.rows = [];
             $.each(st.foto, function(_, f){ if (f.url) URL.revokeObjectURL(f.url); });
             st.foto = []; gambarThumbs();
-            var pesan = res.rows_added + ' baris diisi dari nota' + (lewat ? ', ' + lewat + ' baris dilewati' : '') + '.';
+            var pesan = res.rows_added + ' baris diisi dari nota' + (lewat ? ', ' + lewat + ' baris dilewati' : '') + '.'
+                + (naik ? ' ' + naik + ' barang harga belinya naik (ditandai ▲ merah di kolom harga beli) — cek harga jualnya.' : '');
             if (res.errors && res.errors.length) alert(pesan + '\n\nCatatan:\n- ' + res.errors.join('\n- '));
-            else notify(pesan + ' Periksa lalu klik Simpan.', 'success');
+            else notify(pesan + ' Periksa lalu klik Simpan.', naik ? 'warning' : 'success');
         }).always(function(){
             $btn.prop('disabled', false).html('<i class="fa fa-check"></i> Isi ke Form');
         });

@@ -33,6 +33,13 @@
     .fn-badge.baru { background: #ede9fe; color: #5b21b6; }
     .fn-warn { color: #b45309; font-size: 11px; }
     .fn-err { color: #b91c1c; font-size: 11px; }
+    /* harga beli nota vs harga beli lama */
+    .fn-naik { color: #b91c1c; font-size: 11px; font-weight: 700; }
+    .fn-turun { color: #15803d; font-size: 11px; font-weight: 700; }
+    .fn-harga-sama { color: var(--clr-muted); font-size: 11px; }
+    .fn-sum .fn-naik, .fn-sum .fn-turun { font-size: 12.5px; }
+    .fn-sum .fn-naik b { color: #b91c1c; }
+    .fn-sum .fn-turun b { color: #15803d; }
     .fn-cari { position: relative; margin-top: 4px; }
     .fn-cari-list { position: absolute; left: 0; right: 0; top: 30px; background: #fff; border: 1px solid var(--clr-border); border-radius: 4px; z-index: 5; max-height: 200px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
     .fn-cari-list a { display: block; padding: 5px 8px; color: var(--clr-text); border-bottom: 1px solid #f1f5f9; }
