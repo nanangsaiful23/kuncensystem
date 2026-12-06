@@ -24,48 +24,48 @@
             </div>
           </div>
           <div class="box-body" style="overflow-x:scroll;">
-            <h2>Total transaksi akhir: {{ showRupiah($transactions['normal_cash']->sum('total_sum_price') + $transactions['normal_transfer']->sum('total_sum_price') + $transactions['retur_cash']->sum('total_sum_price') + $transactions['retur_transfer']->sum('total_sum_price') + $transactions['not_valid']->sum('total_sum_price') + $transactions['internal']->sum('total_sum_price') + $transactions['credit']->sum('total_sum_price') + $transactions['piutang']->sum('total_sum_price') + $transactions['modal']->sum('total_sum_price') + $transactions['stock_opname']->sum('total_sum_price')) }}</h2>
+            <h2>Total transaksi akhir: {{ showRupiah($transactions['normal_cash'] + $transactions['normal_transfer'] + $transactions['retur_cash'] + $transactions['retur_transfer'] + $transactions['not_valid'] + $transactions['internal'] + $transactions['credit'] + $transactions['piutang'] + $transactions['modal'] + $transactions['stock_opname']) }}</h2>
 
             <table style="font-size: 16px;">
               <tr>
                 <td>Total transaksi cash (normal + retur)</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['normal_cash']->sum('total_sum_price') + $transactions['retur_cash']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['normal_cash'] + $transactions['retur_cash']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi transfer (normal + retur)</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['normal_transfer']->sum('total_sum_price') + $transactions['retur_transfer']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['normal_transfer'] + $transactions['retur_transfer']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi double/tidak valid</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['not_valid']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['not_valid']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi internal (utang dagang)</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['credit']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['credit']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi internal (piutang dagang)</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['piutang']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['piutang']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi internal (modal pemilik)</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['modal']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['modal']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi internal (stock opname)</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['stock_opname']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['stock_opname']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi internal lainnya</td>
                 <td>:</td>
-                <td style="text-align: right;">{{ showRupiah($transactions['internal']->sum('total_sum_price')) }}</td>
+                <td style="text-align: right;">{{ showRupiah($transactions['internal']) }}</td>
               </tr>
               <tr>
                 <td>Total transaksi lain</td>

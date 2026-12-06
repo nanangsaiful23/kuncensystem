@@ -96,7 +96,8 @@ class TutupKasir
             ->whereNull('deleted_at')
             ->whereIn('type', ['normal', 'retur'])
             ->where('payment', 'cash')
-            ->whereDate('created_at', $date)
+            ->where('created_at', '>=', $date . ' 00:00:00') // rentang, bukan DATE(): index idx_trx_created_at terpakai
+            ->where('created_at', '<', date('Y-m-d', strtotime($date . ' +1 day')) . ' 00:00:00')
             ->whereNotNull('role_id')
             ->groupBy('role', 'role_id')
             ->selectRaw('role, role_id, SUM(total_sum_price) AS total, COUNT(*) AS jumlah')
@@ -647,7 +648,8 @@ class TutupKasir
         $todayCounts = DB::table('transactions')
             ->whereNotNull('pos_device_id')
             ->whereNull('deleted_at')
-            ->whereDate('created_at', date('Y-m-d'))
+            ->where('created_at', '>=', date('Y-m-d') . ' 00:00:00')
+            ->where('created_at', '<', date('Y-m-d', strtotime('+1 day')) . ' 00:00:00')
             ->groupBy('pos_device_id')
             ->selectRaw('pos_device_id, COUNT(*) AS jumlah')
             ->pluck('jumlah', 'pos_device_id');

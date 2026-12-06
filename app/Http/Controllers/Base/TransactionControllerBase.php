@@ -909,67 +909,33 @@ trait TransactionControllerBase
 
     public function resumeTotalTransactionBase($start_date, $end_date)
     {
-        $transactions['normal_cash'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                                    ->whereDate('transactions.created_at', '<=', $end_date) 
-                                                    ->where('type', 'normal')
-                                                    ->where('payment', 'cash')
-                                                    ->get();
+        // Satu query untuk semua total (dulu 10 query, masing-masing memindai
+        // seluruh tabel transaksi). Filter tanggal pakai rentang created_at,
+        // bukan DATE(created_at), supaya index idx_trx_created_at terpakai.
+        // Isinya angka total (total_sum_price), bukan daftar transaksi.
+        $sampai = date('Y-m-d', strtotime($end_date . ' +1 day'));
+        $internal_bukan = ['normal', 'retur', 'retur_item', 'stock_opname', 'not valid', 'deleted', '2101', '1131', '3001'];
+        $total = DB::table('transactions')
+            ->whereNull('deleted_at')
+            ->where('created_at', '>=', $start_date . ' 00:00:00')
+            ->where('created_at', '<', $sampai . ' 00:00:00')
+            ->selectRaw("
+                SUM(CASE WHEN type = 'normal' AND payment = 'cash' THEN total_sum_price ELSE 0 END) AS normal_cash,
+                SUM(CASE WHEN type = 'normal' AND payment = 'transfer' THEN total_sum_price ELSE 0 END) AS normal_transfer,
+                SUM(CASE WHEN type = 'retur' AND payment = 'cash' THEN total_sum_price ELSE 0 END) AS retur_cash,
+                SUM(CASE WHEN type = 'retur' AND payment = 'transfer' THEN total_sum_price ELSE 0 END) AS retur_transfer,
+                SUM(CASE WHEN type = 'not valid' THEN total_sum_price ELSE 0 END) AS not_valid,
+                SUM(CASE WHEN type = '2101' THEN total_sum_price ELSE 0 END) AS credit,
+                SUM(CASE WHEN type = '1131' THEN total_sum_price ELSE 0 END) AS piutang,
+                SUM(CASE WHEN type = '3001' THEN total_sum_price ELSE 0 END) AS modal,
+                SUM(CASE WHEN type = 'stock_opname' THEN total_sum_price ELSE 0 END) AS stock_opname,
+                SUM(CASE WHEN type NOT IN (" . implode(',', array_fill(0, count($internal_bukan), '?')) . ") THEN total_sum_price ELSE 0 END) AS internal
+            ", $internal_bukan)
+            ->first();
 
-        $transactions['normal_transfer'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                                    ->whereDate('transactions.created_at', '<=', $end_date) 
-                                                    ->where('type', 'normal')
-                                                    ->where('payment', 'transfer')
-                                                    ->get();
-
-        $transactions['retur_cash'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', 'retur')
-                                            ->where('payment', 'cash')
-                                            ->get();
-
-        $transactions['retur_transfer'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', 'retur')
-                                            ->where('payment', 'transfer')
-                                            ->get();
-
-        $transactions['not_valid'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', 'not valid')
-                                            ->get();
-
-        $transactions['credit'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', '2101')
-                                            ->get();
-
-        $transactions['piutang'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', '1131')
-                                            ->get();
-
-        $transactions['modal'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', '3001')
-                                            ->get();
-
-        $transactions['stock_opname'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', 'stock_opname')
-                                            ->get();
-
-        $transactions['internal'] = Transaction::whereDate('transactions.created_at', '>=', $start_date)
-                                            ->whereDate('transactions.created_at', '<=', $end_date) 
-                                            ->where('type', '!=', 'normal')
-                                            ->where('type', '!=', 'retur')
-                                            ->where('type', '!=', 'retur_item')
-                                            ->where('type', '!=', 'stock_opname')
-                                            ->where('type', '!=', 'not valid')
-                                            ->where('type', '!=', 'deleted')
-                                            ->where('type', '!=', '2101')
-                                            ->where('type', '!=', '1131')
-                                            ->where('type', '!=', '3001')
-                                            ->get();
+        foreach (['normal_cash', 'normal_transfer', 'retur_cash', 'retur_transfer', 'not_valid', 'credit', 'piutang', 'modal', 'stock_opname', 'internal'] as $key) {
+            $transactions[$key] = round((float) ($total->$key ?? 0), 2);
+        }
 
         // Sama dengan daftar di menu Biaya Lain (dulu hanya 5220/5225, jadi mis. 5221 Biaya Charity tidak ikut).
         $transactions['other_payment'] = Journal::queryBiayaLain($start_date, $end_date)->get();
@@ -977,16 +943,12 @@ trait TransactionControllerBase
         $kas = Account::where('code', '1111')->first();
         $transactions['other_payment_cash'] = $kas ? $transactions['other_payment']->where('credit_account_id', $kas->id) : collect();
 
+        // journal_date bertipe DATE: whereBetween langsung memakai index (whereDate tidak).
         $transactions['other_transaction'] = Journal::where('type', 'like', '%_transaction')
-                                                    ->whereDate('journals.journal_date', '>=', $start_date)
-                                                    ->whereDate('journals.journal_date', '<=', $end_date) 
-                                                    ->get();     
+                                                    ->whereBetween('journals.journal_date', [$start_date, $end_date])
+                                                    ->get();
 
-        $transactions['cash_account'] = Account::where('code', '1111')->first();
-        $transactions['cash_in'] = Journal::where('debit_account_id', $transactions['cash_account']->id)->get();
-        $transactions['cash_out'] = Journal::where('credit_account_id', $transactions['cash_account']->id)->get();
-
-        return $transactions;                             
+        return $transactions;
     }
 
     public function storeMoneyTransactionBase(Request $request)

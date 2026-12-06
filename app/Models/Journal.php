@@ -69,16 +69,15 @@ class Journal extends Model
     public static function queryBiayaLain(string $start_date, string $end_date)
     {
         if (isSuperadmin()) {
+            // journal_date bertipe DATE: whereBetween memakai index (whereDate tidak).
             return self::where('type', 'like', '%_payment%')
-                       ->whereDate('journals.journal_date', '>=', $start_date)
-                       ->whereDate('journals.journal_date', '<=', $end_date);
+                       ->whereBetween('journals.journal_date', [$start_date, $end_date]);
         }
 
         return self::join('accounts', 'accounts.id', 'journals.debit_account_id')
                    ->whereRaw('(accounts.code = "5220" OR accounts.code = "5225") AND journals.credit_account_id = 1')
                    ->where('journals.type', 'like', '%_payment%')
-                   ->whereDate('journals.journal_date', '>=', $start_date)
-                   ->whereDate('journals.journal_date', '<=', $end_date);
+                   ->whereBetween('journals.journal_date', [$start_date, $end_date]);
     }
 
     public function debit_account()
