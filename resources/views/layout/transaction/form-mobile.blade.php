@@ -141,7 +141,7 @@
         </div>
         <div class="mtx-search">
             <input type="text" class="mtx-input" id="all_search" autocomplete="off" enterkeyhint="search"
-                   placeholder="Ketik nama barang / barcode" oninput="onSearchInput()">
+                   placeholder="Ketik nama barang / barcode, lalu Cari" oninput="onSearchInput()">
             <button type="button" class="mtx-btn icon" id="btn-scan" title="Scan barcode dengan kamera"><i class="fa fa-barcode"></i></button>
         </div>
 
@@ -465,8 +465,11 @@ function onSearchInput(){
     var v = $.trim($('#all_search').val());
     if (!v) { sr.seq++; abortSearch(); closeResults(); return; }
     if (isBarcodeLike(v)) { showState('Barcode: tekan Enter / Cari di keyboard'); return; }
-    if (v.length < MIN_KEYWORD) { sr.seq++; abortSearch(); showState('Ketik minimal ' + MIN_KEYWORD + ' huruf...'); return; }
-    sr.timer = setTimeout(function(){ keywordSearch(v); }, 400);
+    /* Pencarian ke server HANYA saat Enter / tombol Cari di keyboard, bukan tiap huruf */
+    sr.seq++; abortSearch();
+    showState(v.length < MIN_KEYWORD
+        ? 'Ketik minimal ' + MIN_KEYWORD + ' huruf, lalu tekan Cari di keyboard...'
+        : 'Tekan <b>Cari</b> / Enter di keyboard untuk mencari');
 }
 
 function handleSearchEnter(){

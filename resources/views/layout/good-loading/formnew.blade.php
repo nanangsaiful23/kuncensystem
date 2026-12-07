@@ -17,7 +17,7 @@
         <div class="sg">
             <label for="all_search">Cari Barang</label>
             <div class="iw">
-                <input type="text" id="all_search" autocomplete="off" placeholder="Scan barcode atau ketik nama barang..."
+                <input type="text" id="all_search" autocomplete="off" placeholder="Scan barcode, atau ketik nama barang lalu Enter..."
                        oninput="onSearchInput()" onkeydown="onSearchKeydown(event)">
                 <span class="si" onclick="focusSearch()" title="Fokus ke pencarian (F2)"><i class="fa fa-barcode"></i></span>
             </div>
@@ -508,8 +508,14 @@ function notify(msg, type){
 function onSearchInput(){
     clearTimeout(sr.timer);
     var v = $.trim($('#all_search').val());
-    if (!v) { sr.seq++; if (sr.xhr) sr.xhr.abort(); closeResults(); return; }
-    sr.timer = setTimeout(function(){ runSearch(v, false); }, isBarcodeLike(v) ? 150 : 300);
+    sr.seq++; if (sr.xhr) sr.xhr.abort();
+    if (!v || isBarcodeLike(v)) { closeResults(); return; }    /* barcode: tunggu Enter dari scanner */
+    /* Pencarian ke server HANYA saat Enter (atau panah bawah), bukan tiap huruf */
+    showPanel();
+    sr.items = []; sr.active = -1; sr.query = '';
+    $('#sr-info').text('');
+    $('#sr-list').html('<div class="sr-state">Tekan Enter untuk mencari "' + esc(v) + '"</div>');
+    updateSrFoot();
 }
 
 function runSearch(v, viaEnter){
@@ -677,6 +683,12 @@ function onSearchKeydown(e){
                 else focusFirstRow();             // kosong -> turun ke tabel
             }
         } else if (k === 27) { $('#all_search').val(''); }
+        return;
+    }
+
+    if (k === 40 && !sr.items.length && val && !sr.adding) {   // panel petunjuk: panah bawah = cari
+        e.preventDefault();
+        if (!e.repeat) runSearch(val, false);
         return;
     }
 
