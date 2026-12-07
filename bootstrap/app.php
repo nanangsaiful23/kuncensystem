@@ -57,6 +57,9 @@ return Application::configure(basePath: dirname(__DIR__))
         );
         $middleware->redirectUsersTo('/home');
 
+        // Catat request lambat/mati kena batas waktu + URL di setiap error (lihat CatatRequestLambat).
+        $middleware->prepend(\App\Http\Middleware\CatatRequestLambat::class);
+
         // Every POST/PUT/DELETE is all-or-nothing (see AtomicRequest).
         $middleware->appendToGroup('web', \App\Http\Middleware\AtomicRequest::class);
     })

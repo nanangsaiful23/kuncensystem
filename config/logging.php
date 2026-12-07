@@ -19,6 +19,10 @@ return [
 
     'default' => env('LOG_CHANNEL', 'stack'),
 
+    // Request yang lebih lama dari ini dicatat ke logs/lambat-*.log
+    // (App\Http\Middleware\CatatRequestLambat). 0 = tidak dicatat.
+    'request_lambat_detik' => (float) env('LOG_REQUEST_LAMBAT_DETIK', 5),
+
     /*
     |--------------------------------------------------------------------------
     | Log Channels
@@ -45,6 +49,13 @@ return [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
             'level' => 'debug',
+        ],
+
+        'lambat' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/lambat.log'),
+            'level' => 'debug',
+            'days' => 30,
         ],
 
         'daily' => [
