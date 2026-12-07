@@ -72,6 +72,13 @@ class GoodController extends Controller
         ], 200);
     }
 
+    public function searchForLoading($query)
+    {
+        return response()->json([
+            "goods" => $this->searchForLoadingGoodBase($query)
+        ], 200);
+    }
+
     public function searchByKeywordgoodUnit($query)
     {
         $good_units = $this->searchByKeywordgoodUnitGoodBase($query);

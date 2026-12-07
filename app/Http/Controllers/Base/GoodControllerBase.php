@@ -216,6 +216,46 @@ trait GoodControllerBase
         return $goods;
     }
 
+    /**
+     * Pencarian ringan untuk form loading: hanya id, nama lengkap, barcode.
+     * searchByKeyword (halaman Daftar Barang) mengambil SEMUA barang yang cocok
+     * dan ±15 query per barang (stok keluar, distributor, beli terakhir, satuan):
+     * kata pendek seperti "a" = ribuan barang = ratusan ribu query, dan tiap jeda
+     * mengetik memicu satu pencarian lagi -> proses server penuh.
+     * Di sini: tiap kata harus cocok (nama / barcode / jenis), maksimal 50 hasil,
+     * 1 query + 1 query jenis.
+     */
+    public function searchForLoadingGoodBase($query)
+    {
+        $words = array_values(array_filter(preg_split('/\s+/', trim((string) $query))));
+        if (!count($words))
+            return [];
+
+        $q = Good::leftjoin('types', 'goods.type_id', 'types.id')
+                 ->select('goods.id', 'goods.name', 'goods.code', 'goods.type_id');
+        foreach ($words as $word)
+        {
+            $like = '%' . addcslashes($word, '%_\\') . '%';
+            $q->where(function ($w) use ($like) {
+                $w->where('goods.code', 'like', $like)
+                  ->orWhere('goods.name', 'like', $like)
+                  ->orWhere('types.name', 'like', $like);
+            });
+        }
+
+        return $q->with('type')
+                 ->orderByRaw('goods.code = ? desc', [trim((string) $query)])   // barcode persis di atas
+                 ->orderBy('goods.name')
+                 ->limit(50)
+                 ->get()
+                 ->map(fn ($good) => [
+                     'id'   => $good->id,
+                     'name' => $good->getFullName(),
+                     'code' => $good->code,
+                 ])
+                 ->values();
+    }
+
     public function searchByKeywordGoodUnitGoodBase($query)
     {
         // Dibatasi dan relasinya dimuat sekaligus: sebelumnya kata umum (mis. "air")

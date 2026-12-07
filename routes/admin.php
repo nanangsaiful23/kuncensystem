@@ -128,6 +128,7 @@ Route::group(['prefix' => 'good'], function () {
     Route::get('/searchById/{good_id}', 'GoodController@searchById');
     Route::get('/searchByGoodUnit/{good_unit_id}', 'GoodController@searchByGoodUnit');
 	Route::get('/searchByKeyword/{query}', 'GoodController@searchByKeyword');
+	Route::get('/searchForLoading/{query}', 'GoodController@searchForLoading');
 	Route::get('/searchByKeywordGoodUnit/{query}', 'GoodController@searchByKeywordGoodUnit');
 	Route::get('/wholesalePrice', 'GoodController@wholesalePrice');
 	Route::get('/transfer', 'GoodController@transfer');
