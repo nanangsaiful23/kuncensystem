@@ -949,8 +949,13 @@
 
   function ajaxFunction()
   {
+            // pencarian masih berjalan: Enter berulang tidak menambah request berat ke server
+            if (window._cariJalan) return;
+            window._cariJalan = true;
+
     $.ajax({
       url: "{!! url($role . '/good/searchByKeyword/') !!}/" + $("#searchInput").val(),
+                complete: function(){ window._cariJalan = false; },
       success: function(result){
         if(result != null)
         {

@@ -13,7 +13,14 @@ class Good extends Model
     use \App\Models\Concerns\SerializesDatesLegacy;
 
     use SoftDeletes;
-    
+
+    /**
+     * Satuan dasar yang sudah diambil lebih dulu (mis. oleh pencarian barang
+     * yang memuat banyak barang sekaligus), supaya base_unit() tidak query
+     * ulang. Properti PHP biasa: tidak disimpan ke tabel dan tidak ikut JSON.
+     */
+    public $prefetchedBaseUnit = null;
+
     protected $fillable = [
         'category_id', 'type_id', 'brand_id', 'code', 'name', 'last_distributor_id', 'base_unit_id', 'total_loading', 'total_transaction', 'last_stock', 'last_loading', 'last_transaction','is_discontinued', 'discontinued_at', 'discontinued_reason', 'discontinued_by',
     ];
@@ -148,6 +155,9 @@ class Good extends Model
 
     public function base_unit()
     {
+        if($this->prefetchedBaseUnit !== null)
+            return $this->prefetchedBaseUnit;
+
         if($this->base_unit_id == null)
             return $this->getPcsSellingPrice();
 

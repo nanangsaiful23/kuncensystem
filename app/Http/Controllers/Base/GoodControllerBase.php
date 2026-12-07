@@ -170,34 +170,71 @@ trait GoodControllerBase
         return $good;
     }
 
+    /**
+     * Pencarian halaman Daftar Barang, form Transfer dan form Stock Opname.
+     *
+     * Dulu tanpa batas dan ±13 query per barang (getLastBuy dipanggil sampai
+     * 3x, base_unit 2x, distributor, merek, jenis...): kata pendek = ribuan
+     * barang = puluhan ribu query, request melewati 30 detik, proses PHP
+     * menumpuk dan server hosting 503. Sekarang maksimal 100 barang,
+     * relasi dimuat sekaligus, dan tiap data per barang diambil sekali.
+     */
     public function searchByKeywordGoodBase($query)
     {
-        // $query = '%' . $query . '%';
+        $like  = '%' . addcslashes((string) $query, '%_\\') . '%';
         $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
                      ->select('goods.*')
-                     // ->whereRaw("goods.code like ? OR goods.name like ? OR types.name like ? ", ['%'. $query . '%', '%'. $query . '%', '%'. $query . '%'])
-                     ->where('goods.code', 'like', '%'. $query . '%')
-                     ->orWhere('goods.name', 'like', '%'. $query . '%')
-                     ->orWhere('types.name', 'like', '%'. $query . '%')
-                     ->where('goods.deleted_at', '=', null)
+                     ->where(function ($q) use ($like) {
+                         $q->where('goods.code', 'like', $like)
+                           ->orWhere('goods.name', 'like', $like)
+                           ->orWhere('types.name', 'like', $like);
+                     })
                      ->orderBy('goods.name')
-                     ->with('category')
-                     // ->with('brand')
+                     ->with(['category', 'brand', 'type', 'good_units.unit'])
+                     ->limit(100)
                      ->get();
+
+        // Satuan dasar diambil dari good_units yang sudah dimuat (tanpa query lagi).
+        foreach ($goods as $good) {
+            $base = $good->base_unit_id ? $good->good_units->firstWhere('id', $good->base_unit_id) : null;
+            $good->prefetchedBaseUnit = $base ?: $good->base_unit();
+        }
+
+        $distributors = Distributor::whereIntegerInRaw('id', $goods->pluck('last_distributor_id')->filter()->unique()->values()->all())
+                                   ->get()->keyBy('id');
+        $lainnya = null;
 
         $outflows = \App\Services\StockOutflow::forDisplay($goods);
 
+        // Pembelian terakhir: 1 query per barang, nota & distributornya dimuat sekaligus.
+        $last_buys = [];
+        foreach ($goods as $good)
+            $last_buys[$good->id] = $good->getLastBuy();
+        (new \Illuminate\Database\Eloquent\Collection(array_values(array_filter($last_buys))))
+            ->load('good_loading.distributor');
+
         foreach($goods as $good)
         {
-            $good->outflow_text = \App\Services\StockOutflow::summary($outflows[$good->id] ?? [], $good->base_unit()->unit->code);
+            $base_unit = $good->prefetchedBaseUnit;
+            $last_buy  = $last_buys[$good->id];
+
+            if ($good->last_distributor_id != null)
+                $distributor = $distributors[$good->last_distributor_id] ?? null;
+            elseif ($last_buy != null)
+                $distributor = $last_buy->good_loading->distributor ?? null;
+            else
+                $distributor = $lainnya ??= Distributor::where('name', 'Lainnya')->first();
+            $distributor_name = $distributor->name ?? '-';
+
+            $good->outflow_text = \App\Services\StockOutflow::summary($outflows[$good->id] ?? [], $base_unit->unit->code);
             $good->last_loading_date = displayDate($good->last_loading);
             $good->last_transaction_date = displayDate($good->last_transaction);
             $good->brand_name = $good->brand == null ? "" : $good->brand->name;
-            $good->last_loading = $good->getLastBuy() == null ? $good->getDistributor()->name : $good->getDistributor()->name . ' (' . $good->getLastBuy()->good_loading->note . ')';
+            $good->last_loading = $last_buy == null ? $distributor_name : $distributor_name . ' (' . optional($last_buy->good_loading)->note . ')';
             $good->stock = $good->last_stock;
             $good->transaction = $good->total_transaction;
             $good->loading = $good->total_loading;
-            $good->unit = $good->base_unit()->unit->code;
+            $good->unit = $base_unit->unit->code;
             $good->good_type = $good->getType();
             $good->short_name = $good->name;
             $good->name = $good->getFullName();
