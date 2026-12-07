@@ -97,14 +97,16 @@ class PemetaanBarang
     }
 
     /**
-     * Usulan untuk semua barang (termasuk yang terhapus), urut prioritas:
+     * Usulan untuk semua barang aktif, urut prioritas:
      * berstok dulu, Peralatan Rumah Tangga dulu, lalu kategori dan nama.
      *
      * @return array{pemetaan: array, tidak_terpetakan: array, ringkasan: array}
      */
     public function usulan(): array
     {
-        $goods = DB::table('goods')->get(['id', 'name', 'category_id', 'type_id', 'last_stock', 'is_discontinued', 'deleted_at']);
+        // Hanya barang aktif: barang nonaktif dan terhapus tidak perlu dipetakan.
+        $goods = DB::table('goods')->whereNull('deleted_at')->where(fn ($q) => $q->where('is_discontinued', 0)->orWhereNull('is_discontinued'))
+            ->get(['id', 'name', 'category_id', 'type_id', 'last_stock', 'is_discontinued', 'deleted_at']);
 
         $mapped = $unmapped = [];
         $summary = [];
@@ -418,6 +420,31 @@ class PemetaanBarang
         });
 
         return ['backup' => $backup, 'diubah' => $changed, 'nama_diubah' => $renamed, 'dilewati' => $skipped];
+    }
+
+    /**
+     * Barang (aktif, nonaktif, terhapus) yang sudah punya jenis berkategori
+     * tetapi kategorinya berbeda dengan kategori induk jenis itu, mis. karena
+     * kategori induk jenis diubah setelah barangnya dipetakan.
+     */
+    public static function jumlahKategoriBeda(): int
+    {
+        return self::queryKategoriBeda()->count();
+    }
+
+    /** Samakan kategori barang dengan kategori induk jenisnya. Backup harus sudah dibuat. */
+    public static function samakanKategori(): int
+    {
+        return self::queryKategoriBeda()->update(['goods.category_id' => DB::raw('`types`.`category_id`')]);
+    }
+
+    private static function queryKategoriBeda()
+    {
+        return DB::table('goods')
+            ->join('types', 'types.id', '=', 'goods.type_id')
+            ->whereNull('types.deleted_at')
+            ->whereNotNull('types.category_id')
+            ->whereRaw('NOT (`goods`.`category_id` <=> `types`.`category_id`)');
     }
 
     /** Kembalikan nama/jenis/kategori barang dari tabel backup. */

@@ -36,6 +36,7 @@ class PenataanKategoriController extends Controller
             'ringkasan'        => $usulan['ringkasan'],
             'jumlahPemetaan'   => count($usulan['pemetaan']),
             'jumlahTidak'      => count($usulan['tidak_terpetakan']),
+            'jumlahBeda'       => PemetaanBarang::jumlahKategoriBeda(),
             'ruleErrors'       => $errors,
             'backups'          => $backups,
         ]);
@@ -162,6 +163,17 @@ class PenataanKategoriController extends Controller
         $hasil = $svc->terapkanBaris($rows, $svc->backupHarian());
 
         return back()->with('hasil', $hasil);
+    }
+
+    /** Barang yang jenisnya sudah benar tapi kategorinya belum ikut kategori induk jenis. */
+    public function samakanKategori()
+    {
+        $svc    = new PemetaanBarang();
+        $backup = $svc->backupHarian();
+        $n      = PemetaanBarang::samakanKategori();
+
+        return redirect()->route('admin.penataan-kategori.index')
+            ->with('pesan', "$n barang dipindah ke kategori induk jenisnya. Backup: $backup.");
     }
 
     public function pulihkan(Request $request)

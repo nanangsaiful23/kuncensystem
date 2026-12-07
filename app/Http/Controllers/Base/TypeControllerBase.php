@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Base;
 
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 
 use App\Models\Type;
 
@@ -71,6 +72,12 @@ trait TypeControllerBase
 
         $type = Type::find($type_id);
         $type->update($data);
+
+        // Barang ikut kategori induk jenisnya: bila kategori jenis diganti,
+        // barang-barang berjenis ini ikut pindah (termasuk nonaktif/terhapus).
+        if ($type->wasChanged('category_id') && $type->category_id) {
+            DB::table('goods')->where('type_id', $type->id)->update(['category_id' => $type->category_id]);
+        }
 
         return $type;
     }

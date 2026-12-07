@@ -274,6 +274,9 @@ Route::group(['prefix' => 'penataan-kategori'], function () {
 	Route::post('/terapkan', 'PenataanKategoriController@terapkan')->name('penataan-kategori.terapkan')
 		->withoutMiddleware(\App\Http\Middleware\AtomicRequest::class);
 	Route::post('/pulihkan', 'PenataanKategoriController@pulihkan')->name('penataan-kategori.pulihkan');
+	// Kategori barang ikut kategori induk jenisnya (backup harian dibuat dulu)
+	Route::post('/samakan-kategori', 'PenataanKategoriController@samakanKategori')->name('penataan-kategori.samakan-kategori')
+		->withoutMiddleware(\App\Http\Middleware\AtomicRequest::class);
 	// Petakan jenis dengan klik (tanpa CSV); backup harian dibuat otomatis
 	Route::get('/klik', 'PenataanKategoriController@klik')->name('penataan-kategori.klik');
 	Route::post('/klik', 'PenataanKategoriController@simpanKlik')->name('penataan-kategori.klik.simpan')

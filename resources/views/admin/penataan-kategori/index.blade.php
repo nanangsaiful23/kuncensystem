@@ -59,9 +59,21 @@
         <a class="sdk-btn sdk-btn-prim" href="{{ route('admin.penataan-kategori.klik') }}"><i class="fa fa-mouse-pointer"></i> Buka Petakan Jenis</a>
     </div>
 
+    @if($jumlahBeda)
+        <div class="sdk-card" style="border-color:var(--warn)">
+            <h2>{{ number_format($jumlahBeda, 0, ',', '.') }} barang kategorinya belum ikut jenisnya</h2>
+            <p class="sdk-item-sub">Jenisnya sudah benar, tetapi kategori barangnya berbeda dengan kategori induk jenis (biasanya karena kategori induk jenis diubah belakangan). Termasuk barang nonaktif dan terhapus. Data dibackup dulu otomatis.</p>
+            <form method="POST" action="{{ route('admin.penataan-kategori.samakan-kategori') }}"
+                  onsubmit="return confirm('Pindahkan {{ $jumlahBeda }} barang ke kategori induk jenisnya?')">
+                {{ csrf_field() }}
+                <button type="submit" class="sdk-btn sdk-btn-ok"><i class="fa fa-check"></i> Samakan kategori barang dengan jenisnya</button>
+            </form>
+        </div>
+    @endif
+
     <div class="sdk-stats" style="grid-template-columns: repeat(2, 1fr)">
-        <div class="sdk-stat ok"><b>{{ number_format($jumlahPemetaan, 0, ',', '.') }}</b><small>barang punya usulan</small></div>
-        <div class="sdk-stat warn"><b>{{ number_format($jumlahTidak, 0, ',', '.') }}</b><small>barang tidak terpetakan</small></div>
+        <div class="sdk-stat ok"><b>{{ number_format($jumlahPemetaan, 0, ',', '.') }}</b><small>barang aktif punya usulan</small></div>
+        <div class="sdk-stat {{ $jumlahTidak ? 'warn' : 'ok' }}"><b>{{ number_format($jumlahTidak, 0, ',', '.') }}</b><small>barang aktif tidak terpetakan</small></div>
     </div>
 
     <div class="sdk-card">
