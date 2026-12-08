@@ -4,6 +4,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { kv } from './db.js';
 import { secret } from './native.js';
+import { isoLocal } from './util.js';
 
 export const API_PREFIX = '/api/pos/v1';
 
@@ -11,7 +12,7 @@ export const API_PREFIX = '/api/pos/v1';
 export class ApiError extends Error {
   constructor(kind, message, status = 0, data = null, detail = '') {
     super(message);
-    this.kind = kind; // network | timeout | device_unknown | device_inactive | invalid | rate | server | notfound | badresponse
+    this.kind = kind; // network | timeout | device_unknown | device_inactive | menu_off | no_owner | owner_inactive | invalid | rate | server | notfound | badresponse
     this.status = status;
     this.data = data;
     this.detail = detail;
@@ -34,6 +35,12 @@ function messageFor(status, data, path) {
   const code = data && typeof data === 'object' ? data.code : null;
   if (status === 401) {
     return new ApiError('device_unknown', 'Perangkat belum terdaftar di server (401). Pasang ulang HP dengan kode dari admin.', status, data);
+  }
+  if (status === 403 && code === 'menu_off') {
+    return new ApiError('menu_off', serverMsg || 'Menu ini tidak aktif untuk perangkat ini.', status, data);
+  }
+  if (code === 'no_owner' || code === 'owner_inactive') {
+    return new ApiError(code, serverMsg || 'HP ini belum ditautkan ke pegawai.', status, data);
   }
   if (status === 403) {
     if (code === 'device_inactive' || !path.startsWith('/login')) {
@@ -181,4 +188,6 @@ export const api = {
   transactions: (list) => request('POST', '/transactions', { data: { transactions: list }, timeout: 60000 }),
   cancelled: (since) => request('GET', '/transactions/cancelled', { query: { since }, timeout: 30000 }),
   changed: (since) => request('GET', '/transactions/changed', { query: { since }, timeout: 60000 }),
+  absen: (logs) => request('POST', '/attendance', { data: { sent_at: isoLocal(), logs }, timeout: 20000 }),
+  absenToday: () => request('GET', '/attendance/today', { timeout: 15000 }),
 };

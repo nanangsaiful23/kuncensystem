@@ -8,6 +8,7 @@ import { esc, normalizeServer } from '../util.js';
 import { scan } from '../scanner.js';
 import { startMonitor, syncInfo, ping } from '../sync.js';
 import { loadCatalog, loadMembers } from '../catalog.js';
+import { hasMenu } from '../menu.js';
 
 export function pairView(root, { canCancel = false } = {}) {
   root.innerHTML = `
@@ -84,7 +85,9 @@ export function pairView(root, { canCancel = false } = {}) {
       toast(`Terpasang sebagai ${r.device.name} (${r.device.code})`, 'ok', 3500);
       startMonitor();
       ping(); // status sambungan langsung diperbarui (mis. dari "Ditolak" ke "Online")
-      if (oldServer === server && oldDevice && db.kv('catalogSince')) go('lock');
+      // HP absen (tanpa menu Kasir) tidak mengunduh data toko.
+      if (!hasMenu('kasir')) go('absen');
+      else if (oldServer === server && oldDevice && db.kv('catalogSince')) go('lock');
       else go('download');
     } catch (e) {
       b.done();

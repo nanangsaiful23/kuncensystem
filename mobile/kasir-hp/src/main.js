@@ -3,7 +3,7 @@
 import { App } from '@capacitor/app';
 import * as db from './db.js';
 import { getToken } from './api.js';
-import { loadCatalog, loadMembers, goodsCount } from './catalog.js';
+import { loadCatalog, loadMembers } from './catalog.js';
 import { startMonitor, refreshCounts, pruneOldSales } from './sync.js';
 import { printer, isNative } from './native.js';
 import { register, go, currentView } from './router.js';
@@ -19,6 +19,9 @@ import { bayarView } from './views/bayar.js';
 import { selesaiView } from './views/selesai.js';
 import { riwayatView } from './views/riwayat.js';
 import { pengaturanView } from './views/pengaturan.js';
+import { absenView } from './views/absen.js';
+import { hasMenu, goHome, KASIR_VIEWS } from './menu.js';
+import { pruneAbsen } from './absen.js';
 
 register('pair', pairView);
 register('download', downloadView);
@@ -29,12 +32,14 @@ register('bayar', bayarView);
 register('selesai', selesaiView);
 register('riwayat', riwayatView);
 register('pengaturan', pengaturanView);
+register('absen', absenView);
 
 async function boot() {
   await db.openDb();
   await db.loadKv();
   await Promise.all([loadCatalog(), loadMembers()]);
   pruneOldSales().catch(() => {});
+  pruneAbsen().catch(() => {});
 
   const token = await getToken();
   if (!db.kv('server') || !token) {
@@ -43,10 +48,22 @@ async function boot() {
   }
   startMonitor();
   refreshCounts();
-  connectSavedPrinter();
-  if (!goodsCount() && !db.kv('catalogSince')) go('download');
-  else go('lock');
+  if (hasMenu('kasir')) connectSavedPrinter();
+  goHome();
 }
+
+// Admin mengubah menu perangkat ini (Kasir / Absen): pindah ke layar yang sesuai.
+bus.on('device', () => {
+  const cur = currentView();
+  if (!cur) return;
+  if (KASIR_VIEWS.includes(cur.name) && !hasMenu('kasir')) {
+    toast('Menu Kasir dimatikan admin untuk perangkat ini.', 'warn', 4000);
+    goHome();
+  } else if (cur.name === 'absen' && !hasMenu('absen')) {
+    toast('Menu Absen dimatikan admin untuk perangkat ini.', 'warn', 4000);
+    goHome();
+  }
+});
 
 /** Sambungkan printer yang sudah dipilih (diam-diam, tidak mengganggu bila gagal). */
 export function connectSavedPrinter() {

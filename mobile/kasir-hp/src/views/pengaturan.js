@@ -10,11 +10,12 @@ import { printer } from '../native.js';
 import { printTest } from '../sales.js';
 import { mountStatus, CONN_LABEL } from '../status.js';
 import { bus } from '../bus.js';
+import { hasMenu, menus, owner } from '../menu.js';
 
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.1.0';
 
 export function pengaturanView(root) {
-  const backTo = session.cashier ? 'kasir' : goodsCount() ? 'lock' : 'download';
+  const backTo = !hasMenu('kasir') ? 'absen' : session.cashier ? 'kasir' : goodsCount() ? 'lock' : 'download';
 
   root.innerHTML = `
   <div class="screen">
@@ -60,6 +61,8 @@ export function pengaturanView(root) {
         <div class="row-between"><span>Alamat server</span><b class="wrap-any">${esc(db.kv('server') || '-')}</b></div>
         <div class="row-between"><span>Kode perangkat</span><b>${esc(d.code || '-')}</b></div>
         <div class="row-between"><span>Nama perangkat</span><span>${esc(d.name || '-')}</span></div>
+        <div class="row-between"><span>Menu</span><span>${esc(menus().map((m) => (m === 'kasir' ? 'Kasir' : m === 'absen' ? 'Absen' : m)).join(', ') || '-')}</span></div>
+        ${hasMenu('absen') ? `<div class="row-between"><span>Pemilik HP</span><span>${esc((owner() || {}).name || 'belum dipilih admin')}</span></div>` : ''}
         <div class="row-between"><span>Dicek</span><span>${conn.checkedAt ? ago(conn.checkedAt) : '-'}</span></div>
         ${conn.state !== 'online' && conn.error && !testResult ? `<div class="alert a-red">${esc(conn.error)}</div>` : ''}
         ${result}
@@ -145,12 +148,16 @@ export function pengaturanView(root) {
 
   // Bagian yang berubah sendiri (sambungan, sinkron, printer) digambar ulang terpisah
   // supaya isian struk yang sedang diketik tidak hilang.
-  $('#body').innerHTML = `<div id="s-conn"></div><div id="s-sync"></div><div id="s-printer"></div>
-    <div id="s-receipt">${receiptSection()}</div><div id="s-cashier"></div><div id="s-device">${deviceSection()}</div>`;
+  // Perangkat tanpa menu Kasir (HP absen): hanya sambungan & perangkat.
+  const kasir = hasMenu('kasir');
+  $('#body').innerHTML = kasir
+    ? `<div id="s-conn"></div><div id="s-sync"></div><div id="s-printer"></div>
+    <div id="s-receipt">${receiptSection()}</div><div id="s-cashier"></div><div id="s-device">${deviceSection()}</div>`
+    : `<div id="s-conn"></div><div id="s-device">${deviceSection()}</div>`;
   const renderConn = () => ($('#s-conn').innerHTML = connSection());
-  const renderSync = () => ($('#s-sync').innerHTML = syncSection());
-  const renderPrinter = () => ($('#s-printer').innerHTML = printerSection());
-  const renderCashiers = async () => ($('#s-cashier').innerHTML = await cashierSection());
+  const renderSync = () => kasir && ($('#s-sync').innerHTML = syncSection());
+  const renderPrinter = () => kasir && ($('#s-printer').innerHTML = printerSection());
+  const renderCashiers = async () => kasir && ($('#s-cashier').innerHTML = await cashierSection());
   async function render() {
     renderConn();
     renderSync();
