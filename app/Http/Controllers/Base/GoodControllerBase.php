@@ -181,18 +181,7 @@ trait GoodControllerBase
      */
     public function searchByKeywordGoodBase($query)
     {
-        $like  = '%' . addcslashes((string) $query, '%_\\') . '%';
-        $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->select('goods.*')
-                     ->where(function ($q) use ($like) {
-                         $q->where('goods.code', 'like', $like)
-                           ->orWhere('goods.name', 'like', $like)
-                           ->orWhere('types.name', 'like', $like);
-                     })
-                     ->orderBy('goods.name')
-                     ->with(['category', 'brand', 'type', 'good_units.unit'])
-                     ->limit(100)
-                     ->get();
+        $goods = $this->goodsByPencarian($query, ['category', 'brand', 'type', 'good_units.unit']);
 
         // Satuan dasar diambil dari good_units yang sudah dimuat (tanpa query lagi).
         foreach ($goods as $good) {
@@ -293,24 +282,37 @@ trait GoodControllerBase
                  ->values();
     }
 
+    /**
+     * Barang hasil PencarianBarang (sama dengan halaman Cari Barang): tiap kata
+     * dicari di jenis/nama/merek dengan urutan bebas ("wajan sp" menemukan jenis
+     * Wajan bernama "SP 14"), barcode persis di atas, lalu urut nama alami
+     * (SP 14, 16, 26). Barang discontinue tetap ikut seperti pencarian lama.
+     */
+    private function goodsByPencarian($query, array $with)
+    {
+        $ids = array_column(
+            app(\App\Services\PencarianBarang::class)->cari((string) $query, 100, true, true)['barang'],
+            'id'
+        );
+        if (!$ids)
+            return new \Illuminate\Database\Eloquent\Collection();
+
+        $urutan = array_flip($ids);
+
+        return Good::whereIntegerInRaw('id', $ids)
+                   ->with($with)
+                   ->get()
+                   ->sortBy(fn ($good) => $urutan[$good->id])
+                   ->values();
+    }
+
     public function searchByKeywordGoodUnitGoodBase($query)
     {
         // Dibatasi dan relasinya dimuat sekaligus: sebelumnya kata umum (mis. "air")
         // mengambil semua barang yang cocok lalu menjalankan query tambahan per
         // barang dan per satuan (ratusan-ribuan query) dan mengirim JSON besar
         // lewat internet toko yang lambat.
-        $like  = '%' . $query . '%';
-        $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->select('goods.*')
-                     ->where(function ($q) use ($like) {
-                         $q->where('goods.code', 'like', $like)
-                           ->orWhere('goods.name', 'like', $like)
-                           ->orWhere('types.name', 'like', $like);
-                     })
-                     ->with(['type', 'good_units.unit'])
-                     ->orderBy('goods.name')
-                     ->limit(100)
-                     ->get();
+        $goods = $this->goodsByPencarian($query, ['type', 'good_units.unit']);
 
         $units = [];
         foreach($goods as $good)

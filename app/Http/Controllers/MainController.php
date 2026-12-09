@@ -17,14 +17,14 @@ class MainController extends Controller
     /**
      * Halaman CARI BARANG. Memakai PencarianBarang (sama dengan chatbot): urutan
      * kata bebas, jenis/merek ikut dicari, satuan disamakan, salah ketik kecil
-     * masih ketemu. Hasil diurutkan dari yang paling cocok; barang discontinue
-     * tidak ditampilkan.
+     * masih ketemu. Hasil diurutkan dari yang paling cocok, lalu menurut nama
+     * (Wajan SP 14, 16, 26 berurutan); barang discontinue tidak ditampilkan.
      */
     public function search($query, PencarianBarang $pencarian)
     {
         $default['page_name'] = 'CARI BARANG';
 
-        $hasil = $pencarian->cari((string) $query, 100);
+        $hasil = $pencarian->cari((string) $query, 100, false, true);
         $cocok = array_column($hasil['barang'], 'cocok', 'id');   // id barang => tepat/mirip/sebagian
         $kataDiabaikan = $hasil['kata_diabaikan'];
 
