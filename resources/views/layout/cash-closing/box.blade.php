@@ -46,6 +46,8 @@
   .tk-table tr.tk-jumlah td { border-top: 2px solid #ddd; }
   .tk-laci-luar { flex: 1 1 280px; max-width: 440px; border: 1px dashed #d9b36c; border-radius: 6px; padding: 12px; background: #fcf8e3; margin-top: 12px; }
   .tk-laci-luar ul { margin: 6px 0 0 16px; padding: 0; font-size: 13px; }
+  .tk-nota-batal { max-width: 600px; border: 1px dashed #9fb7cf; border-radius: 6px; padding: 10px 12px; background: #f4f8fb; margin-top: 12px; }
+  .tk-nota-batal ul { margin: 6px 0 0 16px; padding: 0; font-size: 13px; }
 </style>
 
 @php
@@ -169,6 +171,7 @@
            ada jurnal yang dibuat/diubah setelah tutup kasir. Selisih resmi di atas tetap dari saat tutup kasir.</p>
       @endif
       @include('layout.cash-closing.cek-laci', ['cl' => $cl, 'tkAdmin' => $tk['role'] === 'admin'])
+      @include('layout.cash-closing.nota-batal', ['cl' => $cl, 'tkAdmin' => $tk['role'] === 'admin'])
     @endif
     @if(! empty($tk['cek']))
       @php $ck = $tk['cek']; @endphp
@@ -287,6 +290,8 @@
                     @if(! empty($r['p']['retur']))<div class="tk-muted">+ uang retur dari distributor {{ showRupiah($r['p']['retur']) }}</div>@endif
                     @if($r['p']['biaya'])<div class="tk-muted">&minus; biaya lain {{ showRupiah($r['p']['biaya']) }}</div>@endif
                     @if(! empty($r['p']['loading']))<div class="tk-muted">&minus; loading barang cash {{ showRupiah($r['p']['loading']) }}</div>@endif
+                    @php $rBatal = collect($tk['cekLaci']['batal'] ?? [])->where('key', $r['key']); @endphp
+                    @if($rBatal->isNotEmpty())<div class="tk-muted">({{ $rBatal->count() }} nota dibatalkan, {{ showRupiah(abs($rBatal->sum('nominal'))) }}, tidak dihitung)</div>@endif
                   @endif
                 </td>
                 <td class="num">{{ $r['p'] ? showRupiah($r['p']['total']) : ($r['tetap'] ? showRupiah(0) : '–') }}</td>
@@ -326,6 +331,7 @@
           </div>
         @endif
       @endforeach
+      @include('layout.cash-closing.nota-batal', ['cl' => $cl, 'tkAdmin' => $tkAdmin])
 
       <table class="tk-table tk-totals">
         @if($cl['bisaDicek'])

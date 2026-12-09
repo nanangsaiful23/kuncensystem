@@ -301,6 +301,7 @@ class TutupKasir
      * - transaction/retur : jurnal penjualan & retur kasir dibanding jumlah penjualan per laci
      * - box/pulsa/piutang/..._transaction, other_payment : tanpa penginput atau kasirnya tidak ikut dihitung
      * - good_loading, good_loading_rounding : loading belum dipilih lacinya
+     * - nota yang dijual & dibatalkan hari ini: dihitung bersama penjualan, dicatat di 'batal' (info, bukan beda)
      * - lainnya (jurnal manual, cash_adjustment/cash_draw lama, piutang, dll.) : selalu di luar laci
      * Jurnal selisih & penarikan tutup kasir tanggal ini sendiri tidak dihitung.
      *
@@ -308,6 +309,7 @@ class TutupKasir
      * @param  CashClosing|null  $closing  tutup kasir tanggal ini kalau sudah ditutup
      * @return array{bisaDicek:bool, jumlah:?float, saldo:float, selisih:?float, cocok:bool,
      *               luar:list<array{jenis:string, id:?int, teks:string, nominal:float, url:?string}>,
+     *               batal:list<array{transaksi:int, jurnal:int, key:?string, nama:?string, status:string, url:string, jurnal_url:string, nominal:float}>,
      *               keluar:float, masuk:float, belumKetemu:float}
      */
     public static function cekJumlahLaci(string $date, array $laci, float $saldo, ?CashClosing $closing = null, ?array $panduan = null): array
@@ -334,6 +336,7 @@ class TutupKasir
         }
 
         $luar = [];
+        $batal = [];
         $jurnalPenjualan = 0.0;
         if ($kas !== null) {
             $loadingLaci = [];
@@ -351,6 +354,7 @@ class TutupKasir
                 ->where(fn ($q) => $q->where('debit_account_id', $kas->id)->orWhere('credit_account_id', $kas->id))
                 ->orderBy('journal_date')->orderBy('id')
                 ->get();
+            $notaBatal = self::notaBatalHariIni($jurnal, $date, $loadingLaci);
             $pembuat = Journal::punyaKolomPembuat();
             $milikTutupKasir = $closing ? array_filter([$closing->adjustment_journal_id, $closing->draw_journal_id]) : [];
 
@@ -361,6 +365,15 @@ class TutupKasir
                 }
                 $hariIni = $j->journal_date === $date;
                 $penginput = $pembuat && $j->created_by_role !== null ? $j->created_by_role . ':' . $j->created_by_id : null;
+
+                // Nota yang dijual & dibatalkan (double/hapus) hari ini: jurnal batalnya
+                // menghapus jurnal penjualan nota itu, jadi dihitung bersama penjualan
+                // dan ditampilkan sebagai info "Nota dibatalkan hari ini", bukan peringatan.
+                if (isset($notaBatal[$j->id])) {
+                    $jurnalPenjualan += $net;
+                    $batal[] = $notaBatal[$j->id] + ['nominal' => $net];
+                    continue;
+                }
 
                 // Penjualan & retur kasir (jurnal harian tanpa type_id): dibandingkan totalnya di bawah.
                 $jurnalJual = ($j->type === 'transaction' && $j->type_id === null && $j->debit_account_id == $kas->id)
@@ -451,10 +464,61 @@ class TutupKasir
             'selisih'     => $selisih,
             'cocok'       => $bisaDicek && abs($selisih) < 0.01,
             'luar'        => $luar,
+            'batal'       => $batal,
             'keluar'      => $keluar,
             'masuk'       => $masuk,
             'belumKetemu' => $bisaDicek ? round($selisih - $keluar - $masuk, 2) : 0.0,
         ];
+    }
+
+    /**
+     * Jurnal batal nota (Batal/Double atau hapus transaksi) tanggal ini yang notanya
+     * juga dijual tanggal ini dan uangnya cash. Jurnal penjualan nota itu masih ada
+     * di jurnal penjualan harian, jadi keduanya saling menghapus dan tidak mengubah
+     * laci mana pun. Loading batal yang sudah dipilih lacinya tidak ikut (sudah
+     * dihitung di laci itu).
+     *
+     * @return array<int, array{transaksi:int, jurnal:int, key:?string, nama:?string, status:string, url:string, jurnal_url:string}>
+     *         kunci: ID jurnal
+     */
+    private static function notaBatalHariIni(\Illuminate\Support\Collection $jurnal, string $date, array $loadingLaci): array
+    {
+        $calon = [];
+        foreach ($jurnal as $j) {
+            if ($j->journal_date === $date && $j->type === 'good_loading'
+                && preg_match('/^Loading (reverse|delete) transaction ID (\d+)/', (string) $j->name, $m)
+                && (($loadingLaci[$j->id] ?? null) === null || $loadingLaci[$j->id] === '')) {
+                $calon[$j->id] = ['transaksi' => (int) $m[2], 'status' => $m[1]];
+            }
+        }
+        if (! $calon) {
+            return [];
+        }
+
+        $trx = DB::table('transactions')
+            ->whereIn('id', array_unique(array_column($calon, 'transaksi')))
+            ->get(['id', 'role', 'role_id', 'payment', 'created_at'])
+            ->keyBy('id');
+
+        $hasil = [];
+        foreach ($calon as $jurnalId => $c) {
+            $t = $trx[$c['transaksi']] ?? null;
+            if ($t === null || $t->payment !== 'cash' || substr((string) $t->created_at, 0, 10) !== $date) {
+                continue; // nota hari lain: uangnya memang keluar dari laci hari ini
+            }
+            $key = $t->role_id !== null ? $t->role . ':' . $t->role_id : null;
+            $hasil[$jurnalId] = [
+                'transaksi'  => (int) $t->id,
+                'jurnal'     => (int) $jurnalId,
+                'key'        => $key,
+                'nama'       => $key !== null ? self::namaLaci($key) : null,
+                'status'     => $c['status'] === 'delete' ? 'dihapus' : 'ditandai double/tidak valid',
+                'url'        => 'admin/transaction/' . $t->id . '/detail',
+                'jurnal_url' => 'admin/journal/all/good_loading/' . $date . '/' . $date . '/id/asc/50',
+            ];
+        }
+
+        return $hasil;
     }
 
     /**

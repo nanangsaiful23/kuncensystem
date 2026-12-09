@@ -208,6 +208,68 @@ class TutupKasirLaciTest extends StockTestCase
         $this->assertStringContainsString('Laci Kasir M: uang fisik Rp8,210,000.00, perkiraan Rp8,318,000.00 (kurang Rp108,000.00)', implode("\n", array_column($kas['rincian'], 'teks')));
     }
 
+    /** Batal/Double nota cash seperti undoTransaction(): loading otomatis tanpa laci + jurnal kredit 1111 ber-type_id. */
+    private function batalNota(int $transaksiId, float $uang, string $status = 'reverse'): int
+    {
+        DB::table('transactions')->where('id', $transaksiId)->update(['type' => $status === 'delete' ? 'deleted' : 'not valid']);
+        $loadingId = DB::table('good_loadings')->insertGetId([
+            'role' => 'admin', 'role_id' => $this->owner->id, 'checker' => 'Created by system', 'loading_date' => $this->today,
+            'distributor_id' => 1, 'total_item_price' => $uang, 'note' => 'Reverse transaction id ' . $transaksiId, 'payment' => 'cash',
+        ]);
+
+        return DB::table('journals')->insertGetId([
+            'type' => 'good_loading', 'type_id' => $loadingId, 'journal_date' => $this->today,
+            'name' => 'Loading ' . $status . ' transaction ID ' . $transaksiId . ' (loading ID ' . $loadingId . ')',
+            'debit_account_id' => $this->acc['4101'], 'debit' => $uang, 'credit_account_id' => $this->acc['1111'], 'credit' => $uang,
+        ]);
+    }
+
+    public function test_nota_dijual_dan_dibatalkan_hari_ini_tampil_sebagai_info_bukan_belum_dialokasikan(): void
+    {
+        $this->kemarin();
+        $this->hariIni($this->key($this->m));
+
+        // Kasir M menjual nota 507.000 cash, lalu nota itu ditandai double hari ini juga.
+        $nota = $this->jualCash($this->m->id, 507000, $this->today);
+        $this->jurnalPenjualan($this->today, 507000);
+        $jurnalBatal = $this->batalNota($nota, 507000);
+
+        $laci = collect(TutupKasir::daftarLaci($this->today))->keyBy('key');
+        $this->assertEquals(8318000, $laci[$this->key($this->m)]['perkiraan'], 'nota batal tidak mengubah laci Kasir M');
+
+        $cek = TutupKasir::cekJumlahLaci($this->today, $laci->values()->all(), TutupKasir::saldoKasDiTangan($this->today));
+        $this->assertTrue($cek['cocok']);
+        $this->assertSame([], $cek['luar'], 'tidak ada lagi +507.000 / -507.000 belum dialokasikan');
+        $this->assertCount(1, $cek['batal']);
+        $this->assertEquals([$nota, $jurnalBatal, $this->key($this->m), -507000], [
+            $cek['batal'][0]['transaksi'], $cek['batal'][0]['jurnal'], $cek['batal'][0]['key'], $cek['batal'][0]['nominal']]);
+
+        $this->resume()
+             ->assertDontSee('belum dialokasikan ke laci')
+             ->assertSee('1 nota dibatalkan, Rp507,000.00, tidak dihitung')
+             ->assertSee('Nota dibatalkan hari ini')
+             ->assertSee('Nota #' . $nota)
+             ->assertSee('ditandai double/tidak valid')
+             ->assertSee('jurnal #' . $jurnalBatal);
+
+        $this->tutupHariIni()->assertSessionHasNoErrors();
+        $this->resume()->assertSee('Nota dibatalkan hari ini')->assertDontSee('belum dialokasikan ke laci');
+    }
+
+    public function test_nota_hari_sebelumnya_dibatalkan_hari_ini_tetap_belum_dialokasikan(): void
+    {
+        $this->kemarin();
+        $this->hariIni($this->key($this->m));
+
+        $notaKemarin = DB::table('transactions')->where('role_id', $this->al->id)->whereDate('created_at', $this->yesterday)->value('id');
+        $this->batalNota($notaKemarin, 50000);
+
+        $laci = collect(TutupKasir::daftarLaci($this->today))->keyBy('key');
+        $cek = TutupKasir::cekJumlahLaci($this->today, $laci->values()->all(), TutupKasir::saldoKasDiTangan($this->today));
+        $this->assertSame([], $cek['batal']);
+        $this->assertEquals([-50000], array_column($cek['luar'], 'nominal'), 'uangnya keluar dari laci hari ini, laci belum dipilih');
+    }
+
     public function test_loading_cash_tanpa_laci_tampil_belum_dialokasikan_dan_peringatan(): void
     {
         $this->kemarin();
