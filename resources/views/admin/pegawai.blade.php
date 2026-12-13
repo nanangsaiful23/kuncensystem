@@ -26,7 +26,8 @@
 <div class="pg-wrap">
   <h3 style="margin-top:0">Pegawai</h3>
   <p>Semua pegawai toko. <b>Kasir</b> bisa login kasir (web, Kasir HP, Kasir PC) dengan email &amp; password.
-     <b>Non-kasir</b> (gudang, sopir, dll.) tidak bisa login kasir; cukup nama, nanti dipakai untuk absen dari HP masing-masing.</p>
+     <b>Non-kasir</b> (gudang, sopir, dll.) tidak bisa login kasir; cukup nama, nanti dipakai untuk absen dari HP masing-masing.
+     Setiap pegawai terikat ke satu <b>toko</b>; kasir hanya bisa berjualan di toko itu.</p>
 
   @if(session('pegawai_ok'))
     <div class="alert alert-success">{{ session('pegawai_ok') }}</div>
@@ -47,12 +48,13 @@
     <div class="pg-scroll">
     <table class="pg-table">
       <thead>
-        <tr><th>Nama</th><th>Jenis</th><th>Login kasir</th><th>HP pribadi</th><th>Status</th><th></th></tr>
+        <tr><th>Nama</th><th>Toko</th><th>Jenis</th><th>Login kasir</th><th>HP pribadi</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         @forelse($pegawai as $p)
           <tr class="{{ $p->is_active ? '' : 'pg-row-off' }}">
             <td><b>{{ $p->name }}</b></td>
+            <td>{{ $namaToko[$p->store_id] ?? '-' }}</td>
             <td><span class="pg-badge {{ $p->isKasir() ? 'pg-kasir' : 'pg-non' }}">{{ \App\Cashier::JENIS[$p->jenis] ?? $p->jenis }}</span></td>
             <td>{{ $p->email ?: '-' }}</td>
             <td>
@@ -73,12 +75,12 @@
             </td>
           </tr>
           <tr id="pg-edit-{{ $p->id }}" class="pg-edit" style="{{ old('_pegawai') == $p->id ? '' : 'display:none' }}">
-            <td colspan="6">
+            <td colspan="7">
               @include('admin.pegawai-form', ['p' => $p, 'action' => route('admin.pegawai.update', $p), 'tombol' => 'Simpan'])
             </td>
           </tr>
         @empty
-          <tr><td colspan="6" class="pg-muted">Belum ada pegawai.</td></tr>
+          <tr><td colspan="7" class="pg-muted">Belum ada pegawai.</td></tr>
         @endforelse
       </tbody>
     </table>

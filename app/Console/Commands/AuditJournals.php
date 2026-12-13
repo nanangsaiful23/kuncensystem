@@ -69,7 +69,8 @@ class AuditJournals extends Command
     {
         $bad = 0;
         Good::query()->chunkById(500, function ($goods) use (&$bad) {
-            $counters = StockService::countersMany($goods->pluck('id')->all());
+            // goods.last_stock = cache stok toko 1 (multi-toko tahap 3b).
+            $counters = StockService::countersMany($goods->pluck('id')->all(), \App\Services\TokoAktif::BAWAAN);
             foreach ($goods as $good) {
                 if (round((float) $good->last_stock, 2) != $counters[$good->id]['last_stock']) {
                     $bad++;

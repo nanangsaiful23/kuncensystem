@@ -62,7 +62,7 @@ class ReconciliationController extends Controller
         }
 
         foreach ($goodIds as $goodId) {
-            StockService::sync($goodId);
+            StockService::sync($goodId, null, \App\Services\TokoAktif::BAWAAN); // sama dengan CekKecocokan::cekStok()
         }
         $check = CekKecocokan::cekUlang($check, 'admin', \Auth::user()->id);
 

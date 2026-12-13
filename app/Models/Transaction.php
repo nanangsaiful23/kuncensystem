@@ -34,11 +34,16 @@ class Transaction extends Model
     
     protected static function booted(): void
     {
+        // Multi-toko: dokumen baru milik toko aktif (App\Services\TokoAktif), kecuali diisi sendiri.
+        static::creating(function (self $model) {
+            $model->store_id = $model->store_id ?: tokoAktif();
+        });
+
         // Deleting or restoring the whole document changes the stock of
         // every good in it (see StockService).
         $sync = function (self $model, string $aksi) {
             foreach ($model->details()->withTrashed()->pluck('good_unit_id')->unique() as $goodUnitId) {
-                \App\Services\StockService::queueGoodUnit($goodUnitId, ['aksi' => $aksi, 'transaction_id' => (int) $model->id]);
+                \App\Services\StockService::queueGoodUnit($goodUnitId, ['aksi' => $aksi, 'transaction_id' => (int) $model->id], (int) $model->store_id);
             }
         };
 

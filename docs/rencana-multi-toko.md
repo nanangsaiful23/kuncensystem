@@ -120,7 +120,16 @@ Prinsipnya: tidak ada yang dipindah diam-diam. Semua bisa dilihat sebelum, dicek
 - MySQL lokal: XAMPP `C:\xamppnew7`. PHP: `C:\php84\php`. Produksi tidak punya terminal (pakai phpMyAdmin/halaman admin).
 
 ## Langkah berikutnya
-- Tahap 3a sebagian selesai (13 Des): model `Store`, `App\Services\TokoAktif` (helper `tokoAktif()`), dan pilihan toko di header admin. Admin dengan `store_id` kosong bisa berpindah toko, sedangkan admin yang terikat hanya melihat tokonya.
-- Sisa 3a: isian toko di halaman Pegawai (kasir) dan Kasir HP (perangkat), serta isian toko untuk akun admin/supervisor.
-- Lalu 3b: `StockService` per toko.
+- **Tahap 3a selesai (13 Des):** model `Store`, `App\Services\TokoAktif` (helper `tokoAktif()`), pilihan toko di header admin, dan isian toko di:
+  - Pengaturan > **Pegawai**: setiap pegawai (kasir dan non-kasir) wajib memilih toko (`cashiers.store_id`). Kasir hanya berjualan di toko itu.
+  - Pengaturan > **Kasir HP**: setiap perangkat wajib terikat ke satu toko (`pos_devices.store_id`), terlihat di kolom Toko. Kalau toko perangkat diganti, transaksi yang belum terkirim ikut masuk ke toko baru.
+  - Pengaturan > **Akun Admin** (halaman baru, hanya superadmin): toko tiap akun admin (`admins.store_id`). "Semua toko" = bisa berpindah toko di header; "Hanya toko X" = hanya melihat toko itu. Nama, email, dan role akun belum diatur di halaman ini.
+- **Tahap 3b dimulai (13 Des):**
+  - Transaksi dan loading baru menyimpan toko aktif (`store_id`); detailnya menyalin toko induk (event model).
+  - `StockService` menghitung per toko (`history()`, `stock()`, `counters()`, `countersMany()`, `sync()` mendapat parameter toko; tanpa parameter = toko aktif) dan mengisi `good_stocks`. Antrean hitung ulang per toko+barang. Ganti satuan dasar menghitung ulang semua toko.
+  - `goods.total_loading / total_transaction / last_stock` tetap diisi untuk **toko 1** selama kode lama masih membacanya. Karena itu Cek Kecocokan, `stock:sync`, dan audit jurnal sementara memeriksa toko 1 saja.
+  - Catatan stok minus (`stock_minus_logs`) per toko.
+  - Tes: `tests/Feature/Stock/MultiTokoAkunTest.php` dan `MultiTokoStokTest.php`. Tes cabang ini memakai DB **`kuncen_multitoko_test`** (diatur di `phpunit.xml`), dan `StockTestCase` menjalankan migrasi multi-toko di DB tes itu, supaya `kuncen_test` milik `main` tidak berubah.
+- **Sisa 3b:** jurnal dengan `store_id`; halaman yang membaca `goods.last_stock` (daftar barang, kasir web, laporan, stok opname, sidak) pindah ke `good_stocks` toko aktif; `last_loading` / `last_transaction` di `good_stocks` belum diisi; isi awal `good_stocks` toko 2 (sekarang baris dibuat saat barang pertama kali bergerak di toko itu).
+- Lalu 3c: harga per toko.
 - Menunggu ekspor SQL database NTN dan jadigrosir dari phpMyAdmin (disiapkan user). Jangan login ke halaman admin produksi.

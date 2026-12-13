@@ -34,7 +34,8 @@ class SyncStock extends Command
         $query->chunkById(500, function ($goods) use ($dry, &$rows, &$checked) {
             foreach ($goods as $good) {
                 $checked++;
-                $new = StockService::counters($good);
+                // goods.* = cache stok toko 1 (sync() ikut memperbarui good_stocks toko 1).
+                $new = StockService::counters($good, \App\Services\TokoAktif::BAWAAN);
                 $old = round((float) $good->last_stock, 2);
 
                 if ($old == $new['last_stock']
@@ -46,7 +47,7 @@ class SyncStock extends Command
                 $rows[] = [$good->id, mb_strimwidth($good->name, 0, 40, '…'), $old, $new['last_stock'], round($new['last_stock'] - $old, 2)];
 
                 if (! $dry) {
-                    StockService::sync($good->id);
+                    StockService::sync($good->id, null, \App\Services\TokoAktif::BAWAAN);
                 }
             }
         });

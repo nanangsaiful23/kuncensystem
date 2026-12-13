@@ -19,4 +19,16 @@ class Store extends Model
     {
         return static::where('is_active', true)->orderBy('id')->get();
     }
+
+    /** Nama semua toko (termasuk yang nonaktif) per id, untuk kolom "Toko" di daftar. */
+    public static function namaPerId(): array
+    {
+        return static::orderBy('id')->pluck('name', 'id')->all();
+    }
+
+    /** Aturan validasi: id toko yang aktif. */
+    public static function aturanAktif(): \Illuminate\Validation\Rules\Exists
+    {
+        return \Illuminate\Validation\Rule::exists('stores', 'id')->where('is_active', 1);
+    }
 }

@@ -21,6 +21,13 @@ use Illuminate\Support\Facades\DB;
  * every change instead of being incremented by hand, so they can no longer
  * drift away from getStock().
  *
+ * Multi-toko (tahap 3b): stok dihitung per toko. Detail loading/transaksi
+ * menyimpan store_id (disalin dari induknya), jadi history() cukup menyaring
+ * store_id di tabel detail. Hasil hitungan disimpan di good_stocks per toko.
+ * goods.total_loading / total_transaction / last_stock tetap diisi untuk
+ * toko 1 (NTN) selama kode lama masih membacanya (dihapus di tahap 3f).
+ * Tanpa $storeId dipakai toko aktif (App\Services\TokoAktif).
+ *
  * Every recalculation also keeps App\Models\StockMinusLog up to date: when a
  * good goes below zero, the action and account that caused it are stored.
  * The cause is taken when the good is queued (the model events pass a hint
@@ -29,10 +36,10 @@ use Illuminate\Support\Facades\DB;
  */
 class StockService
 {
-    /** @var array<int, true> goods waiting to be recalculated */
+    /** @var array<string, array{int, int}> goods waiting to be recalculated, key "store:good" => [store, good] */
     private static array $queue = [];
 
-    /** @var array<int, array> cause of the change, per queued good */
+    /** @var array<string, array> cause of the change, per queued "store:good" */
     private static array $sebab = [];
 
     /** Cause of the action that is running now (see denganSebab()). */
@@ -57,19 +64,21 @@ class StockService
     }
 
     /**
-     * Raw history in the smallest unit (real_quantity): [loaded, sold].
+     * Raw history in the smallest unit (real_quantity) of one store: [loaded, sold].
      */
-    public static function history(int $goodId): array
+    public static function history(int $goodId, ?int $storeId = null): array
     {
+        $storeId ??= TokoAktif::id();
+
         // Deleted loadings/transactions are few. Excluding them with a literal id
         // list lets MySQL read only the covering index of the detail table
-        // (idx_td_stock / idx_gld_stock) instead of joining the parent table once
-        // per detail row, which took seconds per good on a big history.
-        $deletedLoadings     = DB::table('good_loadings')->whereNotNull('deleted_at')->pluck('id')->all();
-        $deletedTransactions = DB::table('transactions')->whereNotNull('deleted_at')->pluck('id')->all();
+        // (idx_td_stock_toko / idx_gld_stock_toko) instead of joining the parent
+        // table once per detail row, which took seconds per good on a big history.
+        [$deletedLoadings, $deletedTransactions] = self::terhapus($storeId);
 
         $loaded = DB::table('good_loading_details')
             ->join('good_units', 'good_units.id', '=', 'good_loading_details.good_unit_id')
+            ->where('good_loading_details.store_id', $storeId)
             ->where('good_units.good_id', $goodId)
             ->whereNull('good_loading_details.deleted_at')
             ->tap(fn ($q) => self::kecuali($q, 'good_loading_details.good_loading_id', $deletedLoadings))
@@ -77,6 +86,7 @@ class StockService
 
         $sold = DB::table('transaction_details')
             ->join('good_units', 'good_units.id', '=', 'transaction_details.good_unit_id')
+            ->where('transaction_details.store_id', $storeId)
             ->where('good_units.good_id', $goodId)
             ->whereRaw("coalesce(transaction_details.type, '') <> 'retur'")
             ->whereNull('transaction_details.deleted_at')
@@ -84,6 +94,15 @@ class StockService
             ->sum('transaction_details.real_quantity');
 
         return [(float) $loaded, (float) $sold];
+    }
+
+    /** Id loading dan transaksi yang dihapus di toko ini: [loadings, transactions]. */
+    private static function terhapus(int $storeId): array
+    {
+        return [
+            DB::table('good_loadings')->where('store_id', $storeId)->whereNotNull('deleted_at')->pluck('id')->all(),
+            DB::table('transactions')->where('store_id', $storeId)->whereNotNull('deleted_at')->pluck('id')->all(),
+        ];
     }
 
     /**
@@ -115,17 +134,17 @@ class StockService
     }
 
     /** Stock in the smallest unit, same meaning as the old getStock(). */
-    public static function stock(Good $good): float
+    public static function stock(Good $good, ?int $storeId = null): float
     {
-        [$loaded, $sold] = self::history($good->id);
+        [$loaded, $sold] = self::history($good->id, $storeId);
 
         return round(($loaded - $sold) / self::smallestQuantity($good), 3);
     }
 
-    /** Counter values for the goods table, in the base unit. */
-    public static function counters(Good $good): array
+    /** Counter values for good_stocks (and the goods table for store 1), in the base unit. */
+    public static function counters(Good $good, ?int $storeId = null): array
     {
-        [$loaded, $sold] = self::history($good->id);
+        [$loaded, $sold] = self::history($good->id, $storeId);
         $base = self::baseQuantity($good);
 
         $totalLoading     = round($loaded / $base, 2);
@@ -146,20 +165,21 @@ class StockService
      * @param  int[]  $goodIds
      * @return array<int, array{total_loading: float, total_transaction: float, last_stock: float}>
      */
-    public static function countersMany(array $goodIds): array
+    public static function countersMany(array $goodIds, ?int $storeId = null): array
     {
         $goodIds = array_values(array_unique(array_map('intval', $goodIds)));
         if (! $goodIds) {
             return [];
         }
+        $storeId ??= TokoAktif::id();
 
-        $deletedLoadings     = DB::table('good_loadings')->whereNotNull('deleted_at')->pluck('id')->all();
-        $deletedTransactions = DB::table('transactions')->whereNotNull('deleted_at')->pluck('id')->all();
+        [$deletedLoadings, $deletedTransactions] = self::terhapus($storeId);
 
         $loaded = $sold = [];
         foreach (array_chunk($goodIds, 500) as $ids) {
             $loaded += DB::table('good_loading_details')
                 ->join('good_units', 'good_units.id', '=', 'good_loading_details.good_unit_id')
+                ->where('good_loading_details.store_id', $storeId)
                 ->whereIn('good_units.good_id', $ids)
                 ->whereNull('good_loading_details.deleted_at')
                 ->tap(fn ($q) => self::kecuali($q, 'good_loading_details.good_loading_id', $deletedLoadings))
@@ -169,6 +189,7 @@ class StockService
 
             $sold += DB::table('transaction_details')
                 ->join('good_units', 'good_units.id', '=', 'transaction_details.good_unit_id')
+                ->where('transaction_details.store_id', $storeId)
                 ->whereIn('good_units.good_id', $ids)
                 ->whereRaw("coalesce(transaction_details.type, '') <> 'retur'")
                 ->whereNull('transaction_details.deleted_at')
@@ -234,45 +255,72 @@ class StockService
     }
 
     /**
-     * Recalculate one good right now. Writes with the query builder so no
-     * model events fire. Returns [old counters, new counters].
+     * Recalculate one good of one store right now: good_stocks, and for store 1
+     * also the old goods columns. Writes with the query builder so no model
+     * events fire. Returns [old counters, new counters] of that store.
      */
-    public static function sync(int $goodId, ?array $sebab = null): ?array
+    public static function sync(int $goodId, ?array $sebab = null, ?int $storeId = null): ?array
     {
         $good = Good::withTrashed()->find($goodId);
 
         if ($good === null) {
             return null;
         }
+        $storeId ??= TokoAktif::id();
 
-        $old = [
-            'total_loading'     => round((float) $good->total_loading, 2),
-            'total_transaction' => round((float) $good->total_transaction, 2),
-            'last_stock'        => round((float) $good->last_stock, 2),
+        $angka = fn ($row) => [
+            'total_loading'     => round((float) $row->total_loading, 2),
+            'total_transaction' => round((float) $row->total_transaction, 2),
+            'last_stock'        => round((float) $row->last_stock, 2),
         ];
-        $new = self::counters($good);
+        $cache = DB::table('good_stocks')->where('store_id', $storeId)->where('good_id', $goodId)->first();
+        $old   = $cache ? $angka($cache) : ['total_loading' => 0.0, 'total_transaction' => 0.0, 'last_stock' => 0.0];
+        $new   = self::counters($good, $storeId);
 
-        if ($old != $new) {
+        if (! $cache) {
+            DB::table('good_stocks')->insert($new + ['store_id' => $storeId, 'good_id' => $goodId, 'created_at' => now(), 'updated_at' => now()]);
+        } elseif ($old != $new) {
+            DB::table('good_stocks')->where('id', $cache->id)->update($new + ['updated_at' => now()]);
+        }
+
+        // Kolom lama di goods = cache toko 1, selama kode lama masih membacanya.
+        if ($storeId === TokoAktif::BAWAAN && $angka($good) != $new) {
             DB::table('goods')->where('id', $goodId)->update($new);
         }
 
         if ($good->deleted_at === null) {
             // Called directly (sync stock button, artisan): a recalculation.
-            self::catatMinus($goodId, $new['last_stock'], $sebab ?? self::$konteks + ['aksi' => 'hitung_ulang']);
+            self::catatMinus($goodId, $new['last_stock'], $sebab ?? self::$konteks + ['aksi' => 'hitung_ulang'], $storeId);
         }
 
         return [$old, $new];
     }
 
+    /** sync() untuk semua toko aktif. */
+    public static function syncSemuaToko(int $goodId, ?array $sebab = null): void
+    {
+        foreach (self::semuaToko() as $storeId) {
+            self::sync($goodId, $sebab, $storeId);
+        }
+    }
+
+    /** @return int[] id toko aktif (toko 1 selalu ikut, karena kolom lama di goods milik toko 1) */
+    private static function semuaToko(): array
+    {
+        $ids = array_map('intval', DB::table('stores')->where('is_active', 1)->orderBy('id')->pluck('id')->all());
+
+        return array_values(array_unique(array_merge([TokoAktif::BAWAAN], $ids)));
+    }
+
     /** Logging must never break the stock recalculation itself. */
-    private static function catatMinus(int $goodId, float $stok, array $sebab): void
+    private static function catatMinus(int $goodId, float $stok, array $sebab, int $storeId): void
     {
         if (! StockMinusLog::tabelAda()) {
             return;
         }
 
         try {
-            StockMinusLog::perbarui($goodId, $stok, $sebab);
+            StockMinusLog::perbarui($goodId, $stok, $sebab, $storeId);
         } catch (\Throwable $e) {
             report($e);
         }
@@ -284,40 +332,50 @@ class StockService
      * means the sums see every committed row, so two cashiers selling the same
      * good at the same moment still end with the right stock.
      */
-    public static function queue(?int $goodId, array $petunjuk = []): void
+    public static function queue(?int $goodId, array $petunjuk = [], ?int $storeId = null): void
     {
         if (! $goodId) {
             return;
         }
+        $storeId = (int) ($storeId ?: TokoAktif::id());
+        $key     = $storeId . ':' . $goodId;
 
-        self::$queue[$goodId] = true;
+        self::$queue[$key] = [$storeId, $goodId];
 
         // Newer values win, older ones fill the gaps (a later queue from the
         // good's own saved event carries no transaction id).
         $baru = array_filter(self::$konteks + $petunjuk, fn ($v) => $v !== null && $v !== '');
-        self::$sebab[$goodId] = $baru + (self::$sebab[$goodId] ?? []);
+        self::$sebab[$key] = $baru + (self::$sebab[$key] ?? []);
 
         DB::afterCommit(fn () => self::flush());
     }
 
-    public static function queueGoodUnit(?int $goodUnitId, array $petunjuk = []): void
+    /** queue() untuk semua toko aktif, mis. satuan dasar barang berubah. */
+    public static function queueSemuaToko(?int $goodId, array $petunjuk = []): void
+    {
+        foreach ($goodId ? self::semuaToko() : [] as $storeId) {
+            self::queue($goodId, $petunjuk, $storeId);
+        }
+    }
+
+    public static function queueGoodUnit(?int $goodUnitId, array $petunjuk = [], ?int $storeId = null): void
     {
         if (! $goodUnitId) {
             return;
         }
 
-        self::queue(GoodUnit::withTrashed()->whereKey($goodUnitId)->value('good_id'), $petunjuk);
+        self::queue(GoodUnit::withTrashed()->whereKey($goodUnitId)->value('good_id'), $petunjuk, $storeId);
     }
 
     public static function flush(): void
     {
-        $ids = array_keys(self::$queue);
-        $sebab = self::$sebab;
+        $antrean = self::$queue;
+        $sebab   = self::$sebab;
         self::$queue = [];
         self::$sebab = [];
 
-        foreach ($ids as $id) {
-            self::sync($id, ($sebab[$id] ?? []) + ['aksi' => 'lainnya']);
+        foreach ($antrean as $key => [$storeId, $goodId]) {
+            self::sync($goodId, ($sebab[$key] ?? []) + ['aksi' => 'lainnya'], $storeId);
         }
     }
 }

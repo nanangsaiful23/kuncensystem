@@ -303,6 +303,10 @@ Route::post('pegawai', 'PegawaiController@store')->name('pegawai.store');
 Route::post('pegawai/{pegawai}/ubah', 'PegawaiController@update')->name('pegawai.update');
 Route::post('pegawai/{pegawai}/aktif', 'PegawaiController@toggle')->name('pegawai.toggle');
 
+// Akun Admin (superadmin): toko tiap akun admin (kosong = semua toko).
+Route::get('akun-admin', 'AkunAdminController@index')->name('akun-admin.index');
+Route::post('akun-admin/{admin}/toko', 'AkunAdminController@update')->name('akun-admin.update');
+
 Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::get('/', 'StockInspectionController@index')->name('sidak.index');
 	Route::post('/', 'StockInspectionController@store')->name('sidak.store');

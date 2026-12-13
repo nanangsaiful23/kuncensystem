@@ -87,9 +87,10 @@ class StockMinusLog extends Model
      *
      * @param  array  $sebab  ['aksi' => ..., 'transaction_id' => ?, 'good_loading_id' => ?, 'role' => ?, 'role_id' => ?]
      */
-    public static function perbarui(int $goodId, float $stok, array $sebab): void
+    public static function perbarui(int $goodId, float $stok, array $sebab, ?int $storeId = null): void
     {
-        $terbuka = self::where('good_id', $goodId)->whereNull('ended_at');
+        $storeId ??= tokoAktif();
+        $terbuka = self::where('store_id', $storeId)->where('good_id', $goodId)->whereNull('ended_at');
 
         if ($stok >= 0) {
             $terbuka->update(['ended_at' => now()]);
@@ -101,7 +102,7 @@ class StockMinusLog extends Model
         }
 
         [$role, $roleId, $nama] = ActionLog::pelaku($sebab['role'] ?? null, $sebab['role_id'] ?? null);
-        self::create([
+        $log = new self([
             'good_id'         => $goodId,
             'stock'           => $stok,
             'action'          => $sebab['aksi'] ?? 'lainnya',
@@ -112,6 +113,8 @@ class StockMinusLog extends Model
             'actor_name'      => $nama,
             'started_at'      => now(),
         ]);
+        $log->store_id = $storeId;
+        $log->save();
     }
 
     /**
@@ -119,8 +122,9 @@ class StockMinusLog extends Model
      *
      * @return Collection<int, self>  key = good_id
      */
-    public static function terbukaUntuk(array $goodIds): Collection
+    public static function terbukaUntuk(array $goodIds, ?int $storeId = null): Collection
     {
+        $storeId ??= tokoAktif();
         $goodIds = array_values(array_unique(array_map('intval', $goodIds)));
         if (! $goodIds || ! self::tabelAda()) {
             return collect();
@@ -129,7 +133,7 @@ class StockMinusLog extends Model
         // Per 500 id: MariaDB mengubah IN (...) berisi 1000 nilai atau lebih menjadi subquery.
         $hasil = collect();
         foreach (array_chunk($goodIds, 500) as $ids) {
-            $hasil = $hasil->merge(self::whereIn('good_id', $ids)->whereNull('ended_at')->orderBy('id')->get()->all());
+            $hasil = $hasil->merge(self::where('store_id', $storeId)->whereIn('good_id', $ids)->whereNull('ended_at')->orderBy('id')->get()->all());
         }
 
         return $hasil->unique('good_id')->keyBy('good_id');

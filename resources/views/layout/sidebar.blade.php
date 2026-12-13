@@ -464,6 +464,7 @@
         <li class="header">PENGATURAN</li>
         <li class="{{ Request::is('admin/hak-akses*') ? 'active' : '' }}"><a href="{{ route('admin.menu-akses.index') }}"><i class="fa fa-lock"></i> Hak Akses Menu</a></li>
         <li class="{{ Request::is('admin/pegawai*') ? 'active' : '' }}"><a href="{{ route('admin.pegawai.index') }}"><i class="fa fa-users"></i> Pegawai</a></li>
+        <li class="{{ Request::is('admin/akun-admin*') ? 'active' : '' }}"><a href="{{ route('admin.akun-admin.index') }}"><i class="fa fa-user-secret"></i> Akun Admin</a></li>
         <li class="{{ Request::is('admin/kasir-hp*') ? 'active' : '' }}"><a href="{{ route('admin.kasir-hp.index') }}"><i class="fa fa-mobile"></i> Kasir HP</a></li>
         <li class="{{ Request::is('admin/pengaturan-ai*') ? 'active' : '' }}"><a href="{{ route('admin.pengaturan-ai.index') }}"><i class="fa fa-magic"></i> Pengaturan AI</a></li>
       @endif

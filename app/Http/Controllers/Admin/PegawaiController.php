@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Cashier;
 use App\Http\Controllers\Controller;
+use App\Models\Store;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -11,6 +12,7 @@ use Illuminate\Validation\Rule;
 /**
  * Pengaturan > Pegawai: semua pegawai ada di tabel cashiers. Jenis 'kasir' bisa login
  * kasir (perlu email & password); 'non_kasir' (gudang, sopir, ...) hanya untuk absensi.
+ * Setiap pegawai terikat ke satu toko (cashiers.store_id); kasir hanya berjualan di toko itu.
  */
 class PegawaiController extends Controller
 {
@@ -37,7 +39,12 @@ class PegawaiController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.pegawai', ['kolomAda' => true, 'pegawai' => $pegawai]);
+        return view('admin.pegawai', [
+            'kolomAda' => true,
+            'pegawai'  => $pegawai,
+            'toko'     => Store::aktif(),
+            'namaToko' => Store::namaPerId(),
+        ]);
     }
 
     public function store(Request $request)
@@ -73,6 +80,8 @@ class PegawaiController extends Controller
         $data  = $request->validate([
             'name'     => 'required|string|max:255',
             'jenis'    => ['required', Rule::in(array_keys(Cashier::JENIS))],
+            // Toko tempat pegawai bekerja. Kasir hanya bisa berjualan di toko ini (TokoAktif).
+            'store_id' => ['required', 'integer', Store::aturanAktif()],
             'email'    => [
                 Rule::requiredIf($kasir), 'nullable', 'email', 'max:255',
                 Rule::unique('cashiers', 'email')->ignore($pegawai->id),
@@ -82,10 +91,13 @@ class PegawaiController extends Controller
             'email.required'    => 'Pegawai kasir butuh email untuk login kasir.',
             'email.unique'      => 'Email ini sudah dipakai pegawai lain.',
             'password.required' => 'Pegawai kasir butuh password untuk login kasir.',
+            'store_id.required' => 'Pilih toko tempat pegawai bekerja.',
+            'store_id.exists'   => 'Toko tidak ditemukan atau sudah nonaktif.',
         ]);
 
         $pegawai->name  = $data['name'];
         $pegawai->jenis = $data['jenis'];
+        $pegawai->store_id = (int) $data['store_id'];
         // Email non-kasir disimpan kalau diisi: kalau suatu saat dijadikan kasir lagi, tinggal ganti jenisnya.
         $pegawai->email = ($data['email'] ?? '') !== '' ? $data['email'] : null;
         if (($data['password'] ?? '') !== '') {

@@ -23,6 +23,7 @@ use Tests\TestCase;
 abstract class StockTestCase extends TestCase
 {
     use DatabaseTransactions;
+    use TabelMultiToko;
 
     private static bool $schemaLoaded = false;
     private static ?string $unavailable = null;
@@ -70,6 +71,9 @@ abstract class StockTestCase extends TestCase
             }
             self::$schemaLoaded = true;
         }
+
+        // Skema multi-toko (stores, store_id, good_stocks, ...).
+        $this->siapkanTabelMultiToko();
 
         parent::setUp();
 

@@ -6,13 +6,23 @@ use App\Cashier;
 use App\Http\Controllers\Controller;
 use App\Models\PosDevice;
 use App\Models\PosSyncReject;
+use App\Models\Store;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Pengaturan > Kasir HP: daftar HP kasir, kode pasang, dan transaksi HP yang ditolak. */
+/**
+ * Pengaturan > Kasir HP: daftar HP kasir, kode pasang, dan transaksi HP yang ditolak.
+ * Setiap perangkat terikat ke satu toko (pos_devices.store_id): katalog dan transaksinya
+ * mengikuti toko itu (lihat App\Services\TokoAktif).
+ */
 class KasirHpController extends Controller
 {
+    private const PESAN_TOKO = [
+        'store_id.required' => 'Pilih toko pemilik perangkat.',
+        'store_id.exists'   => 'Toko tidak ditemukan atau sudah nonaktif.',
+    ];
+
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
@@ -57,6 +67,8 @@ class KasirHpController extends Controller
             'rejects'       => $rejects,
             'tampilSelesai' => $tampilSelesai,
             'openRejects'   => PosSyncReject::whereNull('resolved_at')->count(),
+            'toko'          => Store::aktif(),
+            'namaToko'      => Store::namaPerId(),
         ]);
     }
 
@@ -67,11 +79,12 @@ class KasirHpController extends Controller
         $request->validate([
             'name'       => 'required|string|max:100',
             'jenis'      => 'nullable|in:hp,pc',
+            'store_id'   => ['required', 'integer', Store::aturanAktif()],
             // HP baru bawaannya menu Absen saja, jadi harus jelas milik pegawai siapa.
             'cashier_id' => [Rule::requiredIf($kolomMenu && ! $pc), 'nullable', 'integer', Rule::exists('cashiers', 'id')->whereNull('deleted_at')],
         ], [
             'cashier_id.required' => 'Pilih pegawai pemilik HP (HP baru bawaannya untuk absen pegawai itu).',
-        ]);
+        ] + self::PESAN_TOKO);
 
         $device = new PosDevice([
             'name'       => $request->name,
@@ -79,6 +92,7 @@ class KasirHpController extends Controller
             'is_active'  => true,
             'created_by' => \Auth::user()->id,
         ]);
+        $device->store_id = (int) $request->store_id;
         if ($kolomMenu) {
             $device->aturMenu($pc ? PosDevice::MENU_BAWAAN_PC : PosDevice::MENU_BAWAAN_HP);
             $device->cashier_id = $request->cashier_id ?: null;
@@ -100,6 +114,7 @@ class KasirHpController extends Controller
             'name'       => 'required|string|max:100',
             'menus'      => 'required|array|min:1',
             'menus.*'    => ['string', Rule::in(array_keys(PosDevice::MENU))],
+            'store_id'   => ['required', 'integer', Store::aturanAktif()],
             'cashier_id' => [
                 Rule::requiredIf(in_array('absen', $menus, true)), 'nullable', 'integer',
                 Rule::exists('cashiers', 'id')->whereNull('deleted_at'),
@@ -107,14 +122,23 @@ class KasirHpController extends Controller
         ], [
             'menus.required'      => 'Centang minimal satu menu.',
             'cashier_id.required' => 'Menu Absen butuh pegawai pemilik HP.',
-        ]);
+        ] + self::PESAN_TOKO);
+
+        $pindahToko = (int) $device->store_id !== (int) $data['store_id'];
 
         $device->name       = $data['name'];
+        $device->store_id   = (int) $data['store_id'];
         $device->cashier_id = $data['cashier_id'] ?? null;
         $device->aturMenu($data['menus']);
         $device->save();
 
-        return redirect()->route('admin.kasir-hp.index')->with('kasir_hp_ok', $device->name . ' (' . $device->code . ') disimpan. HP mengikuti menu baru saat terhubung ke internet.');
+        $pesan = $device->name . ' (' . $device->code . ') disimpan. HP mengikuti menu baru saat terhubung ke internet.';
+        if ($pindahToko) {
+            $pesan .= ' Perangkat sekarang milik ' . (Store::find($device->store_id)?->name ?? 'toko ' . $device->store_id)
+                . ': transaksi yang belum terkirim dari perangkat ini ikut masuk ke toko tersebut.';
+        }
+
+        return redirect()->route('admin.kasir-hp.index')->with('kasir_hp_ok', $pesan);
     }
 
     public function pairCode(PosDevice $device)

@@ -420,7 +420,8 @@ class CekKecocokan
             return self::hasil('stok', 'Stok', true, 'Tidak ada barang yang bergerak hari itu.');
         }
 
-        $hitung = StockService::countersMany($goodIds);
+        // Sementara toko 1: goods.last_stock = cache stok toko 1. Tahap 3e: per toko (good_stocks).
+        $hitung = StockService::countersMany($goodIds, \App\Services\TokoAktif::BAWAAN);
         $goods = collect();
         foreach (array_chunk($goodIds, self::CHUNK) as $ids) {
             $goods = $goods->merge(DB::table('goods')->whereIn('id', $ids)->get(['id', 'name', 'type_id', 'last_stock', 'deleted_at']));
@@ -443,7 +444,7 @@ class CekKecocokan
                 . $angka($hitung[$g->id]['last_stock']), 'url' => 'admin/good/' . $g->id . '/detail'];
         }
         // Akun yang membuat stoknya minus (StockMinusLog), kalau tercatat.
-        $penyebab = StockMinusLog::terbukaUntuk($minus->take(self::MAKS_RINCIAN)->pluck('id')->all());
+        $penyebab = StockMinusLog::terbukaUntuk($minus->take(self::MAKS_RINCIAN)->pluck('id')->all(), \App\Services\TokoAktif::BAWAAN);
         foreach ($minus as $g) {
             $log = $penyebab[$g->id] ?? null;
             $rincian[] = ['teks' => $g->name . ': stok minus ' . $angka($g->last_stock) . ($log ? ', jadi minus: ' . $log->teks() : ''),

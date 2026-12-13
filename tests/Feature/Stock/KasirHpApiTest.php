@@ -449,9 +449,9 @@ class KasirHpApiTest extends StockTestCase
         $this->actingAs($super, 'admin')->get('/admin/kasir-hp')->assertOk()->assertSee('HP Test');
 
         // HP baru bawaannya menu Absen saja, jadi wajib ada pegawai pemiliknya.
-        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 2'])->assertSessionHasErrors('cashier_id');
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['store_id' => 1, 'name' => 'HP Kasir 2'])->assertSessionHasErrors('cashier_id');
         $pemilik = $this->pegawaiNonKasir('Budi');
-        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 2', 'cashier_id' => $pemilik])->assertRedirect('/admin/kasir-hp');
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['store_id' => 1, 'name' => 'HP Kasir 2', 'cashier_id' => $pemilik])->assertRedirect('/admin/kasir-hp');
         $device = PosDevice::where('name', 'HP Kasir 2')->first();
         $this->assertSame('HP2', $device->code);
         $this->assertNotNull($device->pair_code);
@@ -461,10 +461,10 @@ class KasirHpApiTest extends StockTestCase
         $this->actingAs($super, 'admin')->get('/admin/kasir-hp')->assertOk()->assertSee($device->pair_code);
 
         // Kasir PC (aplikasi Windows) mendapat kode sendiri: PC1, PC2, ...
-        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'PC Kasir Depan', 'jenis' => 'pc'])->assertRedirect('/admin/kasir-hp');
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['store_id' => 1, 'name' => 'PC Kasir Depan', 'jenis' => 'pc'])->assertRedirect('/admin/kasir-hp');
         $this->assertSame('PC1', PosDevice::where('name', 'PC Kasir Depan')->value('code'));
         $this->assertSame(['kasir'], PosDevice::where('name', 'PC Kasir Depan')->first()->daftarMenu());
-        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['name' => 'HP Kasir 3', 'jenis' => 'hp', 'cashier_id' => $pemilik])->assertRedirect('/admin/kasir-hp');
+        $this->actingAs($super, 'admin')->post('/admin/kasir-hp', ['store_id' => 1, 'name' => 'HP Kasir 3', 'jenis' => 'hp', 'cashier_id' => $pemilik])->assertRedirect('/admin/kasir-hp');
         $this->assertSame('HP3', PosDevice::where('name', 'HP Kasir 3')->value('code'));
 
         $this->actingAs($super, 'admin')->post('/admin/kasir-hp/' . $this->device->id . '/aktif')->assertRedirect();
@@ -537,24 +537,24 @@ class KasirHpApiTest extends StockTestCase
         $this->actingAs($super, 'admin')->get('/admin/pegawai')->assertOk();
 
         // Non-kasir cukup nama.
-        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['name' => 'Budi Gudang', 'jenis' => 'non_kasir'])->assertRedirect('/admin/pegawai');
+        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['store_id' => 1, 'name' => 'Budi Gudang', 'jenis' => 'non_kasir'])->assertRedirect('/admin/pegawai');
         $budi = Cashier::where('name', 'Budi Gudang')->first();
         $this->assertSame('non_kasir', $budi->jenis);
         $this->assertNull($budi->email);
         $this->assertTrue((bool) $budi->is_active);
 
         // Kasir wajib email & password; password disimpan dengan PASSWORD_SUFFIX supaya bisa login.
-        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['name' => 'Sari', 'jenis' => 'kasir'])->assertSessionHasErrors(['email', 'password']);
-        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['name' => 'Sari', 'jenis' => 'kasir', 'email' => 'sari@test.com', 'password' => 'rahasia'])->assertRedirect('/admin/pegawai');
+        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['store_id' => 1, 'name' => 'Sari', 'jenis' => 'kasir'])->assertSessionHasErrors(['email', 'password']);
+        $this->actingAs($super, 'admin')->post('/admin/pegawai', ['store_id' => 1, 'name' => 'Sari', 'jenis' => 'kasir', 'email' => 'sari@test.com', 'password' => 'rahasia'])->assertRedirect('/admin/pegawai');
         $sari = Cashier::where('email', 'sari@test.com')->first();
         $this->assertTrue(Hash::check('rahasia' . Cashier::PASSWORD_SUFFIX, $sari->password));
 
         // Non-kasir dijadikan kasir: butuh email & password.
-        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $budi->id . '/ubah', ['name' => 'Budi', 'jenis' => 'kasir'])->assertSessionHasErrors(['email', 'password']);
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $budi->id . '/ubah', ['store_id' => 1, 'name' => 'Budi', 'jenis' => 'kasir'])->assertSessionHasErrors(['email', 'password']);
         // Kasir dijadikan non-kasir: password lama tetap, tidak wajib diisi ulang.
-        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $sari->id . '/ubah', ['name' => 'Sari', 'jenis' => 'non_kasir', 'email' => 'sari@test.com'])->assertRedirect('/admin/pegawai');
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $sari->id . '/ubah', ['store_id' => 1, 'name' => 'Sari', 'jenis' => 'non_kasir', 'email' => 'sari@test.com'])->assertRedirect('/admin/pegawai');
         $this->assertSame('non_kasir', $sari->fresh()->jenis);
-        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $sari->id . '/ubah', ['name' => 'Sari', 'jenis' => 'kasir', 'email' => 'sari@test.com'])->assertRedirect('/admin/pegawai');
+        $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $sari->id . '/ubah', ['store_id' => 1, 'name' => 'Sari', 'jenis' => 'kasir', 'email' => 'sari@test.com'])->assertRedirect('/admin/pegawai');
         $this->assertSame('kasir', $sari->fresh()->jenis);
 
         $this->actingAs($super, 'admin')->post('/admin/pegawai/' . $budi->id . '/aktif')->assertRedirect();
@@ -569,11 +569,11 @@ class KasirHpApiTest extends StockTestCase
         $budi  = $this->pegawaiNonKasir('Budi');
         $url   = '/admin/kasir-hp/' . $this->device->id . '/ubah';
 
-        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => []])->assertSessionHasErrors('menus');
-        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => ['absen']])->assertSessionHasErrors('cashier_id');
-        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => ['kasir', 'lain']])->assertSessionHasErrors('menus.1');
+        $this->actingAs($super, 'admin')->post($url, ['store_id' => 1, 'name' => 'HP Budi', 'menus' => []])->assertSessionHasErrors('menus');
+        $this->actingAs($super, 'admin')->post($url, ['store_id' => 1, 'name' => 'HP Budi', 'menus' => ['absen']])->assertSessionHasErrors('cashier_id');
+        $this->actingAs($super, 'admin')->post($url, ['store_id' => 1, 'name' => 'HP Budi', 'menus' => ['kasir', 'lain']])->assertSessionHasErrors('menus.1');
 
-        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Budi', 'menus' => ['absen', 'kasir'], 'cashier_id' => $budi])->assertRedirect('/admin/kasir-hp');
+        $this->actingAs($super, 'admin')->post($url, ['store_id' => 1, 'name' => 'HP Budi', 'menus' => ['absen', 'kasir'], 'cashier_id' => $budi])->assertRedirect('/admin/kasir-hp');
         $device = $this->device->fresh();
         $this->assertSame('HP Budi', $device->name);
         $this->assertSame('kasir,absen', $device->menus);
@@ -583,7 +583,7 @@ class KasirHpApiTest extends StockTestCase
         $this->api()->getJson('/api/pos/v1/ping')->assertJsonPath('device.name', 'HP Budi')->assertJsonPath('device.menus', ['kasir', 'absen']);
 
         // Kasir saja: pemilik boleh dikosongkan (HP toko).
-        $this->actingAs($super, 'admin')->post($url, ['name' => 'HP Toko', 'menus' => ['kasir']])->assertRedirect('/admin/kasir-hp');
+        $this->actingAs($super, 'admin')->post($url, ['store_id' => 1, 'name' => 'HP Toko', 'menus' => ['kasir']])->assertRedirect('/admin/kasir-hp');
         $this->assertNull($this->device->fresh()->cashier_id);
     }
 }

@@ -33,5 +33,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Branch multi-toko: database tes sendiri (skemanya punya store_id), supaya kuncen_test milik main tidak ikut berubah. -->
+        <env name="TEST_DB_DATABASE" value="kuncen_multitoko_test"/>
     </php>
 </phpunit>

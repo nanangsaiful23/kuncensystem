@@ -29,7 +29,8 @@
   <h3 style="margin-top:0">Kasir HP</h3>
   <p>HP Android (aplikasi Kasir HP) dan komputer (aplikasi Kasir PC untuk Windows) yang boleh dipakai sebagai kasir
      yang tetap jalan saat internet mati. Perangkat ini hanya bisa membuat transaksi penjualan
-     dan mengambil data barang, harga jual, dan member. Transaksi yang dibuat saat internet mati dikirim belakangan.</p>
+     dan mengambil data barang, harga jual, dan member. Transaksi yang dibuat saat internet mati dikirim belakangan.
+     Setiap perangkat milik satu <b>toko</b>: harga, stok, dan transaksinya mengikuti toko itu.</p>
 
   @if(session('kasir_hp_ok'))
     <div class="alert alert-success">{{ session('kasir_hp_ok') }}</div>
@@ -64,7 +65,7 @@
     <table class="kh-table">
       <thead>
         <tr>
-          <th>Kode</th><th>Nama</th>@if($kolomMenu)<th>Menu di HP</th>@endif<th>Status</th><th>Terakhir terhubung</th><th>Terakhir kirim</th><th>Hari ini</th><th></th>
+          <th>Kode</th><th>Nama</th><th>Toko</th>@if($kolomMenu)<th>Menu di HP</th>@endif<th>Status</th><th>Terakhir terhubung</th><th>Terakhir kirim</th><th>Hari ini</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -76,6 +77,7 @@
               @if($kolomMenu && $device->owner)<div class="kh-muted">milik {{ $device->owner->name }}</div>@endif
               @if(! $device->token_hash)<div class="kh-muted">belum dipasang di HP</div>@endif
             </td>
+            <td>{{ $namaToko[$device->store_id] ?? '-' }}</td>
             @if($kolomMenu)
               <td>
                 @foreach($device->daftarMenu() as $m)
@@ -109,14 +111,21 @@
               $lama = old('_device') == $device->id;
               $menuDipilih = $lama ? (array) old('menus', []) : $device->daftarMenu();
               $pemilik = $lama ? old('cashier_id') : $device->cashier_id;
+              $tokoDevice = (string) ($lama ? old('store_id') : $device->store_id);
             @endphp
             <tr id="kh-edit-{{ $device->id }}" class="kh-edit" style="{{ $lama ? '' : 'display:none' }}">
-              <td colspan="8">
+              <td colspan="9">
                 <form method="POST" action="{{ route('admin.kasir-hp.update', $device) }}">
                   {{ csrf_field() }}
                   <input type="hidden" name="_device" value="{{ $device->id }}">
                   <input type="text" name="name" class="form-control" style="min-width:220px" maxlength="100" required
                          value="{{ $lama ? old('name') : $device->name }}" placeholder="Nama perangkat">
+                  <select name="store_id" class="form-control" required title="Toko pemilik perangkat: katalog dan transaksinya mengikuti toko ini">
+                    <option value="">- Toko -</option>
+                    @foreach($toko as $t)
+                      <option value="{{ $t->id }}" {{ $tokoDevice === (string) $t->id ? 'selected' : '' }}>{{ $t->name }}</option>
+                    @endforeach
+                  </select>
                   <span>Menu:</span>
                   @foreach(\App\Models\PosDevice::MENU as $kode => $label)
                     <label style="font-weight:normal;margin:0">
@@ -138,7 +147,7 @@
             </tr>
           @endif
         @empty
-          <tr><td colspan="8" class="kh-muted">Belum ada perangkat.</td></tr>
+          <tr><td colspan="9" class="kh-muted">Belum ada perangkat.</td></tr>
         @endforelse
       </tbody>
     </table>
@@ -149,6 +158,13 @@
       <select name="jenis" class="form-control" style="width:auto" title="HP Android = aplikasi Kasir HP, Komputer = aplikasi Kasir PC (Windows)" onchange="khJenis(this)">
         <option value="hp">HP Android (kode HP…)</option>
         <option value="pc" {{ old('jenis') === 'pc' ? 'selected' : '' }}>Komputer / Kasir PC (kode PC…)</option>
+      </select>
+      @php $tokoBaru = (string) (old('_device') ? tokoAktif() : old('store_id', tokoAktif())); @endphp
+      <select name="store_id" class="form-control" style="width:auto" required title="Toko pemilik perangkat">
+        <option value="">- Toko -</option>
+        @foreach($toko as $t)
+          <option value="{{ $t->id }}" {{ $tokoBaru === (string) $t->id ? 'selected' : '' }}>{{ $t->name }}</option>
+        @endforeach
       </select>
       <input type="text" name="name" class="form-control" placeholder="Nama perangkat, mis. HP Andi (Samsung A05) / PC Kasir Depan" maxlength="100" required value="{{ old('_device') ? '' : old('name') }}">
       @if($kolomMenu)

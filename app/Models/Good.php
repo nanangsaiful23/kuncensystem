@@ -30,7 +30,8 @@ class Good extends Model
         // stored value always equals getStock() (see StockService).
         static::saved(function (self $good) {
             if ($good->wasChanged(['total_loading', 'total_transaction', 'last_stock', 'base_unit_id'])) {
-                \App\Services\StockService::queue($good->id);
+                // Satuan dasar berlaku untuk semua toko; kolom stok lama milik toko 1.
+                \App\Services\StockService::queueSemuaToko($good->id);
             }
         });
     }

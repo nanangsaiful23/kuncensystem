@@ -1,0 +1,63 @@
+<?php
+
+namespace Tests\Feature\Stock;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Skema multi-toko di database tes: tabel Kasir HP, kolom pegawai, lalu migrasi
+ * 2026_12_07_000001_add_multi_store_tables (stores, good_unit_prices, good_stocks,
+ * account_balances, kolom store_id). Semua migrasinya aman dijalankan ulang.
+ *
+ * Dipanggil StockTestCase::setUp() sekali per kelas tes, sesudah kelas itu
+ * menyiapkan tabelnya sendiri (beberapa trait membuat ulang tabel dari file SQL
+ * lama tanpa store_id) dan sebelum transaksi tes dibuka: DDL di koneksi tes akan
+ * meng-commit transaksi tes. Memakai aplikasi Laravel terpisah.
+ */
+trait TabelMultiToko
+{
+    /** @var array<class-string, true> */
+    private static array $tabelMultiTokoSiap = [];
+
+    protected function siapkanTabelMultiToko(): void
+    {
+        if (isset(self::$tabelMultiTokoSiap[static::class])) {
+            return;
+        }
+        self::$tabelMultiTokoSiap[static::class] = true;
+
+        $db = [
+            'host'     => getenv('TEST_DB_HOST') ?: '127.0.0.1',
+            'port'     => getenv('TEST_DB_PORT') ?: '3306',
+            'database' => getenv('TEST_DB_DATABASE') ?: 'kuncen_test',
+            'username' => getenv('TEST_DB_USERNAME') ?: 'root',
+            'password' => getenv('TEST_DB_PASSWORD') ?: '',
+        ];
+
+        try {
+            $pdo = new \PDO('mysql:host=' . $db['host'] . ';port=' . $db['port'] . ';dbname=' . $db['database'], $db['username'], $db['password']);
+        } catch (\PDOException $e) {
+            return; // Database tes tidak ada: StockTestCase::setUp() akan melewati tes.
+        }
+        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        if (! in_array('goods', $pdo->query('show tables')->fetchAll(\PDO::FETCH_COLUMN))) {
+            $pdo->exec(file_get_contents(dirname(__DIR__, 3) . '/database/schema/kuncen-schema.sql'));
+        }
+
+        $app = $this->createApplication();
+        $app['config']->set('database.default', 'mysql');
+        $app['config']->set('database.connections.mysql', array_merge($app['config']->get('database.connections.mysql'), $db));
+        DB::purge('mysql');
+
+        foreach ([
+            '2026_11_23_000001_create_kasir_hp_tables.php',
+            '2026_12_06_000003_add_pegawai_and_device_menus.php',
+            '2026_12_07_000001_add_multi_store_tables.php',
+        ] as $file) {
+            (require database_path('migrations/' . $file))->up();
+        }
+
+        DB::disconnect('mysql');
+        $app->flush();
+    }
+}
