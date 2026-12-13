@@ -143,6 +143,7 @@ class ReorderRepository
             // Satuan dasar barang (satuan goods.last_stock), untuk konversi stok.
             ->leftJoin('good_units AS gub', 'gub.id', '=', 'goods.base_unit_id')
             ->leftJoin('units AS ub', 'ub.id', '=', 'gub.unit_id')
+            ->tap(fn ($q) => \App\Models\Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0)
             // Dalam kurung: tanpa kurung, "OR" ini meloloskan barang terhapus /
@@ -153,7 +154,7 @@ class ReorderRepository
                 'goods.code                AS kode',
                 'goods.name                AS nama',
                 'types.name                AS tipe',
-                'goods.last_stock          AS stok_sekarang',
+                DB::raw(\App\Models\Good::sqlStok() . ' AS stok_sekarang'),
                 'goods.last_distributor_id AS distributor_id',
                 'categories.id             AS category_id',
                 'categories.name           AS kategori',

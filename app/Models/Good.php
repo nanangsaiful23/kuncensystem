@@ -19,9 +19,141 @@ class Good extends Model
     ];
 
     protected $hidden = [
-        'created_at', 'updated_at', 'deleted_at',
+        'created_at', 'updated_at', 'deleted_at', 'stok_toko', 'stok_toko_id',
     ];
 
+
+    /**
+     * Kolom stok per toko. Di goods hanya cache toko 1 (selama kode lama
+     * masih menulisnya); stok toko aktif ada di good_stocks.
+     */
+    public const KOLOM_STOK = ['total_loading', 'total_transaction', 'last_stock', 'last_loading', 'last_transaction'];
+
+    /** Baris good_stocks barang ini di toko aktif. */
+    public function stokToko()
+    {
+        return $this->hasOne(GoodStock::class, 'good_id')->where('store_id', tokoAktif());
+    }
+
+    /**
+     * leftJoin good_stocks toko aktif (atau $storeId) sebagai $alias. Pakai
+     * "$alias.last_stock" (COALESCE ke 0) untuk filter/urut stok per toko, dan
+     * kolomStokToko() untuk mengambil kolomnya.
+     */
+    public static function joinStokToko($query, ?int $storeId = null, string $alias = 'gs', string $goods = 'goods')
+    {
+        $storeId ??= tokoAktif();
+
+        return $query->leftJoin("good_stocks as $alias", function ($j) use ($alias, $storeId, $goods) {
+            $j->on("$alias.good_id", '=', "$goods.id")->where("$alias.store_id", '=', $storeId);
+        });
+    }
+
+    /**
+     * Kolom stok dari join joinStokToko(), dengan nama kolom lama (last_stock,
+     * total_loading, ...) supaya tampilan lama tetap jalan. Ditambah penanda
+     * stok_toko_id: accessor tahu nilainya sudah milik toko itu.
+     *
+     * @return list<\Illuminate\Contracts\Database\Query\Expression>
+     */
+    public static function kolomStokToko(?int $storeId = null, string $alias = 'gs'): array
+    {
+        $storeId = (int) ($storeId ?? tokoAktif());
+
+        return [
+            \Illuminate\Support\Facades\DB::raw("COALESCE($alias.total_loading, 0) AS total_loading"),
+            \Illuminate\Support\Facades\DB::raw("COALESCE($alias.total_transaction, 0) AS total_transaction"),
+            \Illuminate\Support\Facades\DB::raw("COALESCE($alias.last_stock, 0) AS last_stock"),
+            \Illuminate\Support\Facades\DB::raw("$alias.last_loading AS last_loading"),
+            \Illuminate\Support\Facades\DB::raw("$alias.last_transaction AS last_transaction"),
+            \Illuminate\Support\Facades\DB::raw("$storeId AS stok_toko_id"),
+        ];
+    }
+
+    /**
+     * Good::denganStokToko(): goods.* dengan kolom stok (last_stock, ...)
+     * milik toko aktif dari good_stocks (alias gs). Kolom yang dipilih
+     * sesudahnya (addSelect) tetap bisa ditambah.
+     */
+    public function scopeDenganStokToko($query, ?int $storeId = null)
+    {
+        self::joinStokToko($query, $storeId);
+
+        return $query->select('goods.*')->addSelect(self::kolomStokToko($storeId));
+    }
+
+    /** orderBy yang memahami kolom stok (urut stok/tanggal per toko lewat join gs). */
+    public static function urutkan($query, string $kolom, string $arah = 'asc', string $alias = 'gs')
+    {
+        $polos = str_starts_with($kolom, 'goods.') ? substr($kolom, 6) : $kolom;
+        if (in_array($polos, self::KOLOM_STOK, true)) {
+            return $query->orderByRaw(self::sqlStok($alias, $polos) . ' ' . (strtolower($arah) === 'desc' ? 'desc' : 'asc'));
+        }
+
+        return $query->orderBy($kolom, $arah);
+    }
+
+    /** Ekspresi SQL stok toko dari join joinStokToko(), mis. untuk where/orderBy/SUM. */
+    public static function sqlStok(string $alias = 'gs', string $kolom = 'last_stock'): string
+    {
+        return in_array($kolom, ['last_loading', 'last_transaction'], true) ? "$alias.$kolom" : "COALESCE($alias.$kolom, 0)";
+    }
+
+    /**
+     * Nilai kolom stok untuk toko aktif. Toko 1: kolom goods (cache toko 1,
+     * selalu sama dengan good_stocks toko 1). Toko lain: good_stocks, kecuali
+     * nilainya sudah diambil dari join untuk toko itu (kolomStokToko()) atau
+     * baru diisi kode (kode lama memakai kolom ini untuk teks tampilan).
+     */
+    private function nilaiStokToko(string $kolom, $value)
+    {
+        $toko = tokoAktif();
+        if ($this->isDirty($kolom)) {
+            return $value;
+        }
+        if (array_key_exists('stok_toko_id', $this->attributes)) {
+            if ((int) $this->attributes['stok_toko_id'] === $toko) {
+                return $value;
+            }
+        } elseif ($toko === \App\Services\TokoAktif::BAWAAN) {
+            return $value;
+        }
+
+        $row = $this->relationLoaded('stokToko') && $this->getRelation('stokToko')?->store_id !== $toko
+            ? $this->stokToko()->first()
+            : $this->stokToko;
+
+        if ($row === null) {
+            return in_array($kolom, ['last_loading', 'last_transaction'], true) ? null : 0;
+        }
+
+        return $row->getAttribute($kolom);
+    }
+
+    public function getLastStockAttribute($value)
+    {
+        return $this->nilaiStokToko('last_stock', $value);
+    }
+
+    public function getTotalLoadingAttribute($value)
+    {
+        return $this->nilaiStokToko('total_loading', $value);
+    }
+
+    public function getTotalTransactionAttribute($value)
+    {
+        return $this->nilaiStokToko('total_transaction', $value);
+    }
+
+    public function getLastLoadingAttribute($value)
+    {
+        return $this->nilaiStokToko('last_loading', $value);
+    }
+
+    public function getLastTransactionAttribute($value)
+    {
+        return $this->nilaiStokToko('last_transaction', $value);
+    }
 
     protected static function booted(): void
     {

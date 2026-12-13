@@ -307,6 +307,10 @@ Route::post('pegawai/{pegawai}/aktif', 'PegawaiController@toggle')->name('pegawa
 Route::get('akun-admin', 'AkunAdminController@index')->name('akun-admin.index');
 Route::post('akun-admin/{admin}/toko', 'AkunAdminController@update')->name('akun-admin.update');
 
+// Stok Toko (superadmin): isi awal baris stok (good_stocks) per toko.
+Route::get('stok-toko', 'StokTokoController@index')->name('stok-toko.index');
+Route::post('stok-toko/isi', 'StokTokoController@isi')->name('stok-toko.isi');
+
 Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::get('/', 'StockInspectionController@index')->name('sidak.index');
 	Route::post('/', 'StockInspectionController@store')->name('sidak.store');

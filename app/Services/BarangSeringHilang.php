@@ -64,10 +64,11 @@ class BarangSeringHilang
         ]);
 
         $rows = (clone $query)
-            ->groupBy('g.id', 'g.code', 'g.name', 'g.type_id', 'g.deleted_at', 'g.last_stock', 'bu.name', 'c.name', 'dist.name')
+            ->tap(fn ($q) => \App\Models\Good::joinStokToko($q, null, 'gs', 'g')) // stok toko aktif
+            ->groupBy('g.id', 'g.code', 'g.name', 'g.type_id', 'g.deleted_at', 'gs.last_stock', 'bu.name', 'c.name', 'dist.name')
             ->havingRaw("$kaliKurang >= ?", [max($minKurang, 0)])
             ->get([
-                'g.id', 'g.code', 'g.name', 'g.type_id', 'g.deleted_at', 'g.last_stock',
+                'g.id', 'g.code', 'g.name', 'g.type_id', 'g.deleted_at', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'),
                 DB::raw('bu.name AS satuan'),
                 DB::raw('c.name AS kategori'),
                 DB::raw('dist.name AS distributor'),

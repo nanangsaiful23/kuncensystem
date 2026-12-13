@@ -28,7 +28,7 @@ class TugasCekStokObralTest extends StockTestCase
     private function good(string $name, float $stock, int $boxQty = 0): array
     {
         [$good, $pcs, $box] = $this->makeGood($name, 1000, 1500, $boxQty);
-        DB::table('goods')->where('id', $good)->update([
+        $this->aturStokTercatat($good, [
             'last_stock' => $stock, 'last_loading' => Carbon::now()->subDays(200)->toDateString(),
         ]);
 
@@ -176,7 +176,7 @@ class TugasCekStokObralTest extends StockTestCase
         $this->actingAs($admin, 'admin')->post('/admin/reports/movement/obral', [
             'ids' => [$good], 'reason' => 'Habiskan stok', 'prices' => [$pcs => 1100],
         ])->assertRedirect();
-        DB::table('goods')->where('id', $good)->update(['last_stock' => 0]);
+        $this->aturStokTercatat($good, ['last_stock' => 0]);
 
         $this->assertSame(1, (new GoodMovementRepository())->finishSoldOutClearance());
         $this->assertSame(1, (int) DB::table('goods')->where('id', $good)->value('is_discontinued'));

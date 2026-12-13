@@ -15,28 +15,30 @@ use Illuminate\Validation\ValidationException;
  * Every transaction, loading, payment and opname writes journals, so checking
  * journals (Journal model events) covers all of them; the request is then
  * rolled back as a whole (AtomicRequest).
+ *
+ * Multi-toko: setiap toko tutup buku sendiri, jadi kunci dibaca dari jurnal
+ * closing toko aktif (disimpan per toko).
  */
 class PeriodLock
 {
     private static bool $systemBypass = false;
-    private static ?string $lockedUntil = null;
-    private static bool $loaded = false;
+    /** @var array<int, string|null> last closed date per store */
+    private static array $lockedUntil = [];
 
-    /** Last closed date (Y-m-d), or null when no year is closed. */
+    /** Last closed date (Y-m-d) of the active store, or null when no year is closed. */
     public static function lockedUntil(): ?string
     {
-        if (! self::$loaded) {
-            self::$lockedUntil = DB::table('journals')->whereNull('deleted_at')->where('type', 'closing')->max('journal_date');
-            self::$loaded = true;
+        $toko = tokoAktif();
+        if (! array_key_exists($toko, self::$lockedUntil)) {
+            self::$lockedUntil[$toko] = DB::table('journals')->whereNull('deleted_at')->where('store_id', $toko)->where('type', 'closing')->max('journal_date');
         }
 
-        return self::$lockedUntil;
+        return self::$lockedUntil[$toko];
     }
 
     public static function forget(): void
     {
-        self::$loaded = false;
-        self::$lockedUntil = null;
+        self::$lockedUntil = [];
     }
 
     public static function isLocked(?string $date): bool

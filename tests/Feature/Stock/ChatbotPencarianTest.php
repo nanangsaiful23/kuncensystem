@@ -25,7 +25,7 @@ class ChatbotPencarianTest extends StockTestCase
     private function barangJerigen(string $nama, float $stok, array $kolom = []): int
     {
         [$id] = $this->makeGood($nama, 5000, 7500);
-        DB::table('goods')->where('id', $id)->update(['type_id' => $this->jerigen, 'last_stock' => $stok] + $kolom);
+        $this->aturStokTercatat($id, ['type_id' => $this->jerigen, 'last_stock' => $stok] + $kolom);
 
         return $id;
     }

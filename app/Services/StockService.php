@@ -117,6 +117,38 @@ class StockService
         }
     }
 
+    /**
+     * Tanggal loading dan penjualan terakhir barang ini di satu toko, untuk
+     * good_stocks.last_loading / last_transaction: [Y-m-d|null, Y-m-d|null].
+     * Loading = tanggal loading (loading_date) terbaru yang belum dihapus;
+     * penjualan = tanggal transaksi terbaru yang belum dihapus (tanpa baris retur).
+     */
+    public static function tanggalTerakhir(int $goodId, ?int $storeId = null): array
+    {
+        $storeId ??= TokoAktif::id();
+
+        $loading = DB::table('good_loading_details')
+            ->join('good_units', 'good_units.id', '=', 'good_loading_details.good_unit_id')
+            ->join('good_loadings', 'good_loadings.id', '=', 'good_loading_details.good_loading_id')
+            ->where('good_loading_details.store_id', $storeId)
+            ->where('good_units.good_id', $goodId)
+            ->whereNull('good_loading_details.deleted_at')
+            ->whereNull('good_loadings.deleted_at')
+            ->max('good_loadings.loading_date');
+
+        $jual = DB::table('transaction_details')
+            ->join('good_units', 'good_units.id', '=', 'transaction_details.good_unit_id')
+            ->join('transactions', 'transactions.id', '=', 'transaction_details.transaction_id')
+            ->where('transaction_details.store_id', $storeId)
+            ->where('good_units.good_id', $goodId)
+            ->whereRaw("coalesce(transaction_details.type, '') <> 'retur'")
+            ->whereNull('transaction_details.deleted_at')
+            ->whereNull('transactions.deleted_at')
+            ->max('transactions.created_at');
+
+        return [$loading ? substr((string) $loading, 0, 10) : null, $jual ? substr((string) $jual, 0, 10) : null];
+    }
+
     /** Quantity (in pieces) of the unit last_stock is counted in. */
     public static function baseQuantity(Good $good): float
     {
@@ -277,10 +309,15 @@ class StockService
         $old   = $cache ? $angka($cache) : ['total_loading' => 0.0, 'total_transaction' => 0.0, 'last_stock' => 0.0];
         $new   = self::counters($good, $storeId);
 
+        [$lastLoading, $lastTransaction] = self::tanggalTerakhir($goodId, $storeId);
+        $tanggal = ['last_loading' => $lastLoading, 'last_transaction' => $lastTransaction];
+        $tanggalLama = $cache ? ['last_loading' => $cache->last_loading ? substr((string) $cache->last_loading, 0, 10) : null,
+            'last_transaction' => $cache->last_transaction ? substr((string) $cache->last_transaction, 0, 10) : null] : null;
+
         if (! $cache) {
-            DB::table('good_stocks')->insert($new + ['store_id' => $storeId, 'good_id' => $goodId, 'created_at' => now(), 'updated_at' => now()]);
-        } elseif ($old != $new) {
-            DB::table('good_stocks')->where('id', $cache->id)->update($new + ['updated_at' => now()]);
+            DB::table('good_stocks')->insert($new + $tanggal + ['store_id' => $storeId, 'good_id' => $goodId, 'created_at' => now(), 'updated_at' => now()]);
+        } elseif ($old != $new || $tanggalLama !== $tanggal) {
+            DB::table('good_stocks')->where('id', $cache->id)->update($new + $tanggal + ['updated_at' => now()]);
         }
 
         // Kolom lama di goods = cache toko 1, selama kode lama masih membacanya.

@@ -229,8 +229,10 @@ class SeasonController extends Controller
     private function barangPengecualian()
     {
         return Good::leftJoin('types', 'types.id', '=', 'goods.type_id')
+            ->tap(fn ($q) => Good::joinStokToko($q))
             ->whereNull('goods.deleted_at')
-            ->select('goods.id', 'goods.code', 'goods.name', 'types.name AS tipe', 'goods.last_stock')
+            ->select('goods.id', 'goods.code', 'goods.name', 'types.name AS tipe')
+            ->addSelect(Good::kolomStokToko())
             ->orderBy('goods.name');
     }
 }

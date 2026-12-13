@@ -15,6 +15,9 @@ use RuntimeException;
  *
  * Closing again replaces the year's closing journals, so a year can be closed
  * again after an urgent change by a super admin.
+ *
+ * Multi-toko: tutup buku per toko aktif (jurnal, saldo awal, dan kunci
+ * periode milik toko itu saja).
  */
 class YearClosing
 {
@@ -23,10 +26,10 @@ class YearClosing
         return in_array(substr((string) $code, 0, 1), ['4', '5', '6'], true);
     }
 
-    /** Opening balance (accounts.balance) as debit minus credit. */
+    /** Opening balance (Account::saldoAwal, per toko) as debit minus credit. */
     public static function signedOpening($account): float
     {
-        $value = (float) preg_replace('/[^0-9.\-]/', '', (string) $account->balance);
+        $value = \App\Models\Account::saldoAwal($account);
 
         // accounts.type holds the normal side (Debet / Kredit)
         return str_starts_with(strtolower(trim((string) $account->type)), 'debet') ? $value : -$value;
@@ -47,9 +50,9 @@ class YearClosing
     public static function profitLossBalances(string $upTo): array
     {
         $rows = DB::select("select a.id, a.code, a.name, a.balance, a.type,
-                coalesce((select sum(j.debit) from journals j where j.deleted_at is null and j.debit_account_id = a.id and j.journal_date <= ?), 0)
-              - coalesce((select sum(j.credit) from journals j where j.deleted_at is null and j.credit_account_id = a.id and j.journal_date <= ?), 0) mutation
-            from accounts a order by a.code", [$upTo, $upTo]);
+                coalesce((select sum(j.debit) from journals j where j.deleted_at is null and j.store_id = ? and j.debit_account_id = a.id and j.journal_date <= ?), 0)
+              - coalesce((select sum(j.credit) from journals j where j.deleted_at is null and j.store_id = ? and j.credit_account_id = a.id and j.journal_date <= ?), 0) mutation
+            from accounts a order by a.code", [tokoAktif(), $upTo, tokoAktif(), $upTo]);
 
         $result = [];
         foreach ($rows as $r) {

@@ -218,11 +218,12 @@ class StockInspectionController extends Controller
     {
         $inspection = $this->openInspection($id);
 
-        $good = Good::where('is_discontinued', 0)
-            ->where('last_stock', '>', 0)
-            ->whereNotIn('id', $inspection->details()->pluck('good_id'))
-            ->whereIn('id', GoodUnit::select('good_id'))
-            ->when($request->get('category'), fn ($q, $category) => $q->where('category_id', (int) $category))
+        $good = Good::denganStokToko()
+            ->where('goods.is_discontinued', 0)
+            ->whereRaw(Good::sqlStok() . ' > 0')
+            ->whereNotIn('goods.id', $inspection->details()->pluck('good_id'))
+            ->whereIn('goods.id', GoodUnit::select('good_id'))
+            ->when($request->get('category'), fn ($q, $category) => $q->where('goods.category_id', (int) $category))
             ->inRandomOrder()
             ->first();
 
@@ -512,9 +513,10 @@ class StockInspectionController extends Controller
             return [];
         }
 
-        return Good::whereIn('id', $ids)
-            ->where('is_discontinued', 0)
-            ->where('last_stock', '<=', 0)
+        return Good::denganStokToko()
+            ->whereIn('goods.id', $ids)
+            ->where('goods.is_discontinued', 0)
+            ->whereRaw(Good::sqlStok() . ' <= 0')
             ->get()
             ->map(fn ($g) => ['good_id' => $g->id, 'name' => $g->getFullName(), 'from_list' => isset($dariDaftar[$g->id])])
             ->sortByDesc('from_list')->values()->all();

@@ -264,6 +264,11 @@ trait InternalTransactionControllerBase
 
     public function updateTransactionBase($role, $role_id, $transaction_id, Request $request)
     {
+        // Dokumen toko lain: jalankan untuk toko dokumen (jurnal, stok, kunci periode).
+        if ($toko = \App\Services\TokoAktif::tokoLain('transactions', $transaction_id)) {
+            return \App\Services\TokoAktif::pakai($toko, fn () => $this->updateTransactionBase($role, $role_id, $transaction_id, $request));
+        }
+
         \App\Services\StockOpnameService::tolakTransaksi($transaction_id);
 
         $transaction = Transaction::find($transaction_id);
@@ -435,6 +440,11 @@ trait InternalTransactionControllerBase
      */
     public function reverseTransactionBase($role, $role_id, $status, $transaction_id)
     {
+        // Dokumen toko lain: jalankan untuk toko dokumen (jurnal, stok, kunci periode).
+        if ($toko = \App\Services\TokoAktif::tokoLain('transactions', $transaction_id)) {
+            return \App\Services\TokoAktif::pakai($toko, fn () => $this->reverseTransactionBase($role, $role_id, $status, $transaction_id));
+        }
+
         \App\Services\StockOpnameService::tolakTransaksi($transaction_id);
 
         $transaction = Transaction::lockForUpdate()->find($transaction_id);

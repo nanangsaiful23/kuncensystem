@@ -357,9 +357,10 @@ class PencocokanLoading
             $goods = $goods->concat(DB::table('goods')
                 ->leftJoin('types', 'types.id', '=', 'goods.type_id')
                 ->leftJoin('distributors', 'distributors.id', '=', 'goods.last_distributor_id')
+                ->tap(fn ($q) => \App\Models\Good::joinStokToko($q)) // stok toko aktif
                 ->whereIntegerInRaw('goods.id', $bagian)
                 ->get(['goods.id', 'goods.name', 'goods.type_id', 'types.name as type_name', 'goods.base_unit_id',
-                    'goods.last_stock', 'goods.last_loading', 'goods.last_distributor_id', 'distributors.name as distributor_name']));
+                    DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), 'gs.last_loading', 'goods.last_distributor_id', 'distributors.name as distributor_name']));
 
             $unitRows = $unitRows->concat(DB::table('good_units')
                 ->join('units', 'units.id', '=', 'good_units.unit_id')

@@ -28,7 +28,7 @@ class GoodMovementTest extends StockTestCase
     private function good(string $name, array $set = [], int $boxQty = 0): array
     {
         [$good, $pcs, $box] = $this->makeGood($name, 1000, 1500, $boxQty);
-        DB::table('goods')->where('id', $good)->update($set + ['last_loading' => Carbon::now()->subDays(200)->toDateString()]);
+        $this->aturStokTercatat($good, $set + ['last_loading' => Carbon::now()->subDays(200)->toDateString()]);
 
         return [$good, $pcs, $box];
     }
@@ -146,7 +146,7 @@ class GoodMovementTest extends StockTestCase
         for ($d = 1; $d <= 15; $d++) {
             $this->sell($pcs, 1, Carbon::now()->subDays($d));
         }
-        DB::table('goods')->where('id', $good)->update(['last_stock' => 5]);
+        $this->aturStokTercatat($good, ['last_stock' => 5]);
 
         $row = $this->row($this->movement(), $good);
         $this->assertSame('obral', $row->status);
@@ -158,7 +158,7 @@ class GoodMovementTest extends StockTestCase
         // Stok belum habis: tidak diselesaikan.
         $this->assertSame(0, $repo->finishSoldOutClearance());
 
-        DB::table('goods')->where('id', $good)->update(['last_stock' => 0]);
+        $this->aturStokTercatat($good, ['last_stock' => 0]);
         $this->assertSame(1, $repo->finishSoldOutClearance());
 
         $g = DB::table('goods')->find($good);

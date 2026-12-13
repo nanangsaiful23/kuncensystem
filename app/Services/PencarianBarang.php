@@ -94,11 +94,13 @@ class PencarianBarang
         // Cek ulang ke database: status hapus/discontinue di indeks bisa tertinggal
         // (discontinue diubah lewat update massal tanpa event), dan stok terbaru
         // dipakai untuk mengurutkan (barang yang ada stoknya didahulukan).
+        // Stok & jumlah laku toko aktif (good_stocks); indeks di cache berlaku untuk semua toko.
         $segar = DB::table('goods')
-            ->whereIntegerInRaw('id', array_column($kandidat, 'id'))
-            ->whereNull('deleted_at')
-            ->when(! $termasukDiscontinue, fn ($q) => $q->where('is_discontinued', 0))
-            ->get(['id', 'last_stock', 'total_transaction'])
+            ->tap(fn ($q) => \App\Models\Good::joinStokToko($q))
+            ->whereIntegerInRaw('goods.id', array_column($kandidat, 'id'))
+            ->whereNull('goods.deleted_at')
+            ->when(! $termasukDiscontinue, fn ($q) => $q->where('goods.is_discontinued', 0))
+            ->get(['goods.id', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), DB::raw('COALESCE(gs.total_transaction, 0) AS total_transaction')])
             ->keyBy('id');
 
         $barang = [];

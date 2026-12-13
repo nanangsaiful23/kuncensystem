@@ -189,6 +189,25 @@ abstract class StockTestCase extends TestCase
         config(['menu_akses.menus' => $menus]);
     }
 
+    /**
+     * Isi stok tercatat langsung (tanpa riwayat) seperti dulu lewat kolom goods:
+     * kolom stok (last_stock, total_*, last_loading, last_transaction) masuk ke
+     * good_stocks toko $storeId; untuk toko 1 juga ke goods (cache toko 1).
+     * Kolom lain (type_id, code, ...) ditulis ke goods.
+     */
+    protected function aturStokTercatat(int $goodId, array $kolom, int $storeId = 1): void
+    {
+        $stok = array_intersect_key($kolom, array_flip(\App\Models\Good::KOLOM_STOK));
+        $lain = array_diff_key($kolom, $stok);
+
+        if ($storeId === 1 ? $kolom : $lain) {
+            DB::table('goods')->where('id', $goodId)->update($storeId === 1 ? $kolom : $lain);
+        }
+        if ($stok) {
+            DB::table('good_stocks')->updateOrInsert(['store_id' => $storeId, 'good_id' => $goodId], $stok + ['updated_at' => now()]);
+        }
+    }
+
     protected function stock(int $goodId): float
     {
         return (float) DB::table('goods')->where('id', $goodId)->value('last_stock');

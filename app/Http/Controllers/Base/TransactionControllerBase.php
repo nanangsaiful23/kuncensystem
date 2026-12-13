@@ -717,6 +717,11 @@ trait TransactionControllerBase
      */
     public function reverseTransactionBase($role, $role_id, $status, $transaction_id)
     {
+        // Dokumen toko lain: jalankan untuk toko dokumen (jurnal, stok, kunci periode).
+        if ($toko = \App\Services\TokoAktif::tokoLain('transactions', $transaction_id)) {
+            return \App\Services\TokoAktif::pakai($toko, fn () => $this->reverseTransactionBase($role, $role_id, $status, $transaction_id));
+        }
+
         \App\Services\StockOpnameService::tolakTransaksi($transaction_id);
 
         $aksi =$status == 'deleted' ? 'hapus_transaksi' : 'batal_transaksi';
@@ -897,9 +902,10 @@ trait TransactionControllerBase
                                  ->join('goods', 'goods.id', 'good_units.good_id')
                                  ->join('units', 'units.id', 'good_units.unit_id')
                                  ->leftjoin('types', 'goods.type_id', 'types.id')
-                                 ->select(DB::raw("goods.id, goods.code, goods.name, goods.last_stock, units.name as unit_name, SUM(td.quantity) as quantity, td.buy_price, td.selling_price, types.name as type_name"))
+                                 ->tap(fn ($q) => Good::joinStokToko($q))
+                                 ->select(DB::raw("goods.id, goods.code, goods.name, COALESCE(gs.last_stock, 0) AS last_stock, units.name as unit_name, SUM(td.quantity) as quantity, td.buy_price, td.selling_price, types.name as type_name"))
                                  ->where($filterGoods)
-                                 ->groupBy('goods.id', 'goods.code', 'goods.name', 'types.name', 'goods.last_stock', 'units.name', 'td.buy_price', 'td.selling_price')
+                                 ->groupBy('goods.id', 'goods.code', 'goods.name', 'types.name', 'gs.last_stock', 'units.name', 'td.buy_price', 'td.selling_price')
                                  ->orderBy('selling_price', 'desc')
                                  ->orderBy('quantity', 'desc')
                                  ->paginate($pagination);
@@ -975,6 +981,11 @@ trait TransactionControllerBase
 
     public function updateTransactionBase($role, $role_id, $transaction_id, Request $request)
     {
+        // Dokumen toko lain: jalankan untuk toko dokumen (jurnal, stok, kunci periode).
+        if ($toko = \App\Services\TokoAktif::tokoLain('transactions', $transaction_id)) {
+            return \App\Services\TokoAktif::pakai($toko, fn () => $this->updateTransactionBase($role, $role_id, $transaction_id, $request));
+        }
+
         \App\Services\StockOpnameService::tolakTransaksi($transaction_id);
 
         $data = $request->input();

@@ -25,9 +25,11 @@ class CatalogController extends Controller
 
         // Nama dikirim lengkap dengan jenisnya ("Buku tulis sidu 58"), sama
         // seperti di aplikasi web; lihat Good::formatName.
+        // Stok = good_stocks toko perangkat (TokoAktif membaca pos_devices.store_id).
         $goods = DB::table('goods')
             ->leftJoin('types', 'types.id', '=', 'goods.type_id')
-            ->select('goods.id', 'goods.code', 'goods.name', 'types.name as type_name', 'goods.last_stock', 'goods.is_discontinued', 'goods.deleted_at');
+            ->tap(fn ($q) => Good::joinStokToko($q))
+            ->select('goods.id', 'goods.code', 'goods.name', 'types.name as type_name', DB::raw(Good::sqlStok() . ' AS last_stock'), 'goods.is_discontinued', 'goods.deleted_at');
 
         if ($since) {
             $changedUnits = DB::table('good_units')

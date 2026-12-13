@@ -61,8 +61,9 @@ class ReconciliationController extends Controller
             throw ValidationException::withMessages(['cek' => 'Tidak ada barang yang stoknya beda dengan riwayat.']);
         }
 
+        $toko = (int) ($check->store_id ?: tokoAktif()); // toko hasil cek, sama dengan CekKecocokan::cekStok()
         foreach ($goodIds as $goodId) {
-            StockService::sync($goodId, null, \App\Services\TokoAktif::BAWAAN); // sama dengan CekKecocokan::cekStok()
+            StockService::sync($goodId, null, $toko);
         }
         $check = CekKecocokan::cekUlang($check, 'admin', \Auth::user()->id);
 

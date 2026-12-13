@@ -659,6 +659,11 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
 
     public function updateGoodLoadingBase($role, $role_id, $good_loading_id, Request $request)
     {
+        // Dokumen toko lain: jalankan untuk toko dokumen (jurnal, stok, kunci periode).
+        if ($toko = \App\Services\TokoAktif::tokoLain('good_loadings', $good_loading_id)) {
+            return \App\Services\TokoAktif::pakai($toko, fn () => $this->updateGoodLoadingBase($role, $role_id, $good_loading_id, $request));
+        }
+
         \App\Services\StockOpnameService::tolakLoading($good_loading_id);
 
         $this->normalizeLoadingNumbers($request);
@@ -851,6 +856,11 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
 
     public function deleteGoodLoadingBase($good_loading_id)
     {
+        // Dokumen toko lain: jalankan untuk toko dokumen (jurnal, stok, kunci periode).
+        if ($toko = \App\Services\TokoAktif::tokoLain('good_loadings', $good_loading_id)) {
+            return \App\Services\TokoAktif::pakai($toko, fn () => $this->deleteGoodLoadingBase($good_loading_id));
+        }
+
         \App\Services\StockOpnameService::tolakLoading($good_loading_id);
 
         $good_loading = GoodLoading::find($good_loading_id);

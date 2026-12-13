@@ -47,7 +47,7 @@ trait GoodControllerBase
         {
             if($category_id == 'all' && $distributor_id == 'all' && $type_id == 'all')
             {
-                $goods = Good::orderBy($sort, $order)->get();
+                $goods = Good::urutkan(Good::denganStokToko(), $sort, $order)->get();
             }
             else
             {
@@ -55,10 +55,12 @@ trait GoodControllerBase
                              ->leftjoin('good_loading_details', 'good_loading_details.good_unit_id', 'good_units.id')
                              ->leftjoin('good_loadings', 'good_loadings.id', 'good_loading_details.good_loading_id')
                              ->leftjoin('types', 'types.id', 'goods.type_id')
-                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.total_loading', 'goods.total_transaction', 'goods.last_stock', 'goods.last_loading', 'goods.last_transaction', 'types.id as type_id')
+                             ->tap(fn ($q) => Good::joinStokToko($q))
+                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'types.id as type_id')
+                             ->addSelect(Good::kolomStokToko())
                              ->whereRaw("coalesce(goods.category_id, '') like ? AND coalesce(goods.type_id, '') like ? AND coalesce(goods.last_distributor_id, '') like ? ", array($whereCategory, $whereType, $whereDistributor))
-                             ->orderBy($sort, $order)
-                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.total_loading', 'goods.total_transaction', 'goods.last_stock', 'goods.last_loading', 'goods.last_transaction', 'types.id')
+                             ->tap(fn ($q) => Good::urutkan($q, $sort, $order))
+                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock', 'gs.last_loading', 'gs.last_transaction', 'types.id')
                              ->get();
             }
         }
@@ -66,7 +68,7 @@ trait GoodControllerBase
         {
             if($category_id == 'all' && $distributor_id == 'all' && $type_id == 'all')
             {
-                $goods = Good::orderBy($sort, $order)->paginate($pagination);
+                $goods = Good::urutkan(Good::denganStokToko(), $sort, $order)->paginate($pagination);
             }
             else
             {
@@ -74,10 +76,12 @@ trait GoodControllerBase
                              ->leftjoin('good_loading_details', 'good_loading_details.good_unit_id', 'good_units.id')
                              ->leftjoin('good_loadings', 'good_loadings.id', 'good_loading_details.good_loading_id')
                              ->leftjoin('types', 'types.id', 'goods.type_id')
-                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.total_loading', 'goods.total_transaction', 'goods.last_stock', 'goods.last_loading', 'goods.last_transaction', 'types.id as type_id')
+                             ->tap(fn ($q) => Good::joinStokToko($q))
+                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'types.id as type_id')
+                             ->addSelect(Good::kolomStokToko())
                              ->whereRaw("coalesce(goods.category_id, '') like ? AND coalesce(goods.type_id, '') like ? AND coalesce(goods.last_distributor_id, '') like ? ", array($whereCategory, $whereType, $whereDistributor))
-                             ->orderBy($sort, $order)
-                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.total_loading', 'goods.total_transaction', 'goods.last_stock', 'goods.last_loading', 'goods.last_transaction', 'types.id')
+                             ->tap(fn ($q) => Good::urutkan($q, $sort, $order))
+                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock', 'gs.last_loading', 'gs.last_transaction', 'types.id')
                              ->paginate($pagination);
             }
         }
@@ -174,7 +178,7 @@ trait GoodControllerBase
     {
         // $query = '%' . $query . '%';
         $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->select('goods.*')
+                     ->denganStokToko()
                      // ->whereRaw("goods.code like ? OR goods.name like ? OR types.name like ? ", ['%'. $query . '%', '%'. $query . '%', '%'. $query . '%'])
                      ->where('goods.code', 'like', '%'. $query . '%')
                      ->orWhere('goods.name', 'like', '%'. $query . '%')
@@ -224,7 +228,7 @@ trait GoodControllerBase
         // lewat internet toko yang lambat.
         $like  = '%' . $query . '%';
         $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->select('goods.*')
+                     ->denganStokToko()
                      ->where(function ($q) use ($like) {
                          $q->where('goods.code', 'like', $like)
                            ->orWhere('goods.name', 'like', $like)
@@ -507,14 +511,16 @@ trait GoodControllerBase
         {
             if($pagination == 'all')
             {
-                $goods = Good::where('last_stock', '<=', $stock)
-                             ->orderBy('last_loading', 'desc')
+                $goods = Good::denganStokToko()
+                             ->whereRaw(Good::sqlStok() . ' <= ?', [$stock])
+                             ->orderByRaw(Good::sqlStok('gs', 'last_loading') . ' desc')
                              ->get();
             }
             else
             {
-                $goods = Good::where('last_stock', '<=', $stock)
-                             ->orderBy('last_loading', 'desc')
+                $goods = Good::denganStokToko()
+                             ->whereRaw(Good::sqlStok() . ' <= ?', [$stock])
+                             ->orderByRaw(Good::sqlStok('gs', 'last_loading') . ' desc')
                              ->paginate($pagination);
             }
         }
@@ -524,20 +530,20 @@ trait GoodControllerBase
             {
                 $goods = Good::join('categories', 'categories.id', 'goods.category_id')
                              ->leftjoin('distributors', 'distributors.id', 'goods.last_distributor_id')
-                             ->select('goods.*')
-                             ->where('goods.last_stock', '<=', $stock)
+                             ->denganStokToko()
+                             ->whereRaw(Good::sqlStok() . ' <= ?', [$stock])
                              ->whereRaw('coalesce(categories.main_category_id, "") like ? AND goods.category_id like ? AND coalesce(distributors.location, "") like ? AND coalesce(goods.last_distributor_id, "") like ?', array($whereMainCategory, $whereCategory, $whereLocation, $whereDistributor))
-                             ->orderBy('goods.last_loading', 'desc')
+                             ->orderByRaw(Good::sqlStok('gs', 'last_loading') . ' desc')
                              ->get();
             }
             else
             {
                 $goods = Good::join('categories', 'categories.id', 'goods.category_id')
                              ->leftjoin('distributors', 'distributors.id', 'goods.last_distributor_id')
-                             ->select('goods.*')
-                             ->where('goods.last_stock', '<=', $stock)
+                             ->denganStokToko()
+                             ->whereRaw(Good::sqlStok() . ' <= ?', [$stock])
                              ->whereRaw('coalesce(categories.main_category_id, "") like ? AND goods.category_id like ? AND coalesce(distributors.location, "") like ? AND coalesce(goods.last_distributor_id, "") like ?', array($whereMainCategory, $whereCategory, $whereLocation, $whereDistributor))
-                             ->orderBy('goods.last_loading', 'desc')
+                             ->orderByRaw(Good::sqlStok('gs', 'last_loading') . ' desc')
                              ->paginate($pagination);
             }
         }
@@ -932,17 +938,18 @@ trait GoodControllerBase
           $query = "FROM goods 
                      LEFT JOIN good_units ON good_units.good_id = goods.id
                      LEFT JOIN units ON units.id = good_units.unit_id
+                     LEFT JOIN good_stocks gs ON gs.good_id = goods.id AND gs.store_id = " . (int) tokoAktif() . "
                      LEFT JOIN (SELECT goods.id, goods.name, good_units.selling_price AS base_price, units.quantity
                         FROM goods 
                         JOIN good_units ON good_units.id = goods.base_unit_id
                         JOIN units ON units.id = good_units.unit_id
                         WHERE good_units.deleted_at IS NULL AND goods.deleted_at IS NULL AND units.deleted_at IS NULL) AS base_price ON base_price.id = goods.id
                      WHERE good_units.id != goods.base_unit_id AND (base_price * units.quantity) < good_units.selling_price AND base_price.quantity < units.quantity AND good_units.deleted_at IS NULL AND goods.deleted_at IS NULL AND units.deleted_at IS NULL
-                     GROUP BY goods.id, goods.code, goods.name, good_units.selling_price, units.quantity, goods.last_stock";
+                     GROUP BY goods.id, goods.code, goods.name, good_units.selling_price, units.quantity, gs.last_stock";
 
           $totalCount = DB::select("SELECT COUNT(*) as total " . $query);
 
-          $result = DB::select("SELECT goods.id, goods.code, goods.name, base_price.base_price, base_price.quantity as base_qty, good_units.selling_price, units.quantity, goods.last_stock " . $query . " LIMIT " . $perPage . " OFFSET " . ($currentPage - 1) * $perPage);
+          $result = DB::select("SELECT goods.id, goods.code, goods.name, base_price.base_price, base_price.quantity as base_qty, good_units.selling_price, units.quantity, COALESCE(gs.last_stock, 0) AS last_stock " . $query . " LIMIT " . $perPage . " OFFSET " . ($currentPage - 1) * $perPage);
 
           Good::applyFullNames($result);
 

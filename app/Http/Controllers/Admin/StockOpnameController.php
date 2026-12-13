@@ -44,8 +44,9 @@ class StockOpnameController extends Controller
 
         // Badge jumlah barang minus, ditampilkan di atas form supaya
         // pemilik toko langsung sadar ada data yang perlu dibereskan.
-        $minusCount = Good::whereNull('deleted_at')
-            ->where('last_stock', '<', 0)
+        $minusCount = Good::query()->tap(fn ($q) => Good::joinStokToko($q))
+            ->whereNull('goods.deleted_at')
+            ->whereRaw(Good::sqlStok() . ' < 0')
             ->count();
 
         return view('admin.layout.page', compact('default', 'minusCount'));
@@ -61,8 +62,9 @@ class StockOpnameController extends Controller
     {
         $keyword = trim((string) $request->get('keyword', ''));
 
-        $query = Good::whereNull('goods.deleted_at')
-            ->where('goods.last_stock', '<', 0);
+        $query = Good::denganStokToko()
+            ->whereNull('goods.deleted_at')
+            ->whereRaw(Good::sqlStok() . ' < 0');
 
         if ($keyword !== '') {
             $query->where(function ($q) use ($keyword) {
@@ -73,7 +75,7 @@ class StockOpnameController extends Controller
 
         // Urutkan paling minus dulu — biasanya itu yang paling "parah"
         // dan paling butuh perhatian.
-        $goods = $query->orderBy('goods.last_stock', 'asc')
+        $goods = $query->orderByRaw(Good::sqlStok() . ' asc')
             ->limit(500)
             ->get();
 

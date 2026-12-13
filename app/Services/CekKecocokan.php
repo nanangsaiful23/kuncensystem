@@ -30,6 +30,10 @@ use Illuminate\Support\Str;
  * Aturan penjualan/HPP sama dengan `php artisan kuncen:audit` (perintah itu
  * juga memakai selisihJurnal()). Tabel transaksi tidak punya indeks tanggal,
  * jadi dibaca sekali saja untuk semua cek.
+ *
+ * Multi-toko: semua cek untuk toko aktif (transaksi, loading, jurnal, stok di
+ * good_stocks, perangkat Kasir HP). Hasil cek menyimpan tokonya; cek setelah
+ * tutup kasir dan cek ulang dijalankan untuk toko hasil cek itu.
  */
 class CekKecocokan
 {
@@ -52,9 +56,10 @@ class CekKecocokan
             return null;
         }
         $date = $closing->closing_date->format('Y-m-d');
+        $toko = (int) ($closing->store_id ?: tokoAktif());
 
-        return ReconciliationCheck::create(['check_date' => $date, 'cash_closing_id' => $closing->id]
-            + self::isian(self::periksaAman($date, $closing)));
+        return TokoAktif::pakai($toko, fn () => ReconciliationCheck::create(['check_date' => $date, 'cash_closing_id' => $closing->id]
+            + self::isian(self::periksaAman($date, $closing))));
     }
 
     /**
@@ -63,6 +68,11 @@ class CekKecocokan
      */
     public static function cekUlang(ReconciliationCheck $check, string $role, int $roleId): ReconciliationCheck
     {
+        $toko = (int) ($check->store_id ?: tokoAktif());
+        if ($toko !== tokoAktif()) {
+            return TokoAktif::pakai($toko, fn () => self::cekUlang($check, $role, $roleId));
+        }
+
         $closing = $check->cash_closing_id ? CashClosing::find($check->cash_closing_id) : null;
         $check->fill(self::isian(self::periksaAman($check->check_date->format('Y-m-d'), $closing)));
         $check->updated_at = now(); // waktu "dicek" ikut baru walaupun hasilnya sama
@@ -230,6 +240,7 @@ class CekKecocokan
     {
         $acc = DB::table('accounts')->whereNull('deleted_at')->pluck('id', 'code');
         $akun = fn (string $code) => $acc[$code] ?? 0;
+        $toko = tokoAktif();
         $tanggal = fn (?string $waktu) => $waktu === null ? null : substr($waktu, 0, 10);
         $dalam = fn (?string $waktu) => $waktu !== null && $tanggal($waktu) >= $from && $tanggal($waktu) <= $to;
 
@@ -281,7 +292,7 @@ class CekKecocokan
         // Penjualan tunai: satu jurnal per hari (Kas di Tangan / Penjualan, tanpa type_id).
         $bandingkan(
             $perTanggal($terjual->where('payment', 'cash'), $uang),
-            $jurnalHarian(DB::table('journals')->where('type', 'transaction')->where('debit_account_id', $akun('1111'))
+            $jurnalHarian(DB::table('journals')->where('store_id', $toko)->where('type', 'transaction')->where('debit_account_id', $akun('1111'))
                 ->where('credit_account_id', $akun('4101'))->whereNull('type_id'), 'debit'),
             fn ($tgl, $e, $j) => $tambah($tgl, 'penjualan', 'Penjualan tunai', $e, $j, 'selisih ' . $fmt($j - $e))
         );
@@ -290,7 +301,7 @@ class CekKecocokan
         $transfer = $terjual->where('payment', 'transfer');
         $jurnalTransfer = [];
         foreach (array_chunk($transfer->pluck('id')->all(), self::CHUNK) as $ids) {
-            $jurnalTransfer += DB::table('journals')->whereNull('deleted_at')->where('type', 'transaction')->whereIn('type_id', $ids)
+            $jurnalTransfer += DB::table('journals')->whereNull('deleted_at')->where('store_id', $toko)->where('type', 'transaction')->whereIn('type_id', $ids)
                 ->groupBy('type_id')->selectRaw('type_id AS t, SUM(debit) AS v')->pluck('v', 't')->all();
         }
         foreach ($transfer as $t) {
@@ -302,11 +313,11 @@ class CekKecocokan
         }
 
         // HPP penjualan: satu jurnal per hari (HPP / Persediaan, nama "Penjualan tanggal ...").
-        $terbalik = $jurnalHarian(DB::table('journals')->where('type', 'hpp')->where('debit_account_id', $akun('1141'))
+        $terbalik = $jurnalHarian(DB::table('journals')->where('store_id', $toko)->where('type', 'hpp')->where('debit_account_id', $akun('1141'))
             ->where(fn ($q) => $q->where('name', 'like', 'Penjualan reverse%')->orWhere('name', 'like', 'Penjualan delete%')), 'debit');
         $bandingkan(
             $perTanggal($terjual->whereIn('payment', ['cash', 'transfer']), fn ($t) => $d($t, 'hpp')),
-            $jurnalHarian(DB::table('journals')->where('type', 'hpp')->where('debit_account_id', $akun('5101'))
+            $jurnalHarian(DB::table('journals')->where('store_id', $toko)->where('type', 'hpp')->where('debit_account_id', $akun('5101'))
                 ->where('credit_account_id', $akun('1141'))->where('name', 'like', 'Penjualan tanggal %'), 'credit'),
             fn ($tgl, $e, $j) => $tambah($tgl, 'hpp', 'HPP penjualan', $e, $j, $j == 0 && $e > 0 && isset($terbalik[$tgl])
                 ? 'HPP hari ini kemungkinan tercatat di jurnal reverse (arah terbalik)' : 'selisih ' . $fmt($j - $e))
@@ -348,6 +359,7 @@ class CekKecocokan
         $dalam = fn (string $kolom) => fn ($q) => $q->where($kolom, '>=', $awal)->where($kolom, '<', $akhir);
 
         return DB::table('transactions')
+            ->where('store_id', tokoAktif())
             ->where(fn ($q) => $q->where($dalam('created_at'))->orWhere($dalam('updated_at'))->orWhere($dalam('deleted_at')))
             ->orderBy('id')
             ->get(['id', 'type', 'payment', 'created_at', 'updated_at', 'deleted_at', 'total_sum_price', 'total_discount_price', 'voucher_nominal']);
@@ -390,7 +402,7 @@ class CekKecocokan
     {
         $hasil = [];
         foreach (array_chunk($trxIds, 100) as $ids) {
-            $nama = DB::table('journals')->whereNull('deleted_at')->where('type', 'hpp')
+            $nama = DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())->where('type', 'hpp')
                 ->where(function ($q) use ($ids, $awalan) {
                     foreach ($ids as $id) {
                         foreach ($awalan as $a) {
@@ -420,11 +432,15 @@ class CekKecocokan
             return self::hasil('stok', 'Stok', true, 'Tidak ada barang yang bergerak hari itu.');
         }
 
-        // Sementara toko 1: goods.last_stock = cache stok toko 1. Tahap 3e: per toko (good_stocks).
-        $hitung = StockService::countersMany($goodIds, \App\Services\TokoAktif::BAWAAN);
+        // Stok tercatat = good_stocks toko aktif (belum ada baris = 0).
+        $toko = tokoAktif();
+        $hitung = StockService::countersMany($goodIds, $toko);
         $goods = collect();
         foreach (array_chunk($goodIds, self::CHUNK) as $ids) {
-            $goods = $goods->merge(DB::table('goods')->whereIn('id', $ids)->get(['id', 'name', 'type_id', 'last_stock', 'deleted_at']));
+            $goods = $goods->merge(DB::table('goods')
+                ->leftJoin('good_stocks', fn ($j) => $j->on('good_stocks.good_id', '=', 'goods.id')->where('good_stocks.store_id', $toko))
+                ->whereIn('goods.id', $ids)
+                ->get(['goods.id', 'goods.name', 'goods.type_id', DB::raw('COALESCE(good_stocks.last_stock, 0) AS last_stock'), 'goods.deleted_at']));
         }
 
         $beda  = $goods->filter(fn ($g) => round((float) $g->last_stock, 2) != $hitung[$g->id]['last_stock'])->sortBy('name')->values();
@@ -444,7 +460,7 @@ class CekKecocokan
                 . $angka($hitung[$g->id]['last_stock']), 'url' => 'admin/good/' . $g->id . '/detail'];
         }
         // Akun yang membuat stoknya minus (StockMinusLog), kalau tercatat.
-        $penyebab = StockMinusLog::terbukaUntuk($minus->take(self::MAKS_RINCIAN)->pluck('id')->all(), \App\Services\TokoAktif::BAWAAN);
+        $penyebab = StockMinusLog::terbukaUntuk($minus->take(self::MAKS_RINCIAN)->pluck('id')->all(), $toko);
         foreach ($minus as $g) {
             $log = $penyebab[$g->id] ?? null;
             $rincian[] = ['teks' => $g->name . ': stok minus ' . $angka($g->last_stock) . ($log ? ', jadi minus: ' . $log->teks() : ''),
@@ -471,6 +487,7 @@ class CekKecocokan
         $dalam = fn (string $kolom) => fn ($q) => $q->where($kolom, '>=', $awal)->where($kolom, '<', $akhir);
 
         $loadingIds = DB::table('good_loadings')
+            ->where('store_id', tokoAktif())
             ->where(fn ($q) => $q->where('loading_date', $date)->orWhere($dalam('created_at'))->orWhere($dalam('updated_at'))->orWhere($dalam('deleted_at')))
             ->pluck('id')->all();
 
@@ -493,7 +510,9 @@ class CekKecocokan
             return null;
         }
 
-        $ditolak = PosSyncReject::whereNull('resolved_at')->with('device')->orderBy('id')->get();
+        $ditolak = PosSyncReject::whereNull('resolved_at')
+            ->whereHas('device', fn ($q) => $q->where('store_id', tokoAktif()))
+            ->with('device')->orderBy('id')->get();
         if ($ditolak->isEmpty()) {
             return self::hasil('kasir_hp', 'Kasir HP/PC', true, 'Tidak ada transaksi Kasir HP/PC yang ditolak saat sinkron.', 'admin/kasir-hp');
         }

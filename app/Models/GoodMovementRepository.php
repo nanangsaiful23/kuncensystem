@@ -367,6 +367,7 @@ class GoodMovementRepository
         $q = Good::leftJoin('categories', 'categories.id', '=', 'goods.category_id')
             ->leftJoin('brands',     'brands.id',     '=', 'goods.brand_id')
             ->leftJoin('types',      'types.id',      '=', 'goods.type_id')
+            ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->leftJoin('good_units AS gu', 'gu.id', '=', 'goods.base_unit_id')
             ->leftJoin('units AS u', 'u.id', '=', 'gu.unit_id')
             ->whereNull('goods.deleted_at')
@@ -377,9 +378,9 @@ class GoodMovementRepository
                 'goods.name              AS nama',
                 'goods.type_id           AS type_id',
                 'types.name              AS tipe',
-                'goods.last_stock        AS stok_sekarang',
-                'goods.last_transaction  AS last_transaction_goods',
-                'goods.last_loading      AS last_loading_goods',
+                DB::raw(Good::sqlStok() . ' AS stok_sekarang'),
+                'gs.last_transaction     AS last_transaction_goods',
+                'gs.last_loading         AS last_loading_goods',
                 'categories.id           AS category_id',
                 'categories.name         AS kategori',
                 'brands.name             AS merk',
@@ -504,6 +505,7 @@ class GoodMovementRepository
             ->leftJoin('brands',     'brands.id',     '=', 'goods.brand_id')
             ->leftJoin('types',      'types.id',      '=', 'goods.type_id')
             ->leftJoin('admins',     'admins.id',     '=', 'goods.discontinued_by')
+            ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 1)
             ->select(
@@ -511,7 +513,7 @@ class GoodMovementRepository
                 'goods.code               AS kode',
                 'goods.name               AS nama',
                 'types.name               AS tipe',
-                'goods.last_stock         AS stok_sekarang',
+                DB::raw(Good::sqlStok() . ' AS stok_sekarang'),
                 'goods.discontinued_at    AS discontinued_at',
                 'goods.discontinued_reason AS discontinued_reason',
                 'categories.id            AS category_id',
@@ -797,10 +799,11 @@ class GoodMovementRepository
                 ->leftJoin('categories', 'categories.id', '=', 'goods.category_id')
                 ->leftJoin('good_units AS bu', 'bu.id', '=', 'goods.base_unit_id')
                 ->leftJoin('units AS bun', 'bun.id', '=', 'bu.unit_id')
+                ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
                 ->whereIn('goods.id', $chunk)
                 ->whereNull('goods.deleted_at')
                 ->get(array_merge(
-                    ['goods.id', 'goods.name', 'types.name AS tipe', 'categories.name AS kategori', 'goods.last_stock', 'bun.name AS satuan'],
+                    ['goods.id', 'goods.name', 'types.name AS tipe', 'categories.name AS kategori', DB::raw(Good::sqlStok() . ' AS last_stock'), 'bun.name AS satuan'],
                     $adaObral ? ['goods.is_clearance'] : []
                 )));
             $units = $units->merge(DB::table('good_units')
@@ -1086,17 +1089,18 @@ class GoodMovementRepository
     {
         $goods = Good::leftJoin('categories', 'categories.id', '=', 'goods.category_id')
             ->leftJoin('brands',     'brands.id',     '=', 'goods.brand_id')
+            ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
-            ->where('goods.last_stock', '<', 0)
+            ->whereRaw(Good::sqlStok() . ' < 0')
             ->select(
                 'goods.id          AS good_id',
                 'goods.code        AS kode',
                 'goods.name        AS nama',
-                'goods.last_stock  AS stok',
+                DB::raw(Good::sqlStok() . ' AS stok'),
                 'categories.name   AS kategori',
                 'brands.name       AS merk'
             )
-            ->orderBy('goods.last_stock', 'asc') // paling minus duluan
+            ->orderByRaw(Good::sqlStok() . ' asc') // paling minus duluan
             ->limit($limit)
             ->get();
 
@@ -1113,7 +1117,8 @@ class GoodMovementRepository
 
     public function countNegativeStock(): int
     {
-        return Good::whereNull('deleted_at')->where('last_stock', '<', 0)->count();
+        return Good::query()->tap(fn ($q) => Good::joinStokToko($q))
+            ->whereNull('goods.deleted_at')->whereRaw(Good::sqlStok() . ' < 0')->count();
     }
 
     // =========================================================================

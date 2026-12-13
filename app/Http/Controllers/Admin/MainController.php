@@ -270,9 +270,10 @@ class MainController extends Controller
             INNER JOIN (SELECT distributors.id as dist_id, COALESCE(SUM(aset.total), 0) as total
             FROM distributors
             LEFT JOIN (
-                SELECT goods.id, goods.last_distributor_id, SUM(goods.last_stock * good_units.buy_price) AS total
+                SELECT goods.id, goods.last_distributor_id, SUM(COALESCE(gs.last_stock, 0) * good_units.buy_price) AS total
                 FROM goods
                 LEFT JOIN good_units ON good_units.id = goods.base_unit_id 
+                LEFT JOIN good_stocks gs ON gs.good_id = goods.id AND gs.store_id = " . (int) tokoAktif() . "
                 WHERE good_units.deleted_at IS NULL AND goods.deleted_at IS NULL
                 GROUP BY goods.id, goods.last_distributor_id) AS aset ON aset.last_distributor_id = distributors.id
                 GROUP BY distributors.id) AS total_aset ON total_aset.dist_id = distributors.id
@@ -373,6 +374,7 @@ class MainController extends Controller
                                 'accounts.name'
                             )
                             ->whereNull('journals.deleted_at') // jurnal yang dihapus/dibatalkan tidak dihitung
+                            ->where('journals.store_id', tokoAktif())
                             ->whereDate('journals.journal_date', '>=', $periodStart)
                             ->whereDate('journals.journal_date', '<=', $periodEnd)
                             ->whereIn('accounts.id', $data_params)
@@ -391,6 +393,7 @@ class MainController extends Controller
                                 'accounts.name'
                             )
                             ->whereNull('journals.deleted_at') // jurnal yang dihapus/dibatalkan tidak dihitung
+                            ->where('journals.store_id', tokoAktif())
                             ->whereDate('journals.journal_date', '>=', $periodStart)
                             ->whereDate('journals.journal_date', '<=', $periodEnd)
                             ->whereIn('accounts.id', ['20'])

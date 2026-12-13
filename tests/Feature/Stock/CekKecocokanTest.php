@@ -131,7 +131,7 @@ class CekKecocokanTest extends StockTestCase
     {
         [$good] = $this->jual(2);
         $this->assertEquals(8, $this->stock($good));
-        DB::table('goods')->where('id', $good)->update(['last_stock' => 99]);
+        $this->aturStokTercatat($good, ['last_stock' => 99]);
 
         $this->tutup(3000)->assertSessionHasNoErrors();
         $cek = ReconciliationCheck::sole();

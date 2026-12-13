@@ -60,7 +60,7 @@ class TutupKasir
         $debit  = (float) Journal::where('debit_account_id', $account->id)->where($sampaiTanggal)->sum('debit');
         $credit = (float) Journal::where('credit_account_id', $account->id)->where($sampaiTanggal)->sum('credit');
 
-        return round((float) $account->balance + $debit - $credit, 2);
+        return round(\App\Models\Account::saldoAwal($account) + $debit - $credit, 2);
     }
 
     /**
@@ -236,6 +236,7 @@ class TutupKasir
         return DB::table('journals')
             ->join('good_loadings', 'good_loadings.id', '=', 'journals.type_id')
             ->whereNull('journals.deleted_at')
+            ->where('journals.store_id', tokoAktif())
             ->whereIn('journals.type', self::JURNAL_LOADING)
             ->whereBetween('journals.journal_date', [$dari, $sampai])
             ->where(fn ($q) => $q->where('journals.debit_account_id', $kas->id)->orWhere('journals.credit_account_id', $kas->id))
@@ -271,6 +272,7 @@ class TutupKasir
         return DB::table('journals')
             ->joinSub($laci, 'r', 'r.journal_id', '=', 'journals.id')
             ->whereNull('journals.deleted_at')
+            ->where('journals.store_id', tokoAktif())
             ->where('journals.type', 'retur')
             ->whereBetween('journals.journal_date', [$dari, $sampai])
             ->where(fn ($q) => $q->where('journals.debit_account_id', $kas->id)->orWhere('journals.credit_account_id', $kas->id))
@@ -347,6 +349,7 @@ class TutupKasir
 
             $jurnal = DB::table('journals')
                 ->whereNull('deleted_at')
+                ->where('store_id', tokoAktif())
                 ->whereBetween('journal_date', [$dari, $date])
                 ->where(fn ($q) => $q->where('debit_account_id', $kas->id)->orWhere('credit_account_id', $kas->id))
                 ->orderBy('journal_date')->orderBy('id')
@@ -532,6 +535,7 @@ class TutupKasir
         foreach (['lain' => ['%_transaction', 'debit_account_id', 'debit'], 'biaya' => ['%_payment%', 'credit_account_id', 'credit']] as $jenis => [$pola, $kolomAkun, $kolomUang]) {
             $q = DB::table('journals')
                 ->whereNull('deleted_at')
+                ->where('store_id', tokoAktif())
                 ->where('journal_date', $date)
                 ->where('type', 'like', $pola)
                 ->where($kolomAkun, $kas->id)

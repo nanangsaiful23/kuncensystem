@@ -32,13 +32,15 @@ class RangkumanKategori
 
         // Statistik barang aktif (belum dihapus & tidak discontinue)
         $statSelect = 'COUNT(*) AS barang,
-                       SUM(COALESCE(goods.last_stock, 0) > 0) AS berstok,
-                       SUM(COALESCE(goods.last_stock, 0) <= 0) AS habis,
+                       SUM(COALESCE(gs.last_stock, 0) > 0) AS berstok,
+                       SUM(COALESCE(gs.last_stock, 0) <= 0) AS habis,
                        SUM(goods.type_id IS NULL) AS tanpa_jenis,
-                       SUM(GREATEST(COALESCE(goods.last_stock, 0), 0) * COALESCE(gu.buy_price, 0)) AS nilai_stok';
+                       SUM(GREATEST(COALESCE(gs.last_stock, 0), 0) * COALESCE(gu.buy_price, 0)) AS nilai_stok';
 
+        // Stok toko aktif (good_stocks).
         $goodsBase = fn () => DB::table('goods')
             ->leftJoin('good_units AS gu', 'gu.id', '=', 'goods.base_unit_id')
+            ->tap(fn ($q) => \App\Models\Good::joinStokToko($q))
             ->whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0);
 

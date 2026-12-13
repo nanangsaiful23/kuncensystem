@@ -130,6 +130,26 @@ Prinsipnya: tidak ada yang dipindah diam-diam. Semua bisa dilihat sebelum, dicek
   - `goods.total_loading / total_transaction / last_stock` tetap diisi untuk **toko 1** selama kode lama masih membacanya. Karena itu Cek Kecocokan, `stock:sync`, dan audit jurnal sementara memeriksa toko 1 saja.
   - Catatan stok minus (`stock_minus_logs`) per toko.
   - Tes: `tests/Feature/Stock/MultiTokoAkunTest.php` dan `MultiTokoStokTest.php`. Tes cabang ini memakai DB **`kuncen_multitoko_test`** (diatur di `phpunit.xml`), dan `StockTestCase` menjalankan migrasi multi-toko di DB tes itu, supaya `kuncen_test` milik `main` tidak berubah.
-- **Sisa 3b:** jurnal dengan `store_id`; halaman yang membaca `goods.last_stock` (daftar barang, kasir web, laporan, stok opname, sidak) pindah ke `good_stocks` toko aktif; `last_loading` / `last_transaction` di `good_stocks` belum diisi; isi awal `good_stocks` toko 2 (sekarang baris dibuat saat barang pertama kali bergerak di toko itu).
+- **Tahap 3b selesai (13 Des):**
+  - **Jurnal per toko.** Jurnal baru mengisi `store_id` sendiri (event model). Jurnal loading, transaksi transfer, dan Tutup Kasir mengikuti toko dokumennya; jurnal lain (manual, penjualan tunai harian, HPP, biaya, piutang) memakai toko aktif.
+    - Model `Journal` (dan `CashClosing`, `ReconciliationCheck`) hanya melihat data toko aktif lewat trait `App\Models\Concerns\MilikToko`. Akibatnya jurnal harian penjualan tunai/HPP/piutang terpisah per toko, dan Daftar Jurnal, laporan, Tutup Kasir, serta Cek Kecocokan otomatis per toko.
+    - Query mentah `DB::table('journals')` di laporan keuangan, neraca bulanan, ringkasan owner, Tutup Kasir, Cek Kecocokan, dan tutup buku sudah menyaring `store_id`.
+    - Mengubah atau membatalkan transaksi/loading milik toko lain (mis. admin semua toko yang sedang di toko 1) dijalankan untuk toko dokumen itu (`TokoAktif::tokoLain()` + `pakai()`). Jurnal pembalik, loading pembalik, dan stoknya masuk ke toko dokumen.
+    - Tutup buku dan kunci periode per toko (`PeriodLock` disimpan per toko; `kuncen:close-year 2025 --toko=2`).
+    - Saldo awal akun: `Account::saldoAwal()`. Toko 1 tetap memakai `accounts.balance`; toko lain memakai `account_balances` (0 sampai halaman saldo awal per toko dibuat di tahap 5). Laporan lama di `Admin\MainController` (laba rugi/neraca versi lama) masih membaca `accounts.balance` langsung.
+    - `kuncen:audit` memeriksa semua toko aktif satu per satu (atau `--toko=2`).
+  - **Stok dibaca dari `good_stocks` toko aktif.**
+    - `Good::joinStokToko()`, `Good::kolomStokToko()`, `Good::sqlStok()`, scope `Good::denganStokToko()`, dan `Good::urutkan()` dipakai di daftar barang, stok habis, harga grosir, cari barang (kasir web), katalog Kasir HP/PC (toko perangkat), stok opname (barang minus), sidak, perputaran barang, reorder, ringkasan owner, nilai stok, laporan keuangan (nilai persediaan), aset distributor, barang sering hilang, catatan stok bulanan, chatbot, pencarian, pencocokan loading, rangkuman kategori, dan pemetaan kategori.
+    - Accessor `last_stock` / `total_loading` / `total_transaction` / `last_loading` / `last_transaction` di model `Good`: di toko 1 membaca kolom `goods` (cache toko 1, sama dengan `good_stocks` toko 1), di toko lain membaca `good_stocks` (relasi `stokToko`). Nilai yang baru diisi kode (teks tampilan lama) tidak ditimpa.
+    - `goods.*` tetap diisi sebagai cache toko 1.
+    - Cek Kecocokan, `stock:sync` (`--toko=2`, tanpa opsi = semua toko), tombol "Samakan stok" di dashboard, dan `kuncen:audit` memeriksa `good_stocks` per toko.
+  - **`good_stocks.last_loading` / `last_transaction`** diisi `StockService::sync()` dari riwayat toko itu (tanggal loading terbaru dan tanggal transaksi terbaru yang belum dihapus).
+  - **Isi awal `good_stocks` toko 2:** halaman baru Pengaturan > **Stok Toko** (superadmin, tombol "Isi stok awal" per toko) dan `php artisan stock:isi-toko 2`. Keduanya membuat baris stok 0 untuk barang yang belum punya baris, lalu menyamakan barang yang sudah punya riwayat di toko itu. Aman diulang. Di hari H jalankan sesudah migrasi multi-toko, sebelum stok awal Jadigrosir dimasukkan.
+  - Tes: `MultiTokoJurnalTest.php` dan `MultiTokoGoodStocksTest.php`. Tes lama yang mengisi `goods.last_stock` langsung sekarang memakai `aturStokTercatat()` di `StockTestCase`. Seluruh suite: 299 tes lulus.
+- **Belum per toko (dicatat untuk tahap berikutnya):**
+  - Obral (`is_clearance`, `clearance_stock`) dan discontinue masih di `goods` dan memakai stok toko 1. `good_stocks` sudah punya kolom obral; pindahkan bersama harga per toko (3c).
+  - Jurnal laba/penyusutan saat harga beli berubah (`GoodControllerBase`) memakai stok toko aktif dengan harga `good_units` bersama → ikut 3c.
+  - Daftar transaksi, loading, retur (`retur_items`, termasuk nilai kotak retur di nilai persediaan), stok opname (`stock_opnames.store_id` belum diisi), sidak (`stock_inspections`), catatan stok bulanan (`stock_snapshots`), piutang, buku besar distributor, dan `distributors.total_aset` belum disaring/diisi per toko → 3e.
+  - Indeks pencarian barang (cache) berisi stok saat dibuat; urutan hasil akhir sudah memakai stok toko aktif.
 - Lalu 3c: harga per toko.
 - Menunggu ekspor SQL database NTN dan jadigrosir dari phpMyAdmin (disiapkan user). Jangan login ke halaman admin produksi.

@@ -12,6 +12,15 @@ class Journal extends Model
     use \App\Models\Concerns\SerializesDatesLegacy;
 
     use SoftDeletes;
+
+    /**
+     * Semua baca/tulis jurnal lewat model hanya melihat jurnal toko aktif:
+     * laporan, Daftar Jurnal, dan pencarian jurnal harian (penjualan tunai,
+     * HPP, piutang) yang ditambah per transaksi. Operasi pada dokumen toko
+     * lain dijalankan di dalam TokoAktif::pakai(toko dokumen). Query mentah
+     * DB::table('journals') menyaring store_id sendiri.
+     */
+    use \App\Models\Concerns\MilikToko;
     
     protected $fillable = [
         'type', 'type_id', 'journal_date', 'name', 'debit_account_id', 'debit', 'credit_account_id', 'credit'
@@ -34,6 +43,43 @@ class Journal extends Model
     public static function lupakanKolomPembuat(): void
     {
         self::$kolomPembuat = null;
+    }
+
+    /**
+     * Jenis jurnal yang type_id-nya menunjuk dokumen bertoko: tokonya ikut
+     * dokumen itu. Hanya dokumen yang store_id-nya sudah diisi kode (stok
+     * opname belum: masih bawaan 1 sampai tahap 3e, jadi pakai toko aktif).
+     */
+    private const INDUK = [
+        'good_loading'          => 'good_loadings',
+        'good_loading_rounding' => 'good_loadings',
+        'transaction'           => 'transactions',
+        'cash_adjustment'       => 'cash_closings',
+        'cash_draw'             => 'cash_closings',
+    ];
+
+    /**
+     * Toko jurnal baru: toko dokumen induknya (loading, transaksi transfer,
+     * tutup kasir) bila type_id menunjuk ke sana, selain itu
+     * toko aktif (jurnal manual, jurnal harian penjualan tunai, biaya, dll.).
+     */
+    public static function tokoUntuk(?string $type, $typeId): int
+    {
+        static $berkolom = [];
+        $tabel = self::INDUK[$type] ?? null;
+        if ($tabel && $typeId && ($berkolom[$tabel] ??= \Illuminate\Support\Facades\Schema::hasColumn($tabel, 'store_id'))) {
+            $toko = \Illuminate\Support\Facades\DB::table($tabel)->where('id', $typeId)->value('store_id');
+            if ($toko) {
+                return (int) $toko;
+            }
+        }
+
+        return tokoAktif();
+    }
+
+    public function tokoBaru(): int
+    {
+        return self::tokoUntuk($this->type, $this->type_id);
     }
 
     protected static function booted(): void

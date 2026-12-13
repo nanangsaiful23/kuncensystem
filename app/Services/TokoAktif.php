@@ -107,6 +107,20 @@ class TokoAktif
         }
     }
 
+    /**
+     * Toko pemilik dokumen ($tabel berkolom store_id, termasuk yang sudah
+     * dihapus) bila berbeda dengan toko aktif; selain itu null. Dipakai untuk
+     * mengubah/membatalkan transaksi atau loading toko lain: jalankan ulang
+     * di dalam pakai(toko dokumen) supaya jurnal, stok, dan kunci periode
+     * yang tersentuh milik toko dokumen itu.
+     */
+    public static function tokoLain(string $tabel, $id): ?int
+    {
+        $toko = (int) \Illuminate\Support\Facades\DB::table($tabel)->where('id', $id)->value('store_id');
+
+        return $toko && $toko !== self::id() ? $toko : null;
+    }
+
     /** Untuk tes: lupakan cache nama toko. */
     public static function reset(): void
     {

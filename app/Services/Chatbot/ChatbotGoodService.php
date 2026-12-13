@@ -10,6 +10,7 @@ use App\Models\GoodUnit;
 use App\Models\Unit;
 use App\Services\PencarianBarang;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * ChatbotGoodService
@@ -41,7 +42,9 @@ class ChatbotGoodService
 
     private function baseQuery()
     {
-        return Good::whereNull('goods.deleted_at')
+        // Stok toko aktif (good_stocks) lewat kolom last_stock dkk.
+        return Good::denganStokToko()
+            ->whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0)
             ->with([
                 'category'     => function ($q) { $q->select('id', 'name', 'code', 'color'); },
@@ -201,7 +204,7 @@ class ChatbotGoodService
 
         $goods = $this->baseQuery()
             ->where('goods.category_id', $category->id)
-            ->where('goods.last_stock', '>', 0)
+            ->whereRaw(Good::sqlStok() . ' > 0')
             ->orderBy('goods.name')
             ->limit($limit)
             ->get()
@@ -233,17 +236,20 @@ class ChatbotGoodService
         $goods = Good::whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0)
             ->join('good_units as gu', 'gu.good_id', '=', 'goods.id')
+            ->tap(fn ($q) => Good::joinStokToko($q))
             ->whereNull('gu.deleted_at')
             ->join('transaction_details as td', 'td.good_unit_id', '=', 'gu.id')
             ->whereNull('td.deleted_at')
             ->join('transactions as t', 't.id', '=', 'td.transaction_id')
             ->whereNull('t.deleted_at')
+            ->where('t.store_id', tokoAktif())
             ->where('t.created_at', '>=', $since)
             ->select(
                 'goods.id',
                 'goods.name',
                 'goods.code',
-                'goods.last_stock'
+                DB::raw(Good::sqlStok() . ' AS last_stock'),
+                DB::raw((int) tokoAktif() . ' AS stok_toko_id')
             )
             ->selectRaw('SUM(td.quantity) as total_terjual')
             ->selectRaw('COUNT(DISTINCT td.transaction_id) as jumlah_transaksi')
@@ -256,7 +262,7 @@ class ChatbotGoodService
                 },
                 'category' => function ($q) { $q->select('id', 'name'); },
             ])
-            ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.last_stock')
+            ->groupBy('goods.id', 'goods.name', 'goods.code', 'gs.last_stock')
             ->orderBy('total_terjual', 'desc')
             ->limit($limit)
             ->get();
@@ -285,12 +291,13 @@ class ChatbotGoodService
         $query = Good::whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0)
             ->join('good_units as gu', 'gu.good_id', '=', 'goods.id')
+            ->tap(fn ($q) => Good::joinStokToko($q))
             ->join('units as u', 'u.id', '=', 'gu.unit_id')
             ->whereNull('gu.deleted_at')
             // ->where('goods.last_stock', '>', 0)
             ->select(
                 'goods.id', 'goods.name', 'goods.code',
-                'goods.last_stock', 'goods.category_id',
+                DB::raw(Good::sqlStok() . ' AS last_stock'), DB::raw((int) tokoAktif() . ' AS stok_toko_id'), 'goods.category_id',
                 'u.name as unit_name'
             )
             ->selectRaw('MIN(CAST(gu.selling_price AS DECIMAL)) as harga_min')
@@ -298,7 +305,7 @@ class ChatbotGoodService
             ->with([
                 'category'     => function ($q) { $q->select('id', 'name'); },
             ])
-            ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.last_stock', 'goods.category_id', 'u.name')
+            ->groupBy('goods.id', 'goods.name', 'goods.code', 'gs.last_stock', 'goods.category_id', 'u.name')
             ->orderBy('harga_min')
             ;
 
@@ -346,7 +353,8 @@ class ChatbotGoodService
     {
         $categories = Category::whereNull('deleted_at')
             ->withCount(['goods as jumlah_barang' => function ($q) {
-                $q->whereNull('deleted_at')->where('last_stock', '>', 0);
+                $q->whereNull('goods.deleted_at')->whereExists(fn ($s) => $s->from('good_stocks')
+                    ->whereColumn('good_stocks.good_id', 'goods.id')->where('good_stocks.store_id', tokoAktif())->where('good_stocks.last_stock', '>', 0));
             }])
             ->having('jumlah_barang', '>', 0)
             ->orderBy('jumlah_barang', 'desc')

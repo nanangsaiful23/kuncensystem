@@ -403,12 +403,13 @@ class SalesReportRepository
             ->leftJoin('categories', 'categories.id', '=', 'goods.category_id')
             ->leftJoin('brands', 'brands.id', '=', 'goods.brand_id')
             ->leftJoin('types', 'types.id', '=', 'goods.type_id')
+            ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
-            ->where('goods.last_stock', '<>', 0)
+            ->whereRaw('COALESCE(gs.last_stock, 0) <> 0')
             ->selectRaw('goods.id good_id, goods.code kode, goods.name nama_barang, types.name tipe, categories.name kategori, brands.name merk,
-                u.name satuan, goods.last_stock stok_akhir, gu.buy_price harga_beli, gu.selling_price harga_jual,
-                goods.last_stock * gu.buy_price nilai_hpp, goods.last_stock * gu.selling_price nilai_jual,
-                goods.last_stock * (gu.selling_price - gu.buy_price) potensi_laba')
+                u.name satuan, COALESCE(gs.last_stock, 0) stok_akhir, gu.buy_price harga_beli, gu.selling_price harga_jual,
+                COALESCE(gs.last_stock, 0) * gu.buy_price nilai_hpp, COALESCE(gs.last_stock, 0) * gu.selling_price nilai_jual,
+                COALESCE(gs.last_stock, 0) * (gu.selling_price - gu.buy_price) potensi_laba')
             ->orderByDesc('nilai_hpp')->get()
             ->map(function ($r) {
                 $r->nama_barang = $this->formatGoodName($r->tipe, $r->nama_barang);

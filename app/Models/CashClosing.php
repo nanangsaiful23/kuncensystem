@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class CashClosing extends Model
 {
+    /** Milik satu toko: lewat model hanya terlihat toko aktif (multi-toko). */
+    use \App\Models\Concerns\MilikToko;
+
     use SoftDeletes;
 
     protected $fillable = [

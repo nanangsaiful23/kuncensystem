@@ -33,11 +33,11 @@ class OwnerSummaryRepository
         $rows = DB::select("
             select account_id, ym, sum(amount) amount from (
                 select debit_account_id account_id, date_format(journal_date, '%Y-%m') ym, debit amount
-                  from journals where deleted_at is null and coalesce(type, '') <> 'closing' and journal_date <= ?
+                  from journals where deleted_at is null and store_id = ? and coalesce(type, '') <> 'closing' and journal_date <= ?
                 union all
                 select credit_account_id, date_format(journal_date, '%Y-%m'), -credit
-                  from journals where deleted_at is null and coalesce(type, '') <> 'closing' and journal_date <= ?
-            ) x group by account_id, ym", [$end, $end]);
+                  from journals where deleted_at is null and store_id = ? and coalesce(type, '') <> 'closing' and journal_date <= ?
+            ) x group by account_id, ym", [tokoAktif(), $end, tokoAktif(), $end]);
 
         $months = [];
         for ($m = $first->copy(); $m->lte($date); $m->addMonth()) {
@@ -54,7 +54,7 @@ class OwnerSummaryRepository
         foreach ($accounts as $a) {
             foreach ($balanceGroups as $key => $prefix) {
                 if (str_starts_with((string) $a->code, $prefix)) {
-                    $opening = (float) preg_replace('/[^0-9.\-]/', '', (string) $a->balance);
+                    $opening = \App\Models\Account::saldoAwal($a);
                     $running[$key] += str_starts_with(strtolower((string) $a->type), 'debet') ? $opening : -$opening;
                 }
             }
@@ -131,11 +131,11 @@ class OwnerSummaryRepository
             ->leftJoin('units AS u', 'u.id', '=', 'gu.unit_id')
             ->leftJoin('types', 'types.id', '=', 'goods.type_id')
             ->leftJoin('distributors AS d', 'd.id', '=', 'goods.last_distributor_id')
+            ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0)
-            ->get(['goods.id', 'goods.code', 'goods.name', 'types.name AS tipe', 'goods.last_stock', 'goods.last_loading',
-                   'goods.last_transaction', 'u.name AS satuan', 'u.quantity AS base_qty', 'gu.buy_price', 'gu.selling_price',
-                   'd.name AS distributor'])
+            ->get(array_merge(['goods.id', 'goods.code', 'goods.name', 'types.name AS tipe'], Good::kolomStokToko(), ['u.name AS satuan', 'u.quantity AS base_qty', 'gu.buy_price', 'gu.selling_price',
+                   'd.name AS distributor']))
             ->map(function ($g) use ($sales, $longAgo, $days) {
                 $baseQty = (float) $g->base_qty > 0 ? (float) $g->base_qty : 1;
                 $s = $sales->get($g->id);
@@ -168,10 +168,10 @@ class OwnerSummaryRepository
 
         // HPP per day over the last 30 days -> how many days the stock lasts
         $hpp30 = (float) DB::table('journals')->join('accounts', 'accounts.id', '=', 'journals.debit_account_id')
-            ->where('accounts.code', '5101')->whereNull('journals.deleted_at')
+            ->where('accounts.code', '5101')->whereNull('journals.deleted_at')->where('journals.store_id', tokoAktif())
             ->whereBetween('journal_date', [$date->copy()->subDays(29)->toDateString(), $date->toDateString()])->sum('debit')
             - (float) DB::table('journals')->join('accounts', 'accounts.id', '=', 'journals.credit_account_id')
-            ->where('accounts.code', '5101')->whereNull('journals.deleted_at')
+            ->where('accounts.code', '5101')->whereNull('journals.deleted_at')->where('journals.store_id', tokoAktif())
             ->whereBetween('journal_date', [$date->copy()->subDays(29)->toDateString(), $date->toDateString()])->sum('credit');
         $stockValue = (float) $goods->sum('value');
 

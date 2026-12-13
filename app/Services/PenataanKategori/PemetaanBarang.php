@@ -104,7 +104,9 @@ class PemetaanBarang
      */
     public function usulan(): array
     {
-        $goods = DB::table('goods')->get(['id', 'name', 'category_id', 'type_id', 'last_stock', 'is_discontinued', 'deleted_at']);
+        // Stok toko aktif (good_stocks), hanya untuk prioritas & tampilan.
+        $goods = DB::table('goods')->tap(fn ($q) => \App\Models\Good::joinStokToko($q))
+            ->get(['goods.id', 'goods.name', 'goods.category_id', 'goods.type_id', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), 'goods.is_discontinued', 'goods.deleted_at']);
 
         $mapped = $unmapped = [];
         $summary = [];

@@ -110,7 +110,8 @@ class Distributor extends Model
     public function getAsset()
     {
           $goods = Good::join('good_units', 'good_units.id', 'goods.base_unit_id')
-                       ->selectRaw('SUM(goods.last_stock * good_units.buy_price) as total')
+                       ->tap(fn ($q) => Good::joinStokToko($q))
+                       ->selectRaw('SUM(' . Good::sqlStok() . ' * good_units.buy_price) as total')
                        ->where('last_distributor_id', $this->id)
                        ->get();
 
@@ -120,12 +121,14 @@ class Distributor extends Model
     public function detailAssetFromGood($pagination)
     {
         $goods = Good::join('good_units', 'good_units.id', 'goods.base_unit_id')
-                     ->selectRaw('SUM(goods.last_stock * good_units.buy_price) as total, goods.id, goods.name, goods.last_loading, goods.last_transaction, goods.total_loading, goods.total_transaction, goods.last_stock')
+                     ->tap(fn ($q) => Good::joinStokToko($q))
+                     ->selectRaw('SUM(' . Good::sqlStok() . ' * good_units.buy_price) as total, goods.id, goods.name')
+                     ->addSelect(Good::kolomStokToko())
                      ->where('last_distributor_id', $this->id)
-                     ->groupBy('goods.id', 'goods.name', 'goods.last_loading', 'goods.last_transaction', 'goods.total_loading', 'goods.total_transaction', 'goods.last_stock')
+                     ->groupBy('goods.id', 'goods.name', 'gs.last_loading', 'gs.last_transaction', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock')
                      ->orderBy('total', 'desc')
-                     ->orderBy('last_transaction', 'desc')
-                     ->orderBy('last_loading', 'desc')
+                     ->orderByRaw('gs.last_transaction desc')
+                     ->orderByRaw('gs.last_loading desc')
                      ->paginate($pagination);
 
         return $goods;

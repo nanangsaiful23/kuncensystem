@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class ReconciliationCheck extends Model
 {
+    /** Milik satu toko: lewat model hanya terlihat toko aktif (multi-toko). */
+    use \App\Models\Concerns\MilikToko;
+
     public const DIBACA    = 'dibaca';
     public const DITANGANI = 'ditangani';
 

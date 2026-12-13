@@ -87,6 +87,7 @@ class FinancialReportRepository
             return DB::table('journals')
                 ->join('accounts', 'accounts.id', '=', 'journals.' . $accountColumn)
                 ->whereNull('journals.deleted_at')
+                ->where('journals.store_id', tokoAktif())
                 ->whereRaw("COALESCE(journals.type, '') <> 'closing'")
                 ->where('accounts.code', 'like', $codeLike)
                 ->whereBetween('journals.journal_date', [$start, $end])
@@ -171,9 +172,9 @@ class FinancialReportRepository
             ->get();
 
         return $kasAccounts->map(function ($acc) use ($start, $end, $before) {
-            $masuk = (float) DB::table('journals')->whereNull('deleted_at')
+            $masuk = (float) DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())
                 ->where('debit_account_id', $acc->id)->whereBetween('journal_date', [$start, $end])->sum('debit');
-            $keluar = (float) DB::table('journals')->whereNull('deleted_at')
+            $keluar = (float) DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())
                 ->where('credit_account_id', $acc->id)->whereBetween('journal_date', [$start, $end])->sum('credit');
             $saldoAwal = $this->getAccountBalanceByCode($acc->code, $before);
 
@@ -246,12 +247,13 @@ class FinancialReportRepository
                 $j->on('fallback_gu.id', '=', 'fb.good_unit_id')
                   ->whereNull('fallback_gu.deleted_at');
             })
+            ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->select(
                 'goods.id',
                 'goods.code',
                 'goods.name',
-                'goods.last_stock',
+                DB::raw(Good::sqlStok() . ' AS last_stock'),
                 DB::raw('COALESCE(base_gu.buy_price, fallback_gu.buy_price, 0) AS harga_beli')
             )
             ->get();
@@ -326,16 +328,18 @@ class FinancialReportRepository
             return 0.0;
         }
 
-        $saldoAwal = (float) $account->balance;
+        $saldoAwal = Account::saldoAwal($account);
 
         $debit = DB::table('journals')
             ->whereNull('deleted_at')
+            ->where('store_id', tokoAktif())
             ->where('debit_account_id', $account->id)
             ->where('journal_date', '<=', $upTo)
             ->sum('debit');
 
         $credit = DB::table('journals')
             ->whereNull('deleted_at')
+            ->where('store_id', tokoAktif())
             ->where('credit_account_id', $account->id)
             ->where('journal_date', '<=', $upTo)
             ->sum('credit');
@@ -372,8 +376,8 @@ class FinancialReportRepository
         $movement = [];
         foreach (['debit' => 'debit_account_id', 'credit' => 'credit_account_id'] as $column => $accountColumn) {
             $rows = DB::select("select $accountColumn account_id, case when journal_date < ? then 0 else month(journal_date) end m, sum($column) v
-                from journals where deleted_at is null and journal_date <= ? and not (coalesce(type, '') = 'closing' and coalesce(type_id, 0) = ?)
-                group by 1, 2", [$start, $end, $year]);
+                from journals where deleted_at is null and store_id = ? and journal_date <= ? and not (coalesce(type, '') = 'closing' and coalesce(type_id, 0) = ?)
+                group by 1, 2", [$start, tokoAktif(), $end, $year]);
             foreach ($rows as $r) {
                 $movement[$r->account_id][$r->m] = ($movement[$r->account_id][$r->m] ?? 0) + ($column === 'debit' ? 1 : -1) * (float) $r->v;
             }
@@ -456,7 +460,7 @@ class FinancialReportRepository
                 : null;
         }
 
-        $firstYear = (int) (DB::table('journals')->whereNull('deleted_at')->min(DB::raw('year(journal_date)')) ?: $currentYear);
+        $firstYear = (int) (DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())->min(DB::raw('year(journal_date)')) ?: $currentYear);
 
         return [
             'year'             => $year,

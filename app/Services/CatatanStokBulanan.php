@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * Menu Perputaran Barang hanya menghitung kondisi hari ini. Kondisi akhir
  * bulan lampau dihitung ulang dari riwayat:
- * - stok    = goods.last_stock dikurangi loading & penjualan sesudah akhir
+ * - stok    = stok toko aktif (good_stocks) dikurangi loading & penjualan sesudah akhir
  *             bulan (rumus stok sama dengan StockService: loading - semua
  *             transaksi kecuali baris retur);
  * - status  = aturan Perputaran Barang (GoodMovementRepository::classify)
@@ -283,8 +283,9 @@ class CatatanStokBulanan
             ->leftJoin('good_units AS gu', 'gu.id', '=', 'goods.base_unit_id')
             ->leftJoin('units AS u', 'u.id', '=', 'gu.unit_id')
             ->leftJoin('types', 'types.id', '=', 'goods.type_id')
+            ->tap(fn ($q) => \App\Models\Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
-            ->select('goods.id', 'goods.category_id', 'goods.last_stock', 'goods.last_transaction', 'goods.last_loading',
+            ->select('goods.id', 'goods.category_id', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), 'gs.last_transaction', 'gs.last_loading',
                      'goods.is_discontinued', 'gu.id AS base_unit_id', 'gu.buy_price', 'u.quantity AS base_qty');
 
         if ($adaKolom) {
@@ -329,6 +330,7 @@ class CatatanStokBulanan
         $masuk = DB::table('good_loading_details AS d')
             ->join('good_loadings AS l', 'l.id', '=', 'd.good_loading_id')
             ->join('good_units AS gu', 'gu.id', '=', 'd.good_unit_id')
+            ->where('d.store_id', tokoAktif())
             ->whereNull('d.deleted_at')
             ->whereNull('l.deleted_at')
             ->where('l.loading_date', '>', $t->toDateString())
@@ -344,6 +346,7 @@ class CatatanStokBulanan
                 ->join('transactions AS tr', 'tr.id', '=', 'd.transaction_id')
                 ->join('good_units AS gu', 'gu.id', '=', 'd.good_unit_id')
                 ->where('d.transaction_id', '>=', $dariId)
+                ->where('d.store_id', tokoAktif())
                 ->where('tr.created_at', '>', $t)
                 ->whereNull('d.deleted_at')
                 ->whereNull('tr.deleted_at')
@@ -408,6 +411,7 @@ class CatatanStokBulanan
         return DB::table('good_loading_details AS d')
             ->join('good_loadings AS l', 'l.id', '=', 'd.good_loading_id')
             ->join('good_units AS gu', 'gu.id', '=', 'd.good_unit_id')
+            ->where('d.store_id', tokoAktif())
             ->whereNull('d.deleted_at')
             ->whereNull('l.deleted_at')
             ->whereBetween('l.loading_date', [
