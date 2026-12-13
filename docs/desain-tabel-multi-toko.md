@@ -118,7 +118,7 @@ Barang dan jumlahnya tetap memakai detail transaksi dan loading, jadi rumus stok
 **Status 7 Des 2026: sudah dijalankan** lewat `database/migrations/2026_12_07_000001_add_multi_store_tables.php` (sekitar 6 detik). Hasil yang sudah diperiksa: 9.545 harga dan 8.161 stok tersalin tanpa selisih, saldo awal akun pindah ke `account_balances`, dan hitung stok per toko memakai indeks baru. Migrasi juga sudah diuji dibatalkan lalu dijalankan ulang dengan bersih.
 Untuk sementara `store_id` bernilai bawaan 1, supaya kode lama tetap bisa menyimpan data. Nilai bawaan ini dihapus di akhir tahap 3.
 
-1. Buat `stores` dan isi toko 1 (toko besar) serta toko 2 (toko kecil, masih kosong).
+1. Buat `stores` dan isi toko 1 (NTN, toko besar) serta toko 2 (Jadigrosir, masih kosong).
 2. Tambah kolom `store_id`, lalu isi semua data lama dengan `1`.
 3. Salin `good_units.buy_price / selling_price / clearance_normal_price` ke `good_unit_prices` untuk toko 1.
 4. Salin cache stok dan data cuci gudang dari `goods` ke `good_stocks` untuk toko 1.

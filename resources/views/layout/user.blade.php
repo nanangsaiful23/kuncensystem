@@ -142,6 +142,23 @@
 
                   <div class="navbar-custom-menu">
                     <ul class="nav navbar-nav">
+                      {{-- Toko aktif (multi-toko). Admin semua toko bisa berpindah; akun lain hanya melihat tokonya. --}}
+                      <li class="toko-aktif">
+                        @if(\App\Services\TokoAktif::bisaPilih())
+                          <form method="POST" action="{{ route('admin.toko-aktif') }}" style="padding: 10px 12px 0;">
+                            {{ csrf_field() }}
+                            <i class="fa fa-building" aria-hidden="true" style="color:#3c8dbc"></i>
+                            <select name="store_id" onchange="this.form.submit()" title="Ganti toko" aria-label="Toko aktif"
+                                    style="border:1px solid #3c8dbc;border-radius:4px;padding:4px 6px;font-weight:bold;color:#3c8dbc;background:#fff;">
+                              @foreach(\App\Models\Store::aktif() as $toko)
+                                <option value="{{ $toko->id }}" @if($toko->id === tokoAktif()) selected @endif>{{ $toko->name }}</option>
+                              @endforeach
+                            </select>
+                          </form>
+                        @else
+                          <a style="font-weight:bold;color:#3c8dbc;cursor:default;"><i class="fa fa-building" aria-hidden="true"></i> {{ \App\Services\TokoAktif::nama() }}</a>
+                        @endif
+                      </li>
                       <li class="dropdown user user-menu">
                           <a href="{{ url('/profile') }}">
                           <img src="{{asset('assets/icon/programmer.png')}}" class="user-image" alt="User Image">

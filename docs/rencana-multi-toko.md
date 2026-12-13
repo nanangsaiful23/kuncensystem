@@ -9,7 +9,7 @@ Sistem dipakai 2 toko, masing-masing di server dan database sendiri. Setiap ada 
 - Admin barang hanya 1 orang.
 - Ada rencana menambah toko.
 - **Arah yang dipilih: 1 server untuk banyak toko.** Daftar barang satu untuk semua toko, sedangkan harga dan stok per toko.
-- **Master barang diambil dari toko yang lebih besar.** Toko kecil tidak dicocokkan barcodenya, cukup dibangun ulang lewat **stok opname** (sekalian sidak toko).
+- **Master barang diambil dari toko yang lebih besar (NTN).** Stok toko kecil (jadigrosir) dibawa bila barangnya cocok (13 Des, lihat "Toko yang digabung"); sisanya lewat **stok opname** (sekalian sidak toko).
 - Fitur transfer barang antar toko yang lama (`storeTransferGoodBase` / `getTransferGoodBase`, kirim antar server lewat Guzzle) dulu dicoba tapi gagal. **Boleh dirombak**: di 1 server cukup jadi perpindahan stok antar toko di database yang sama.
 
 ## Opsi yang dibahas
@@ -31,17 +31,80 @@ Risiko yang perlu dijaga:
 - Server mati berarti semua toko kena (admin dan kasir web), jadi backup rutin wajib.
 - Bisa dibuat uji beban lokal (simulasi 2–3 toko bersamaan) sebelum diputuskan.
 
-## Tahapan kerja (rencana)
-1. Masukkan ekspor database produksi **toko besar** ke DB lokal `kuncen_multitoko`.
-2. Rancang tabel: tabel `stores`, kolom `store_id` di transaksi, stok, kas, jurnal, perangkat kasir, pegawai, dll. Harga beli/jual di `good_units` dipisah per toko. Stok dihitung dari riwayat loading dan transaksi, jadi otomatis per toko begitu keduanya punya `store_id`.
-3. Sesuaikan kode: sekitar 40 file menyentuh tabel barang; laporan, kasir web, sinkron Kasir HP/PC, dan jurnal disaring per toko.
-4. Rombak transfer antar toko menjadi pindah stok di DB yang sama.
-5. Uji beban dan uji penuh di lokal.
-6. Pindah: toko kecil masuk lewat stok opname, saat toko tutup, dengan backup lebih dulu.
+## Toko yang digabung (info 13 Des 2026)
+| | Toko 1 | Toko 2 |
+|---|---|---|
+| Nama | NTN (ntnmart; teks lama "ntn getasan") | Jadigrosir (jadigrosir.ntnproject.com) |
+| Peran | toko besar, sumber master barang | toko kecil, sistem sama (kuncensystem) |
+| Barang | tetap | mengikuti daftar NTN |
+| Harga | tetap | disalin dari NTN, lalu boleh diubah |
+| Stok | tetap | dibawa dari jadigrosir bila barangnya cocok (lihat pencocokan), sisanya 0 lalu stok opname |
+
+**Pencocokan barang jadigrosir ke NTN (bertingkat):**
+1. Barcode sama → otomatis. **Barcode kurang dari 5 karakter tidak dipakai** (biasanya berupa id buatan sistem, jadi hampir pasti berbeda antara NTN dan Jadigrosir). Barcode yang muncul lebih dari sekali di salah satu toko juga tidak dipakai. Barang seperti itu lanjut ke langkah 2.
+2. Nama + satuan sama persis setelah dinormalisasi (huruf kecil, spasi rapat) → otomatis.
+3. Nama mirip → usulan; admin setuju/tolak.
+4. Tidak cocok → stok 0, diisi lewat stok opname.
+
+Satuan dikonversi lewat isi per satuan; satuan yang tidak jelas tidak dicocokkan otomatis. Stok yang terbawa hanya angka awal, tetap disarankan stok opname/sidak bertahap.
+
+**Target:** setelah pemindahan di malam hari H, besok pagi kedua toko sudah jalan di sistem gabungan. Server lama tidak dihapus dan menjadi cadangan.
+
+## Tahapan kerja
+1. ~~Rancang tabel dan migrasi~~ (selesai 7 Des, commit `4e2bd18`).
+2. **Tahap 3 – sesuaikan kode** (terbesar, ±1–2 minggu):
+   a. Model `Store`, helper toko aktif, pilihan toko di halaman admin, toko di akun kasir dan perangkat.
+   b. `StockService` per toko (isi `good_stocks`), simpan transaksi/loading/jurnal dengan `store_id`.
+   c. Harga per toko: form barang, loading, perubahan harga, kasir web.
+   d. API Kasir HP/PC: katalog dan transaksi mengikuti toko perangkat.
+   e. Laporan, jurnal, Tutup Kasir, stok opname, sidak, retur, piutang disaring per toko.
+   f. Hapus kolom lama dan nilai bawaan `store_id = 1`.
+3. **Transfer stok antar toko** di DB yang sama (pengganti fitur lama).
+4. **Alat pencocokan barang**: baca DB jadigrosir (diimpor ke DB lokal terpisah), hasilkan daftar cocok otomatis / usulan / tidak cocok, halaman admin untuk setuju/tolak usulan.
+5. **Alat pemindahan**: dari hasil pencocokan, tulis stok awal toko 2 (satu loading "Stok awal dari Jadigrosir"), salin harga NTN ke toko 2, gabungkan member, bawa sisa piutang sebagai saldo awal piutang toko 2, buat akun kasir/perangkat toko 2. Setiap baris yang dipindah dicatat di tabel log pemindahan (lihat "Cara memastikan pemindahan benar").
+   Ditambah halaman **saldo awal akun per toko** (`account_balances`) untuk diisi sendiri oleh pemilik.
+6. **Uji penuh dan uji beban** di lokal.
+7. **Gladi** dengan ekspor asli kedua toko, dicatat lamanya tiap langkah.
+8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
+
+Perkiraan total sebelum gladi: 2–4 minggu.
+
+## Keputusan 13 Des 2026
+- **Riwayat lama Jadigrosir diarsip**, tidak dipindah. Server lama Jadigrosir dibiarkan hanya untuk dibaca.
+- **Saldo akun toko 2 diisi sendiri oleh pemilik** lewat halaman saldo awal akun. Alat pemindahan tidak membawa saldo akun.
+- **Member digabung jadi satu daftar.** Dicocokkan lewat nomor HP (angka saja, `08…` = `628…`), lalu nama + alamat sama persis. Yang tidak cocok ditambahkan sebagai member baru. Sisa piutang tiap member Jadigrosir menjadi saldo awal piutang toko 2. Catatan ini khusus, tidak masuk laporan penjualan.
+  Karena riwayat diarsip, sisa piutang dihitung di DB lama dengan rumus yang sama dengan `Member::remainingDebt()`. Total sisa piutang ini sebaiknya sama dengan saldo awal akun Piutang Dagang yang diisi pemilik.
+- **Pindah hosting.** NTN juga dipasang baru di hosting baru (bukan server NTN yang sekarang). Jadi hari H = ekspor NTN dan Jadigrosir → impor NTN ke hosting baru → migrasi multi-toko → pemindahan Jadigrosir. Kedua server lama tetap utuh sebagai cadangan.
 
 ## Belum diputuskan
-- Riwayat transaksi, laporan, dan jurnal toko kecil yang lama: dipindahkan, atau cukup diarsip (server lama dibiarkan hanya untuk dibaca)?
-- Hosting tujuan (VPS?).
+- Hosting baru yang mana (VPS? spesifikasi?). Saran: VPS kecil sekitar 2 vCPU / 4 GB dengan akses terminal dan backup harian.
+
+## Cara memastikan pemindahan benar
+Prinsipnya: tidak ada yang dipindah diam-diam. Semua bisa dilihat sebelum, dicek sesudah, dan dibatalkan.
+
+**1. Sebelum pemindahan: pratinjau pencocokan** (halaman admin, tanpa mengubah data)
+- Ringkasan angka: barang Jadigrosir yang berstok = cocok lewat barcode + cocok lewat nama + usulan + tidak cocok. Jumlahnya harus pas.
+- Daftar berdampingan: barang Jadigrosir (barcode, nama, satuan, stok) ↔ barang NTN (barcode, nama, satuan), cara cocoknya, dan stok hasil konversi. Bisa disaring per cara cocok dan diunduh ke Excel.
+- Penanda khusus untuk yang perlu dilihat manusia: satuan berbeda (dikonversi), stok besar, nilai besar, dan dua barang Jadigrosir yang jatuh ke satu barang NTN.
+- Usulan nama mirip: tombol setuju/tolak per baris. Yang ditolak menjadi "tidak cocok".
+
+**2. Saat pemindahan: semua tercatat**
+- Tabel log pemindahan: satu baris per barang Jadigrosir, berisi id dan nama lama, stok lama, barang NTN tujuan, stok yang ditulis, cara cocok, dan siapa yang menyetujui. Member dan piutang juga dicatat dengan cara yang sama.
+- Stok awal masuk sebagai **satu loading** "Stok awal dari Jadigrosir" di toko 2. Loading ini terlihat di riwayat loading, dan kalau ada yang salah bisa dihapus sekaligus lalu diulang.
+
+**3. Sesudah pemindahan: laporan pemeriksaan otomatis** (hijau = cocok, merah = ada selisih)
+- **Jumlah barang:** barang berstok di Jadigrosir lama = barang yang terbawa + barang yang tidak cocok.
+- **Nilai stok:** nilai stok lama (stok × harga beli Jadigrosir) = nilai yang terbawa + nilai yang tidak terbawa. Nilai yang tidak terbawa ditampilkan dalam rupiah, supaya terlihat seberapa besar yang masih harus diisi lewat stok opname.
+- **Per barang:** stok toko 2 sekarang = stok di log pemindahan (dicek ulang dari hitungan stok, bukan hanya dari log).
+- **Member:** member lama = digabung ke member yang ada + member baru. Total sisa piutang lama = total saldo awal piutang toko 2.
+- **NTN tidak berubah:** stok, harga, dan saldo NTN sebelum dan sesudah pemindahan harus sama persis.
+
+**4. Besok pagi di toko: cek fisik**
+- Sidak acak 20–30 barang di Jadigrosir dengan fitur Sidak yang sudah ada, ditambah 10 barang dengan nilai stok terbesar. Hasilnya langsung terlihat sebagai selisih.
+- Kasir mencoba scan beberapa barang: harga dan stok muncul dengan benar.
+- Barang yang tidak cocok dicicil lewat stok opname di hari-hari berikutnya.
+
+**5. Gladi lebih dulu.** Semua langkah di atas dijalankan dulu dengan ekspor asli di lokal, jadi hari H hanya mengulang langkah yang sudah terbukti. Waktu tiap langkah juga dicatat.
 
 ## Lingkungan uji coba
 | | Proyek lama | Uji coba multi-toko |
@@ -51,12 +114,13 @@ Risiko yang perlu dijaga:
 | DB lokal | `kuncen` | `kuncen_multitoko` (sementara salinan `kuncen`) |
 | Server lokal | seperti biasa | launch `kuncen-multitoko`, http://localhost:8086/admin/login |
 
-- `vendor` di folder multi-toko adalah tautan (junction) ke `vendor` proyek lama.
+- `vendor` di folder multi-toko adalah **salinan** `vendor` proyek lama (sejak 13 Des). Dulu berupa junction, tetapi akibatnya PHP memuat kode `app/` dari folder proyek lama. Kalau `composer.json` berubah di `main`, salin ulang `vendor`.
 - Perbaikan di `main` digabung berkala ke `multi-toko`. Tidak ada yang masuk ke `main` atau produksi tanpa permintaan.
 - Kalau batal: hapus folder `kuncensystem-multitoko`, branch `multi-toko`, dan DB `kuncen_multitoko`.
 - MySQL lokal: XAMPP `C:\xamppnew7`. PHP: `C:\php84\php`. Produksi tidak punya terminal (pakai phpMyAdmin/halaman admin).
 
 ## Langkah berikutnya
-- Tahap 2 selesai (7 Des): desain di [desain-tabel-multi-toko.md](desain-tabel-multi-toko.md), 5 keputusan disetujui (nilai kas dan semua jurnal per toko), dan migrasi sudah dijalankan di `kuncen_multitoko`.
-- Berikutnya tahap 3: helper toko aktif dan pilihan toko di halaman admin, lalu harga dan stok dibaca dari `good_unit_prices` / `good_stocks`, dimulai dari `StockService` dan kasir.
-- Masih menunggu file ekspor SQL database toko besar dari phpMyAdmin produksi. Migrasi bisa diuji dulu di salinan sekarang, lalu diulang di ekspor produksi.
+- Tahap 3a sebagian selesai (13 Des): model `Store`, `App\Services\TokoAktif` (helper `tokoAktif()`), dan pilihan toko di header admin. Admin dengan `store_id` kosong bisa berpindah toko, sedangkan admin yang terikat hanya melihat tokonya.
+- Sisa 3a: isian toko di halaman Pegawai (kasir) dan Kasir HP (perangkat), serta isian toko untuk akun admin/supervisor.
+- Lalu 3b: `StockService` per toko.
+- Menunggu ekspor SQL database NTN dan jadigrosir dari phpMyAdmin (disiapkan user). Jangan login ke halaman admin produksi.

@@ -240,6 +240,12 @@
         return number_format(checkNull($number),0,'',',');
     }
 
+    /** Id toko yang sedang dipakai (lihat App\Services\TokoAktif). */
+    function tokoAktif(): int
+    {
+        return \App\Services\TokoAktif::id();
+    }
+
     /*
      * Admin roles (admins.role), from high to low:
      *   superadmin  everything, incl. what used to be only for the account

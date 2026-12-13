@@ -1,6 +1,7 @@
 <?php
 
 Route::get('/', 'MainController@index');
+Route::post('toko-aktif', 'TokoAktifController@pilih')->name('toko-aktif');
 Route::get('image/{directory}/{url}', 'MainController@getImage');
 Route::get('salesGraph/{type}/{start_date}/{end_date}', 'MainController@salesGraph');
 Route::get('getSalesGraph/{type}/{start_date}/{end_date}', 'MainController@getSalesGraph');

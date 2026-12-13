@@ -49,10 +49,10 @@ return new class extends Migration
                 $table->timestamps();
             });
 
-            // Nama sementara; diganti lewat halaman admin nanti.
+            // Toko 1 = NTN (toko besar, sumber master barang), toko 2 = Jadigrosir.
             DB::table('stores')->insert([
-                ['id' => 1, 'code' => 'T1', 'name' => 'Toko Besar', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
-                ['id' => 2, 'code' => 'T2', 'name' => 'Toko Kecil', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
+                ['id' => 1, 'code' => 'NTN', 'name' => 'NTN', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
+                ['id' => 2, 'code' => 'JG', 'name' => 'Jadigrosir', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()],
             ]);
         }
 
