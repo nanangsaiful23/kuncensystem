@@ -36,8 +36,8 @@ class AbsensiTest extends StockTestCase
 
         parent::setUp();
 
-        $this->budi   = DB::table('cashiers')->insertGetId(['name' => 'Budi', 'jenis' => 'non_kasir', 'is_active' => 1]);
-        $this->device = PosDevice::create(['name' => 'HP Budi', 'code' => 'HP' . random_int(100, 999), 'is_active' => true, 'menus' => 'absen', 'cashier_id' => $this->budi]);
+        $this->budi   = DB::table('cashiers')->insertGetId(['store_id' => 1, 'name' => 'Budi', 'jenis' => 'non_kasir', 'is_active' => 1]);
+        $this->device = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Budi', 'code' => 'HP' . random_int(100, 999), 'is_active' => true, 'menus' => 'absen', 'cashier_id' => $this->budi]);
         $this->token  = $this->device->issueToken();
     }
 

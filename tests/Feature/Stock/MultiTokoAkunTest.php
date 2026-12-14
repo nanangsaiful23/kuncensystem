@@ -74,7 +74,7 @@ class MultiTokoAkunTest extends StockTestCase
         $this->assertSame(2, TokoAktif::id());
         Auth::guard('cashier')->logout();
 
-        $device = PosDevice::create(['name' => 'HP Toko 2', 'code' => 'HP9', 'is_active' => true]);
+        $device = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Toko 2', 'code' => 'HP9', 'is_active' => true]);
         $device->store_id = 2;
         $device->save();
         request()->attributes->set('pos_device', $device);

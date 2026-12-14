@@ -128,7 +128,6 @@ abstract class StockTestCase extends TestCase
 
         $good = DB::table('goods')->insertGetId([
             'category_id' => 1, 'name' => $name, 'code' => 'T-' . $name, 'last_distributor_id' => 1,
-            'total_loading' => 0, 'total_transaction' => 0, 'last_stock' => 0,
         ]);
         $pcsUnit = DB::table('good_units')->insertGetId(['good_id' => $good, 'unit_id' => $pcs, 'buy_price' => $buy, 'selling_price' => $sell]);
         DB::table('goods')->where('id', $good)->update(['base_unit_id' => $pcsUnit]);
@@ -147,7 +146,7 @@ abstract class StockTestCase extends TestCase
     protected function load(int $goodUnitId, float $qty, float $price): int
     {
         $loading = DB::table('good_loadings')->insertGetId([
-            'role' => 'admin', 'role_id' => 1, 'checker' => 'test', 'loading_date' => date('Y-m-d'),
+            'store_id' => 1, 'role' => 'admin', 'role_id' => 1, 'checker' => 'test', 'loading_date' => date('Y-m-d'),
             'distributor_id' => 1, 'total_item_price' => $qty * $price, 'payment' => '1111',
         ]);
         $unitQty = (float) DB::table('good_units')->join('units', 'units.id', '=', 'good_units.unit_id')->where('good_units.id', $goodUnitId)->value('units.quantity');
@@ -161,7 +160,7 @@ abstract class StockTestCase extends TestCase
 
     protected function cashier(): Cashier
     {
-        $id = DB::table('cashiers')->insertGetId(['name' => 'Kasir Test', 'email' => 'kasir_test_' . uniqid(), 'password' => 'x', 'is_active' => 1]);
+        $id = DB::table('cashiers')->insertGetId(['store_id' => 1, 'name' => 'Kasir Test', 'email' => 'kasir_test_' . uniqid(), 'password' => 'x', 'is_active' => 1]);
 
         return Cashier::find($id);
     }
@@ -190,9 +189,9 @@ abstract class StockTestCase extends TestCase
     }
 
     /**
-     * Isi stok tercatat langsung (tanpa riwayat) seperti dulu lewat kolom goods:
-     * kolom stok (last_stock, total_*, last_loading, last_transaction) masuk ke
-     * good_stocks toko $storeId; untuk toko 1 juga ke goods (cache toko 1).
+     * Isi stok tercatat langsung (tanpa riwayat): kolom stok (last_stock,
+     * total_*, last_loading, last_transaction) masuk ke good_stocks toko
+     * $storeId (kolom lama di goods dihapus di multi-toko 3f).
      * Kolom lain (type_id, code, ...) ditulis ke goods.
      */
     protected function aturStokTercatat(int $goodId, array $kolom, int $storeId = 1): void
@@ -200,17 +199,18 @@ abstract class StockTestCase extends TestCase
         $stok = array_intersect_key($kolom, array_flip(\App\Models\Good::KOLOM_STOK));
         $lain = array_diff_key($kolom, $stok);
 
-        if ($storeId === 1 ? $kolom : $lain) {
-            DB::table('goods')->where('id', $goodId)->update($storeId === 1 ? $kolom : $lain);
+        if ($lain) {
+            DB::table('goods')->where('id', $goodId)->update($lain);
         }
         if ($stok) {
             DB::table('good_stocks')->updateOrInsert(['store_id' => $storeId, 'good_id' => $goodId], $stok + ['updated_at' => now()]);
         }
     }
 
-    protected function stock(int $goodId): float
+    /** Stok tercatat toko 1 (good_stocks; belum ada baris = 0). */
+    protected function stock(int $goodId, int $storeId = 1): float
     {
-        return (float) DB::table('goods')->where('id', $goodId)->value('last_stock');
+        return (float) DB::table('good_stocks')->where('store_id', $storeId)->where('good_id', $goodId)->value('last_stock');
     }
 
     /** Debit - credit of an account over all journals. */

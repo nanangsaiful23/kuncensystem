@@ -140,11 +140,14 @@ class PencarianBarang
                 ->leftJoin('types', 'types.id', '=', 'goods.type_id')
                 ->leftJoin('brands', 'brands.id', '=', 'goods.brand_id')
                 ->leftJoin('categories', 'categories.id', '=', 'goods.category_id')
+                // Indeks dipakai semua toko: stok & laku awal dari toko 1 (toko induk);
+                // cari() mengurutkan ulang dengan stok toko aktif.
+                ->tap(fn ($q) => \App\Models\Good::joinStokToko($q, \App\Services\TokoAktif::BAWAAN))
                 ->whereNull('goods.deleted_at')
                 ->select(
                     'goods.id', 'goods.code as kode', 'goods.name as nama', 'types.name as jenis',
                     'brands.name as merek', 'categories.name as kategori',
-                    'goods.last_stock as stok', 'goods.total_transaction as laku'
+                    DB::raw('COALESCE(gs.last_stock, 0) as stok'), DB::raw('COALESCE(gs.total_transaction, 0) as laku')
                 )
                 ->get()
         ));

@@ -34,7 +34,8 @@ trait TabelObralMusim
             $sql = preg_replace('/^--.*$/m', '', file_get_contents(dirname(__DIR__, 3) . '/docs/sql/2026-11-27-obral-dan-musim.sql'));
             foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
                 if (str_contains($statement, '`migrations`')
-                    || (str_starts_with($statement, 'ALTER TABLE `goods`') && $punya('goods', 'is_clearance'))
+                    // season_id ditambah bersama kolom obral; kolom obral goods dihapus di multi-toko 3f.
+                    || (str_starts_with($statement, 'ALTER TABLE `goods`') && $punya('goods', 'season_id'))
                     || (str_starts_with($statement, 'ALTER TABLE `types`') && $punya('types', 'season_id'))) {
                     continue;
                 }

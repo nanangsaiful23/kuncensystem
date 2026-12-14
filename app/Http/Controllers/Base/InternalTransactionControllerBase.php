@@ -113,7 +113,6 @@ trait InternalTransactionControllerBase
         $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         $data_transaction['money_paid'] = unformatNumber($request->money_paid);
         $data_transaction['money_returned'] = unformatNumber($request->money_returned);
-        $data_transaction['store']   = config('app.name');
         $data_transaction['payment'] = $request->payment;
         $data_transaction['note']    = $request->note;
         $data_transaction += $this->lossReasonData($request);
@@ -154,14 +153,7 @@ trait InternalTransactionControllerBase
                 $data_detail['discount_price'] = unformatNumber($request->discounts[$i]);
                 $data_detail['sum_price'] = unformatNumber($request->sums[$i]);
 
-                TransactionDetail::create($data_detail);
-
-                $good = $good_unit->good;
-
-                $data_good['total_transaction'] = $good->total_transaction + round($data_detail['real_quantity'] / $good->base_unit()->unit->quantity, 3);
-                $data_good['last_stock']        = $good->total_loading - $data_good['total_transaction'];
-                $data_good['last_transaction']  = date('Y-m-d');
-                $good->update($data_good);
+                TransactionDetail::create($data_detail); // stok good_stocks dihitung ulang dari detail ini
             }
         }
 
@@ -279,7 +271,6 @@ trait InternalTransactionControllerBase
         $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         $data_transaction['money_paid'] = unformatNumber($request->money_paid);
         $data_transaction['money_returned'] = unformatNumber($request->money_returned);
-        $data_transaction['store']   = config('app.name');
         $data_transaction['payment']    = $transaction->payment;
         $data_transaction['member_id'] = $transaction->member_id;
         $data_transaction['note']    = $request->note;
@@ -302,14 +293,7 @@ trait InternalTransactionControllerBase
                     $data_detail['real_quantity']  = $request->quantities[$i] * $good_unit->unit->quantity;
                     $data_detail['sum_price']      = unformatNumber($request->sum_prices[$i]);
 
-                    $good = $good_unit->good;
-
-                    $data_good['total_transaction'] = $good->total_transaction - round($transaction_detail->real_quantity / $good->base_unit()->unit->quantity, 3) + round($data_detail['real_quantity'] / $good->base_unit()->unit->quantity, 3);
-                    $data_good['last_stock']        = $good->total_loading - $data_good['total_transaction'];
-                    $data_good['last_transaction']  = date('Y-m-d');
-                    $good->update($data_good);
-
-                    $transaction_detail->update($data_detail);
+                    $transaction_detail->update($data_detail); // stok good_stocks ikut dihitung ulang
                 }
             }
         }

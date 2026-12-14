@@ -58,14 +58,14 @@ Satuan dikonversi lewat isi per satuan; satuan yang tidak jelas tidak dicocokkan
    c. ~~Harga per toko: form barang, loading, perubahan harga, kasir web~~ (selesai 13 Des, termasuk obral per toko dan alat salin harga NTN).
    d. ~~API Kasir HP/PC: katalog dan transaksi mengikuti toko perangkat~~ (selesai 14 Des, termasuk login kasir per toko dan katalog penuh saat toko perangkat diganti).
    e. ~~Laporan, jurnal, Tutup Kasir, stok opname, sidak, retur, piutang disaring per toko~~ (selesai 15 Des, lihat "Langkah berikutnya").
-   f. Hapus kolom lama dan nilai bawaan `store_id = 1` (berikutnya; inventarisnya di "Langkah berikutnya").
+   f. ~~Hapus kolom lama dan nilai bawaan `store_id = 1`~~ (selesai 15 Des, lihat "Langkah berikutnya"; harga `good_units` dan `accounts.balance` masih ditunda).
 3. **Transfer stok antar toko** di DB yang sama (pengganti fitur lama).
 4. **Alat pencocokan barang**: baca DB jadigrosir (diimpor ke DB lokal terpisah), hasilkan daftar cocok otomatis / usulan / tidak cocok, halaman admin untuk setuju/tolak usulan.
 5. **Alat pemindahan**: dari hasil pencocokan, tulis stok awal toko 2 (satu loading "Stok awal dari Jadigrosir"), salin harga NTN ke toko 2, gabungkan member, bawa sisa piutang sebagai saldo awal piutang toko 2, buat akun kasir/perangkat toko 2. Setiap baris yang dipindah dicatat di tabel log pemindahan (lihat "Cara memastikan pemindahan benar").
    Ditambah halaman **saldo awal akun per toko** (`account_balances`) untuk diisi sendiri oleh pemilik.
 6. **Uji penuh dan uji beban** di lokal.
 7. **Gladi** dengan ekspor asli kedua toko, dicatat lamanya tiap langkah.
-8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → migrasi multi-toko (`2026_12_07_000001`, `2026_12_14_000001`, lalu `2026_12_15_000001`) → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
+8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → migrasi multi-toko (`2026_12_07_000001`, `2026_12_14_000001`, `2026_12_15_000001`, lalu `2026_12_16_000001`) → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
 
 Perkiraan total sebelum gladi: 2–4 minggu.
 
@@ -197,11 +197,42 @@ Prinsipnya: tidak ada yang dipindah diam-diam. Semua bisa dilihat sebelum, dicek
     - Indeks pencarian barang (cache) berisi stok saat dibuat; urutan hasil akhir sudah memakai stok toko aktif.
     - Menulis harga toko lain hanya lewat model `GoodUnit`. Kode baru jangan menulis `good_units.buy_price` dengan query mentah, karena itu hanya mengubah harga toko 1.
     - Kode baru yang membaca transaksi/loading/stok opname/sidak/retur/piutang dengan `DB::table` atau SQL mentah **harus** menyaring `store_id = tokoAktif()` sendiri (model sudah otomatis).
-- **Berikutnya 3f: hapus kolom lama dan `DEFAULT 1`.** Inventaris 14 Des (belum ada yang dihapus):
-  1. `transactions.store` (teks): tidak ada pembacanya. Isi lokal: 'ntn getasan' 92.774, 'NTN Mart' 2.800, 'kuncen' 974; hilang kalau kolom dihapus. Bisa langsung.
-  2. `goods.is_clearance / clearance_*`: sumbernya sudah `good_stocks`. **Perangkap:** `Season::tabelAda()` memeriksa `goods.is_clearance`; kalau kolom hilang, membuka halaman menjalankan ulang migrasi lama dan **menambah kolomnya lagi**. Ganti pemeriksaannya ke `good_stocks` dulu.
-  3. Cache stok di `goods` (`total_loading, total_transaction, last_stock, last_loading, last_transaction`): masih ditulis `StockService::sync` (toko 1) dan beberapa controller lewat `$good->update()`, dibaca accessor `Good` toko 1, `SyncStock`, indeks pencarian. Pengganti: `good_stocks`. Sedang.
-  4. `DEFAULT 1` pada `store_id`: sesudah 3e semua tabel di atas diisi kode (MilikToko, `ActionLog`, Catatan Stok Bulanan). Sisa: seeder lama dan ±34 insert mentah di 14 file tes tanpa `store_id`.
-  5. Indeks lama `idx_td_stock`, `idx_gld_stock` (stok sudah memakai `idx_*_stock_toko`): bisa dihapus sesudah 3e, cek dulu EXPLAIN laporan besar.
-  6. **Ditunda:** `good_units.buy_price / selling_price / clearance_normal_price` (toko 1 masih membacanya langsung di kasir & loading; `SkemaCekObral::hargaObralAda()` punya perangkap yang sama seperti no. 2) → sesudah uji kecepatan kasir & loading toko 1. `accounts.balance` → bersama halaman saldo awal per toko (tahap 5). `distributors.total_*` → bisa ikut 3f (pembacanya tinggal `distributor_totals`).
+- **Tahap 3f selesai (15 Des): kolom lama dan `DEFAULT 1` dihapus.** Migrasi baru `2026_12_16_000001_multi_toko_tahap_3f.php` (aman diulang, punya `down()`):
+  - **`goods`:** kolom stok (`total_loading, total_transaction, last_stock, last_loading, last_transaction`), kolom obral (`is_clearance, clearance_at, clearance_reason, clearance_by, clearance_stock`), dan indeks `idx_goods_clearance` dihapus. Sebelumnya, barang yang belum punya baris `good_stocks` toko 1 disalin dari kolom lama (baris yang sudah ada tidak diubah). Semua toko, termasuk NTN, membaca stok dan obral dari `good_stocks`: accessor `Good`, `joinStokToko()`, dan `denganStokToko()`.
+  - **`transactions.store`** dihapus. Tidak ada pembacanya, dan isinya ('ntn getasan' dan lain-lain) ikut hilang.
+  - **`distributors.total_aset / total_profit / total_rugi`** dihapus. Baris `distributor_totals` toko 1 yang belum ada disalin lebih dulu.
+  - **`DEFAULT 1` pada `store_id` dicabut** di 19 tabel dokumen: transaksi, loading, jurnal, tutup kasir, cek kecocokan, stok opname, sidak, retur, stok minus, log, catatan stok, piutang, buku besar distributor, neraca, `pos_devices`, dan `cashiers`.
+    - Insert tanpa `store_id` sekarang gagal dengan pesan "Field 'store_id' doesn't have a default value". Dulu baris seperti itu diam-diam masuk NTN.
+    - Seeder dan pendaftaran kasir (`Cashier\Auth\RegisterController`) kini mengisi `store_id`.
+  - **Indeks `idx_td_stock` dan `idx_gld_stock` dihapus.**
+    - Dasarnya: EXPLAIN pada 72 query laporan di data lokal. Hanya riwayat barang (`Good::goodTransactionWithTrashed` dan `goodLoadingWithTrashed`) yang masih memakai indeks itu.
+    - Kedua query itu kini ikut menyaring `store_id` tabel detail, jadi memakai `idx_*_stock_toko`. Waktunya sama untuk barang tersibuk: ±200 ms (jumlah) dan ±700 ms (halaman).
+  - **Kode yang berubah:**
+    - `StockService` dan `stock:sync` tidak lagi menulis ke `goods`.
+    - Controller loading, transaksi (web, internal, retur) dan stok opname tidak lagi menulis kolom stok atau `store`.
+    - Model `Good` membuang atribut stok/obral sebelum menyimpan, jadi kode lama yang masih mengisinya tidak error.
+    - `Season::tabelAda()` kini memeriksa `good_stocks.is_clearance`. Ini menutup perangkap yang membuat migrasi lama menambah kolom obral lagi.
+    - Migrasi lama `2026_11_26_000002` (stok minus) dan `2026_11_27_000001` (obral & musim) tidak lagi membaca atau menambah kolom lama.
+  - **Katalog Kasir HP/PC (`?since=`):** dulu perubahan stok ikut terkirim karena controller menulis kolom stok `goods`, sehingga `goods.updated_at` berubah. Sekarang katalog juga mengirim barang yang `good_stocks.updated_at` di toko perangkat berubah. Penjualan di toko lain tidak ikut mengirim ulang barang itu.
+  - **Temuan, tidak diubah:** `Distributor::detailAsset()` tidak dipanggil di mana pun (halaman aset memakai `detailAssetFromGood`). Sejak saringan toko di 3e, query-nya lebih dari 10 menit di data lokal. Kalau mau dipakai lagi, mulai subquery transaksinya dari barang (`STRAIGHT_JOIN goods → good_units → transaction_details`): sudah dicoba, ±3 detik dan hasilnya sama persis. Atau hapus saja fungsinya.
+  - Indeks pencarian barang (chatbot) memakai stok toko 1 dari `good_stocks`.
+  - **Tes:**
+    - Baru: `MultiTokoKolomLamaTest.php` (10 tes). `TabelMultiToko` ikut menjalankan migrasi `2026_12_16_000001`.
+    - Tes yang dulu menulis kolom lama kini memakai `aturStokTercatat()` atau `good_stocks`, dan insert mentah di tes mengisi `store_id`.
+    - `TabelTutupKasir` melewati isi awal stok minus dari `goods.last_stock`.
+  - **Sudah dijalankan di DB lokal `kuncen_multitoko`** (`--path`, 0,4 detik):
+    - Isi `good_stocks` dan `distributor_totals` toko 1 sama persis sebelum dan sesudah (md5). Sebelumnya kolom lama `goods` juga sudah sama dengan `good_stocks` toko 1 (selisih 0).
+    - `stock:sync --dry-run`: toko 1 berbeda 6 barang, toko 2 berbeda 0. Keenamnya sudah ada sebelum 3f: baris `good_stocks` yang belum dihitung ulang sejak diisi 7 Des dari kolom lama. Bisa dibereskan dengan `stock:sync`, belum dijalankan.
+    - Halaman berat dibuka dengan data lokal tanpa error, antara lain: dashboard, detail dan riwayat barang tersibuk, daftar barang, daftar dan detail distributor, Perputaran, Reorder, Owner, Laporan Penjualan, dan Neraca.
+  - **Uji naik → turun → naik di salinan DB:**
+    - `up` dua kali menghasilkan kondisi yang sama.
+    - `down` mengembalikan kolom (urutannya sama), indeks, dan `DEFAULT 1`. Isinya diambil dari `good_stocks`/`distributor_totals` toko 1. Hanya `transactions.store` yang tidak kembali: kolomnya terisi nama toko ('NTN'), bukan teks lama.
+    - Barang dan distributor tanpa baris toko 1 disalin persis dari kolom lama sebelum kolomnya dihapus.
+  - **Perhatian saat menggabung `main` ke `multi-toko`:**
+    - Kode di `main` masih menulis kolom-kolom yang sudah dihapus, misalnya `$good->update(['last_stock' => ...])`, `'store' => 'ntn getasan'`, dan insert tanpa `store_id`.
+    - Setiap kali menggabung, cari kode baru yang menulis kolom yang sudah dihapus. Model `Good` membuang atribut stok/obral, tetapi `DB::table('goods')->update([...])`, `transactions.store`, dan insert mentah tanpa `store_id` akan error.
+  - **Catatan kecil:** kalau tabel `stock_snapshots` baru dibuat kemudian (Catatan Stok Bulanan menjalankan migrasi 3e), `store_id`-nya kembali ber-`DEFAULT 1`. Ini tidak berbahaya karena kode selalu mengisinya, dan menjalankan ulang migrasi 3f mencabutnya lagi.
+  - **Masih ditunda:**
+    - `good_units.buy_price / selling_price / clearance_normal_price`: harga toko 1, yang masih dibaca langsung oleh kasir dan loading. Dikerjakan sesudah uji kecepatan kasir & loading toko 1. Ingat perangkap `SkemaCekObral::hargaObralAda()`.
+    - `accounts.balance`: dikerjakan bersama halaman saldo awal per toko (tahap 5).
 - Menunggu ekspor SQL database NTN dan jadigrosir dari phpMyAdmin (disiapkan user). Jangan login ke halaman admin produksi.

@@ -40,7 +40,7 @@ class CashClosingTest extends StockTestCase
 
     private function kasMasuk(string $date, float $amount): void
     {
-        DB::table('journals')->insert([
+        DB::table('journals')->insert(['store_id' => 1, 
             'type' => 'test', 'journal_date' => $date, 'name' => 'modal',
             'debit_account_id' => $this->acc['1111'], 'debit' => $amount,
             'credit_account_id' => $this->acc['3001'], 'credit' => $amount,
@@ -255,7 +255,7 @@ class CashClosingTest extends StockTestCase
 
     private function jualCash(int $cashierId, float $total, string $date, string $type = 'normal'): void
     {
-        DB::table('transactions')->insert([
+        DB::table('transactions')->insert(['store_id' => 1, 
             'type' => $type, 'role' => 'cashier', 'role_id' => $cashierId, 'member_id' => 1, 'payment' => 'cash',
             'total_item_price' => $total, 'total_sum_price' => $total, 'money_paid' => max($total, 0), 'money_returned' => 0,
             'created_at' => $date . ' 10:00:00', 'updated_at' => $date . ' 10:00:00',
@@ -273,7 +273,7 @@ class CashClosingTest extends StockTestCase
         $this->jualCash($kasirA->id, -5000, $this->today, 'retur');
         $this->jualCash($kasirB->id, 180000, $this->today);
         $this->jualCash($kasirB->id, 99000, $this->yesterday); // tanggal lain, tidak ikut
-        DB::table('transactions')->insert(['type' => 'normal', 'role' => 'cashier', 'role_id' => $kasirB->id, 'payment' => 'transfer',
+        DB::table('transactions')->insert(['store_id' => 1, 'type' => 'normal', 'role' => 'cashier', 'role_id' => $kasirB->id, 'payment' => 'transfer',
             'total_sum_price' => 70000, 'created_at' => $this->today . ' 11:00:00']); // transfer, tidak ikut
 
         // Satu baris per kasir yang ada penjualan cash, dengan panduannya.
@@ -356,7 +356,7 @@ class CashClosingTest extends StockTestCase
         $this->actingAs($kasirB, 'cashier')->post('/cashier/other-payment/store',
             ['debit_account_id' => '5220', 'payment' => 'transfer', 'money' => '7,000', 'notes' => 'token'])->assertRedirect();
         // Jurnal lama tanpa penginput.
-        DB::table('journals')->insert(['type' => 'box_transaction', 'journal_date' => $this->today, 'name' => 'kardus lama',
+        DB::table('journals')->insert(['store_id' => 1, 'type' => 'box_transaction', 'journal_date' => $this->today, 'name' => 'kardus lama',
             'debit_account_id' => $this->acc['1111'], 'debit' => 5000, 'credit_account_id' => $this->acc['6101'], 'credit' => 5000]);
 
         $box = DB::table('journals')->where('type', 'box_transaction')->whereNotNull('created_by_role')->sole();
@@ -437,7 +437,7 @@ class CashClosingTest extends StockTestCase
         if (! \App\Models\PosDevice::tabelAda()) {
             $this->markTestSkipped('Tabel Kasir HP belum ada di database tes.');
         }
-        $hp = \App\Models\PosDevice::create(['name' => 'HP Lama', 'code' => 'HP77', 'is_active' => true]);
+        $hp = \App\Models\PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Lama', 'code' => 'HP77', 'is_active' => true]);
         $hp->forceFill(['last_seen_at' => now()->subHours(2)])->saveQuietly();
 
         $html = $this->resumeTotal($this->today)

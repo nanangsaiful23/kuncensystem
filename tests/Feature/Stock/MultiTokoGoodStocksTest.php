@@ -167,7 +167,7 @@ class MultiTokoGoodStocksTest extends StockTestCase
             ->assertOk()->assertJsonPath('good.stock', 3);
 
         // Kasir HP terikat toko 2.
-        $hp = PosDevice::create(['name' => 'HP JG', 'code' => 'HPJG', 'is_active' => true]);
+        $hp = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP JG', 'code' => 'HPJG', 'is_active' => true]);
         DB::table('pos_devices')->where('id', $hp->id)->update(['store_id' => 2]);
         $stok = collect($this->withHeader('Authorization', 'Bearer ' . $hp->fresh()->issueToken())
             ->getJson('/api/pos/v1/catalog')->assertOk()->json('goods'))->firstWhere('id', $good)['stock_estimate'];

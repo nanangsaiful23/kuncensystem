@@ -42,7 +42,7 @@ class KasirHpApiTest extends StockTestCase
 
         DB::table('members')->where('id', 1)->update(['name' => 'Non Member']);
 
-        $this->device = PosDevice::create(['name' => 'HP Test', 'code' => 'HP1', 'is_active' => true]);
+        $this->device = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Test', 'code' => 'HP1', 'is_active' => true]);
         $this->token  = $this->device->issueToken();
     }
 
@@ -135,7 +135,7 @@ class KasirHpApiTest extends StockTestCase
 
     public function test_pasang_hp_dengan_kode_sekali_pakai(): void
     {
-        $device = PosDevice::create(['name' => 'HP Baru', 'code' => 'HP2', 'is_active' => true]);
+        $device = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Baru', 'code' => 'HP2', 'is_active' => true]);
         $code   = $device->newPairCode();
 
         $token = $this->postJson('/api/pos/v1/pair', ['pair_code' => $code])
@@ -153,7 +153,7 @@ class KasirHpApiTest extends StockTestCase
     public function test_login_kasir(): void
     {
         // Disimpan persis seperti akun kasir asli (password + PASSWORD_SUFFIX), bukan Hash::make polos.
-        $id = DB::table('cashiers')->insertGetId([
+        $id = DB::table('cashiers')->insertGetId(['store_id' => 1, 
             'name' => 'Rina', 'email' => 'rina@test', 'password' => Hash::make('rahasia' . Cashier::PASSWORD_SUFFIX), 'is_active' => 1,
         ]);
 
@@ -473,7 +473,7 @@ class KasirHpApiTest extends StockTestCase
 
     private function pegawaiNonKasir(string $name): int
     {
-        return DB::table('cashiers')->insertGetId(['name' => $name, 'jenis' => 'non_kasir', 'is_active' => 1]);
+        return DB::table('cashiers')->insertGetId(['store_id' => 1, 'name' => $name, 'jenis' => 'non_kasir', 'is_active' => 1]);
     }
 
     public function test_perangkat_lama_tetap_kasir_dan_ping_mengirim_menu(): void
@@ -509,7 +509,7 @@ class KasirHpApiTest extends StockTestCase
 
     public function test_pegawai_non_kasir_tidak_bisa_login_kasir(): void
     {
-        $id = DB::table('cashiers')->insertGetId([
+        $id = DB::table('cashiers')->insertGetId(['store_id' => 1, 
             'name' => 'Rina', 'jenis' => 'non_kasir', 'email' => 'rina@test',
             'password' => Hash::make('rahasia' . Cashier::PASSWORD_SUFFIX), 'is_active' => 1,
         ]);

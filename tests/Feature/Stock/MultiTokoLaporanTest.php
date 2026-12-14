@@ -219,8 +219,6 @@ class MultiTokoLaporanTest extends StockTestCase
         $this->assertEquals(6000, TokoAktif::pakai(2, $total)->total_aset);
         $this->assertEquals(2000, TokoAktif::pakai(2, $total)->total_profit);
 
-        // Kolom lama di distributors = toko 1 (sampai tahap 3f).
-        $this->assertEquals(10000, DB::table('distributors')->where('id', 1)->value('total_aset'));
     }
 
     public function test_voucher_terbatas_toko_dan_kuota_dihitung_semua_toko(): void

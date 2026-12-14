@@ -413,9 +413,8 @@ trait GoodControllerBase
 
         if($good == null)
         {
-            $data_good['total_loading'] = 0;
-            $data_good['total_transaction'] = 0;
-            $data_good['last_stock'] = 0;
+            // Stok barang baru = 0: belum ada baris good_stocks (lihat StockService).
+            $data_good = [];
 
             $good = Good::create($data);
 
@@ -544,8 +543,8 @@ trait GoodControllerBase
     {
         $data = $request->input();
         $data['code'] = null;
-        // Stock only changes through loadings / transactions, never by editing the good.
-        unset($data['total_loading'], $data['total_transaction'], $data['last_stock']);
+        // Stock only changes through loadings / transactions, never by editing the good
+        // (stok ada di good_stocks; Good tidak menyimpan kolom stok).
 
         $good = Good::find($good_id);
         $good->update($data);

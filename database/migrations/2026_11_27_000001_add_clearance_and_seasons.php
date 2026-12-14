@@ -31,7 +31,10 @@ return new class extends Migration
 {
     public function up()
     {
-        if (! Schema::hasColumn('goods', 'is_clearance')) {
+        // Sesudah multi-toko (good_stocks ada) obral disimpan per toko di good_stocks
+        // dan kolom obral goods dihapus (3f): jangan ditambah lagi saat dijalankan ulang
+        // dari aplikasi (Season::pastikanTabel).
+        if (! Schema::hasColumn('goods', 'is_clearance') && ! Schema::hasTable('good_stocks')) {
             Schema::table('goods', function (Blueprint $table) {
                 $table->tinyInteger('is_clearance')->default(0)->after('discontinued_by');
                 $table->timestamp('clearance_at')->nullable()->after('is_clearance');
@@ -44,8 +47,9 @@ return new class extends Migration
         }
 
         if (! Schema::hasColumn('goods', 'season_id')) {
-            Schema::table('goods', function (Blueprint $table) {
-                $table->unsignedBigInteger('season_id')->nullable()->after('clearance_stock');
+            $sesudah = Schema::hasColumn('goods', 'clearance_stock') ? 'clearance_stock' : 'discontinued_by';
+            Schema::table('goods', function (Blueprint $table) use ($sesudah) {
+                $table->unsignedBigInteger('season_id')->nullable()->after($sesudah);
             });
         }
 

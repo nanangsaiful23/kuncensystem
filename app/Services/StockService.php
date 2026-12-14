@@ -15,17 +15,16 @@ use Illuminate\Support\Facades\DB;
  *   transactions = transaction_details (except type 'retur') of transactions
  *                  that are not deleted
  *
- * goods.total_loading / total_transaction / last_stock are only a cache of
- * that history, expressed in the good's BASE unit (the unit the rest of the
+ * good_stocks.total_loading / total_transaction / last_stock are only a cache
+ * of that history, expressed in the good's BASE unit (the unit the rest of the
  * app already uses for last_stock). They are recalculated from history after
  * every change instead of being incremented by hand, so they can no longer
  * drift away from getStock().
  *
  * Multi-toko (tahap 3b): stok dihitung per toko. Detail loading/transaksi
  * menyimpan store_id (disalin dari induknya), jadi history() cukup menyaring
- * store_id di tabel detail. Hasil hitungan disimpan di good_stocks per toko.
- * goods.total_loading / total_transaction / last_stock tetap diisi untuk
- * toko 1 (NTN) selama kode lama masih membacanya (dihapus di tahap 3f).
+ * store_id di tabel detail. Hasil hitungan disimpan di good_stocks per toko
+ * (kolom lama di goods sudah dihapus di tahap 3f).
  * Tanpa $storeId dipakai toko aktif (App\Services\TokoAktif).
  *
  * Every recalculation also keeps App\Models\StockMinusLog up to date: when a
@@ -173,7 +172,7 @@ class StockService
         return round(($loaded - $sold) / self::smallestQuantity($good), 3);
     }
 
-    /** Counter values for good_stocks (and the goods table for store 1), in the base unit. */
+    /** Counter values for good_stocks, in the base unit. */
     public static function counters(Good $good, ?int $storeId = null): array
     {
         [$loaded, $sold] = self::history($good->id, $storeId);
@@ -287,9 +286,9 @@ class StockService
     }
 
     /**
-     * Recalculate one good of one store right now: good_stocks, and for store 1
-     * also the old goods columns. Writes with the query builder so no model
-     * events fire. Returns [old counters, new counters] of that store.
+     * Recalculate one good of one store right now (good_stocks). Writes with
+     * the query builder so no model events fire. Returns [old counters, new
+     * counters] of that store.
      */
     public static function sync(int $goodId, ?array $sebab = null, ?int $storeId = null): ?array
     {
@@ -320,11 +319,6 @@ class StockService
             DB::table('good_stocks')->where('id', $cache->id)->update($new + $tanggal + ['updated_at' => now()]);
         }
 
-        // Kolom lama di goods = cache toko 1, selama kode lama masih membacanya.
-        if ($storeId === TokoAktif::BAWAAN && $angka($good) != $new) {
-            DB::table('goods')->where('id', $goodId)->update($new);
-        }
-
         if ($good->deleted_at === null) {
             // Called directly (sync stock button, artisan): a recalculation.
             self::catatMinus($goodId, $new['last_stock'], $sebab ?? self::$konteks + ['aksi' => 'hitung_ulang'], $storeId);
@@ -341,7 +335,7 @@ class StockService
         }
     }
 
-    /** @return int[] id toko aktif (toko 1 selalu ikut, karena kolom lama di goods milik toko 1) */
+    /** @return int[] id toko aktif (toko 1, toko induk, selalu ikut) */
     private static function semuaToko(): array
     {
         $ids = array_map('intval', DB::table('stores')->where('is_active', 1)->orderBy('id')->pluck('id')->all());

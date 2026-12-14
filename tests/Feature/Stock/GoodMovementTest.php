@@ -36,12 +36,12 @@ class GoodMovementTest extends StockTestCase
     /** Penjualan langsung di tabel (tanpa menghitung ulang stok). */
     private function sell(int $goodUnitId, float $qty, Carbon $at, float $unitQty = 1): void
     {
-        $trx = DB::table('transactions')->insertGetId([
+        $trx = DB::table('transactions')->insertGetId(['store_id' => 1, 
             'type' => 'normal', 'role' => 'admin', 'role_id' => 1, 'member_id' => 1,
             'total_item_price' => 1500 * $qty, 'total_sum_price' => 1500 * $qty,
             'created_at' => $at, 'updated_at' => $at,
         ]);
-        DB::table('transaction_details')->insert([
+        DB::table('transaction_details')->insert(['store_id' => 1, 
             'transaction_id' => $trx, 'good_unit_id' => $goodUnitId, 'quantity' => $qty,
             'real_quantity' => $qty * $unitQty, 'buy_price' => 1000, 'selling_price' => 1500,
             'sum_price' => 1500 * $qty, 'created_at' => $at, 'updated_at' => $at,
@@ -164,7 +164,7 @@ class GoodMovementTest extends StockTestCase
 
         $g = DB::table('goods')->find($good);
         $this->assertSame(1, (int) $g->is_discontinued);
-        $this->assertSame(0, (int) $g->is_clearance);
+        $this->assertSame(0, (int) DB::table('good_stocks')->where('store_id', 1)->where('good_id', $good)->value('is_clearance'));
         $this->assertStringStartsWith('Habis obral', $g->discontinued_reason);
         $this->assertSame($admin->id, (int) $g->discontinued_by);
     }
@@ -268,7 +268,7 @@ class GoodMovementTest extends StockTestCase
         $this->actingAs($admin, 'admin')
             ->post('/admin/reports/movement/obral', ['ids' => [$good], 'reason' => 'Habiskan stok lama'])
             ->assertRedirect();
-        $this->assertSame(1, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
+        $this->assertSame(1, (int) DB::table('good_stocks')->where('store_id', 1)->where('good_id', $good)->value('is_clearance'));
 
         // Tabel dibuat di browser dari data barang: barangnya terkirim berstatus obral + tombol batal obral.
         $this->actingAs($admin, 'admin')->get('/admin/reports/movement?status=obral')->assertOk()

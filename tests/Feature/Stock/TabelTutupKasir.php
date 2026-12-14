@@ -41,7 +41,9 @@ trait TabelTutupKasir
         foreach (['2026-11-24-tutup-kasir.sql', '2026-11-26-cek-kecocokan.sql', '2026-11-26-catat-stok-minus.sql'] as $file) {
             $sql = preg_replace('/^--.*$/m', '', file_get_contents(dirname(__DIR__, 3) . '/docs/sql/' . $file));
             foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
-                if (str_contains($statement, '`migrations`') || ($punyaPembuat && str_starts_with($statement, 'ALTER TABLE `journals`'))) {
+                if (str_contains($statement, '`migrations`') || ($punyaPembuat && str_starts_with($statement, 'ALTER TABLE `journals`'))
+                    // Isi awal dari goods.last_stock (kolomnya dihapus di multi-toko 3f; goods di DB tes kosong).
+                    || str_starts_with($statement, 'INSERT INTO `stock_minus_logs`')) {
                     continue;
                 }
                 $pdo->exec($statement);

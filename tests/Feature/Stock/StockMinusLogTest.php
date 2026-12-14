@@ -226,11 +226,11 @@ class StockMinusLogTest extends StockTestCase
     {
         [$good, $pcs] = $this->makeGood('Teh', 1000, 1500);
         // Ditulis langsung ke database (tanpa event model), lalu stok dihitung ulang (tombol Samakan stok / artisan).
-        $nota = DB::table('transactions')->insertGetId([
+        $nota = DB::table('transactions')->insertGetId(['store_id' => 1, 
             'type' => 'normal', 'role' => 'admin', 'role_id' => 1, 'member_id' => 1, 'payment' => 'cash',
             'total_item_price' => 1500, 'total_discount_price' => 0, 'total_sum_price' => 1500, 'money_paid' => 1500, 'money_returned' => 0,
         ]);
-        DB::table('transaction_details')->insert([
+        DB::table('transaction_details')->insert(['store_id' => 1, 
             'transaction_id' => $nota, 'good_unit_id' => $pcs, 'type' => 'normal', 'quantity' => 1, 'real_quantity' => 1,
             'last_stock' => 0, 'buy_price' => 1000, 'selling_price' => 1500, 'discount_price' => 0, 'sum_price' => 1500,
         ]);

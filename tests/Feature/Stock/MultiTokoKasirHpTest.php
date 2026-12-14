@@ -40,7 +40,7 @@ class MultiTokoKasirHpTest extends StockTestCase
     /** Perangkat milik toko $storeId. Hasil: [perangkat, token]. */
     private function perangkat(int $storeId, string $code): array
     {
-        $device = PosDevice::create(['name' => 'Perangkat ' . $code, 'code' => $code, 'is_active' => true]);
+        $device = PosDevice::forceCreate(['store_id' => $storeId, 'name' => 'Perangkat ' . $code, 'code' => $code, 'is_active' => true]);
         DB::table('pos_devices')->where('id', $device->id)->update(['store_id' => $storeId]);
         $device = $device->fresh();
         $token  = $device->issueToken();

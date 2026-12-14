@@ -48,9 +48,13 @@ return new class extends Migration
                 $table->index(['good_id', 'ended_at']);
             });
 
-            DB::statement("INSERT INTO stock_minus_logs (good_id, stock, action, created_at, updated_at)
-                SELECT g.id, g.last_stock, 'sebelum_pencatatan', NOW(), NOW() FROM goods g
-                WHERE g.deleted_at IS NULL AND g.last_stock < 0");
+            // Barang yang sudah minus sebelum pencatatan. Sesudah multi-toko 3f kolom stok lama
+            // goods sudah tidak ada (stok di good_stocks per toko): tidak ada yang diisi.
+            if (Schema::hasColumn('goods', 'last_stock')) {
+                DB::statement("INSERT INTO stock_minus_logs (good_id, stock, action, created_at, updated_at)
+                    SELECT g.id, g.last_stock, 'sebelum_pencatatan', NOW(), NOW() FROM goods g
+                    WHERE g.deleted_at IS NULL AND g.last_stock < 0");
+            }
         }
 
         if (! Schema::hasTable('action_logs')) {

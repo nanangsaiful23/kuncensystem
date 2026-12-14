@@ -63,11 +63,16 @@ class RegisterController extends Controller
      */
     protected function create(array $data)
     {
-        return Cashier::create([
+        $cashier = new Cashier([
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => bcrypt($data['password']),
         ]);
+        // store_id wajib diisi (tidak ada nilai bawaan sejak multi-toko 3f).
+        $cashier->store_id = tokoAktif();
+        $cashier->save();
+
+        return $cashier;
     }
 
     /**

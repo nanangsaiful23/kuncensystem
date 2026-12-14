@@ -66,7 +66,6 @@ class MultiTokoObralTest extends StockTestCase
         $this->assertEquals(6, $this->stokToko(2, $good)->clearance_stock);
         $this->assertSame($owner->id, (int) $this->stokToko(2, $good)->clearance_by);
         $this->assertSame(0, (int) $this->stokToko(1, $good)->is_clearance);
-        $this->assertSame(0, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
 
         $this->assertEquals(1200, $this->harga(2, $pcs)->selling_price);
         $this->assertEquals(1500, $this->harga(2, $pcs)->clearance_normal_price);
@@ -102,19 +101,18 @@ class MultiTokoObralTest extends StockTestCase
         $this->assertNull($this->stokToko(2, $good)->clearance_at);
     }
 
-    public function test_obral_toko_1_tetap_mengisi_kolom_goods(): void
+    public function test_obral_toko_1_tersimpan_di_good_stocks(): void
     {
         [$good] = $this->good('Permen', [1 => 5]);
         $repo = new GoodMovementRepository();
 
         $this->assertSame(1, $repo->markClearance([$good], 'Habiskan', 1));
         $this->assertSame(1, (int) $this->stokToko(1, $good)->is_clearance);
-        $this->assertSame(1, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
-        $this->assertEquals(5, DB::table('goods')->where('id', $good)->value('clearance_stock'));
+        $this->assertEquals(5, $this->stokToko(1, $good)->clearance_stock);
 
         $this->assertTrue($repo->cancelClearance($good, 1));
-        $this->assertSame(0, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
-        $this->assertNull(DB::table('goods')->where('id', $good)->value('clearance_at'));
+        $this->assertSame(0, (int) $this->stokToko(1, $good)->is_clearance);
+        $this->assertNull($this->stokToko(1, $good)->clearance_at);
     }
 
     public function test_habis_obral_di_satu_toko_menunggu_stok_toko_lain_habis(): void
@@ -167,7 +165,6 @@ class MultiTokoObralTest extends StockTestCase
         $this->assertTrue($repo->markDiscontinued($good, 'Tidak dijual lagi', 1));
 
         $this->assertSame(1, (int) DB::table('goods')->where('id', $good)->value('is_discontinued'));
-        $this->assertSame(0, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
         $this->assertSame(0, (int) $this->stokToko(1, $good)->is_clearance);
         $this->assertSame(0, (int) $this->stokToko(2, $good)->is_clearance);
         $this->assertEquals(1500, DB::table('good_units')->where('id', $pcs)->value('selling_price'));

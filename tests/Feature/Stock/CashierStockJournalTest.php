@@ -174,7 +174,7 @@ class CashierStockJournalTest extends StockTestCase
     {
         [$good, $pcs] = $this->makeGood('Beras', 10000, 12000);
         $this->load($pcs, 10, 10000);
-        DB::table('goods')->where('id', $good)->update(['last_stock' => 99, 'total_loading' => 99]);
+        $this->aturStokTercatat($good, ['last_stock' => 99, 'total_loading' => 99]);
 
         $this->artisan('stock:sync', ['--dry-run' => true])->assertSuccessful();
         $this->assertSame(99.0, $this->stock($good));

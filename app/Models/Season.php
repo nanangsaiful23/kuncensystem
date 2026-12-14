@@ -42,11 +42,16 @@ class Season extends Model
         return $this->hasMany(SeasonPeriod::class)->orderBy('start_date');
     }
 
-    /** Kolom obral/musim di goods & types serta tabel musim sudah ada. */
+    /**
+     * Kolom obral (per toko, good_stocks), kolom musim di goods & types, dan
+     * tabel musim sudah ada. Kolom obral lama di goods dihapus di multi-toko 3f,
+     * jadi jangan memeriksa goods.is_clearance: pastikanTabel() akan menjalankan
+     * ulang migrasi lama setiap halaman dibuka.
+     */
     public static function tabelAda(): bool
     {
         return self::$tabelAda ??= Schema::hasTable('seasons') && Schema::hasTable('season_periods')
-            && Schema::hasColumn('goods', 'is_clearance') && Schema::hasColumn('goods', 'season_id')
+            && Schema::hasColumn('good_stocks', 'is_clearance') && Schema::hasColumn('goods', 'season_id')
             && Schema::hasColumn('types', 'season_id');
     }
 

@@ -318,7 +318,6 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                 $data_transaction['total_sum_price'] = unformatNumber($data_loading['total_item_price']);
                 $data_transaction['money_paid'] = unformatNumber($data_loading['total_item_price']);
                 $data_transaction['money_returned'] = 0;
-                $data_transaction['store']   = 'offline';
                 $data_transaction['payment'] = $data_loading['payment'];
                 $data_transaction['note']    = $data_loading['note'] ;
 
@@ -338,8 +337,6 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                     $data_good['code'] = $data['barcodes'][$i];
                     // Nama di tabel loading adalah nama lengkap ("Jenis nama"); simpan tanpa awalan jenisnya.
                     $data_good['name'] = Good::nameWithoutType($good->getType(), $data['name_temps'][$i]);
-                    $data_good['total_loading'] = $good->total_loading;
-                    $data_good['total_transaction'] = $good->total_transaction;
 
                     if($type != 'internal')
                     {
@@ -467,9 +464,6 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
 
                     GoodLoadingDetail::create($data_detail);
 
-                    $data_good['total_loading']     = $good->total_loading + round($data_detail['real_quantity'] / $good->base_unit()->unit->quantity, 3);
-                    $data_good['last_stock']        = $data_good['total_loading'] - $good->total_transaction;
-                    $data_good['last_loading']      = $good_loading->loading_date;
 
                     if($type == 'transaction-internal')
                     {
@@ -484,14 +478,10 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
 
                         TransactionDetail::create($data_detail);
 
-                        $data_good['total_transaction'] = $good->total_transaction + round($data_detail['real_quantity'] / $good->base_unit()->unit->quantity, 3);
-                        $data_good['last_stock']        = $data_good['total_loading'] - $data_good['total_transaction'];
-                        $data_good['last_transaction']  = date('Y-m-d');
-
                         $hpp += $data_detail['sum_price'];
                     }
 
-                    $good->update($data_good);
+                    // Stok (good_stocks) dihitung ulang dari detail loading/transaksi di atas (lihat StockService).
 
                     // Barang discontinued yang di-loading lagi (mis. barang musiman) otomatis aktif kembali.
                     // Loading & transaksi internal tidak dihitung: barangnya langsung terpakai, stok tidak bertambah.
@@ -748,8 +738,6 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                 $good = Good::find($good_unit->good_id);
                 // Nama di tabel loading adalah nama lengkap ("Jenis nama"); simpan tanpa awalan jenisnya.
                 $data_good['name'] = Good::nameWithoutType($good->getType(), $data['name_temps'][$j]);
-                $data_good['total_loading'] = $good->total_loading;
-                $data_good['total_transaction'] = $good->total_transaction;
 
                 $good->update($data_good);
 
@@ -818,12 +806,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                 $data_detail['price']           = $data['prices'][$j];
                 $data_detail['selling_price']   = $data['sell_prices'][$j];
 
-
-                $data_good['total_loading']     = $good->total_loading - round($good_loading_detail->real_quantity / $good->base_unit()->unit->quantity, 3) + round($data_detail['real_quantity'] / $good->base_unit()->unit->quantity, 3);
-                $data_good['last_stock']        = $data_good['total_loading'] - $good->total_transaction;
-                $data_good['last_loading']      = $good_loading->loading_date;
-                $good->update($data_good);
-
+                // Stok (good_stocks) dihitung ulang dari detail yang diubah (lihat StockService).
                 $good_loading_detail->update($data_detail);
             }
         }

@@ -60,7 +60,10 @@ class CatalogController extends Controller
 
             // *IntegerInRaw: MariaDB 10.4 mengembalikan 0 baris untuk IN (?, ?, ...) berisi >= 1000
             // parameter (in_predicate_conversion_threshold). ID ditulis langsung sebagai angka.
+            // Stok toko perangkat yang berubah (good_stocks.updated_at) ikut terkirim: sejak 3f
+            // loading/transaksi tidak lagi menyentuh goods.updated_at (kolom stok goods dihapus).
             $goods->where(fn ($q) => $q->where('goods.updated_at', '>', $since)
+                                       ->orWhere('gs.updated_at', '>', $since)
                                        ->orWhere('goods.deleted_at', '>', $since)
                                        ->orWhereIntegerInRaw('goods.id', $changedUnits)
                                        ->orWhereIntegerInRaw('goods.type_id', $changedTypes));

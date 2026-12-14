@@ -14,14 +14,14 @@ class Distributor extends Model
     use SoftDeletes;
     
     protected $fillable = [
-        'name', 'location', 'total_aset', 'total_profit', 'total_rugi'
+        'name', 'location'
     ];
 
     protected $hidden = [
         'created_at', 'updated_at', 'deleted_at',
     ];
 
-    /** Kolom ringkasan yang per toko (tabel distributor_totals, tahap 3e). */
+    /** Kolom ringkasan yang per toko (tabel distributor_totals, tahap 3e; kolom lama di distributors dihapus di 3f). */
     public const KOLOM_TOTAL = ['total_aset', 'total_profit', 'total_rugi'];
 
     private static ?bool $tabelTotal = null;
@@ -53,8 +53,8 @@ class Distributor extends Model
     /**
      * Hitung ulang aset (stok x harga beli), untung, dan rugi (penyusutan/stok
      * opname) semua distributor di toko aktif (atau $storeId) dan simpan ke
-     * distributor_totals. Dulu langsung di kolom distributors; kolom itu tetap
-     * diisi untuk toko 1 sampai tahap 3f. Dipanggil saat neraca disimpan.
+     * distributor_totals (dulu di kolom distributors, dihapus di tahap 3f).
+     * Dipanggil saat neraca disimpan.
      */
     public static function hitungTotalToko(?int $storeId = null): void
     {
@@ -86,19 +86,6 @@ class Distributor extends Model
                 LEFT JOIN ($rugi) r ON r.dist_id = d.id
                 ON DUPLICATE KEY UPDATE total_aset = VALUES(total_aset), total_profit = VALUES(total_profit),
                     total_rugi = VALUES(total_rugi), updated_at = VALUES(updated_at)");
-        }
-
-        // Kolom lama di distributors = toko 1, selama belum dihapus (tahap 3f).
-        if ($storeId === \App\Services\TokoAktif::BAWAAN && self::tabelTotalAda()) {
-            DB::statement("UPDATE distributors d
-                JOIN distributor_totals t ON t.distributor_id = d.id AND t.store_id = $storeId
-                SET d.total_aset = t.total_aset, d.total_profit = t.total_profit, d.total_rugi = t.total_rugi");
-        } elseif ($storeId === \App\Services\TokoAktif::BAWAAN) {
-            DB::statement("UPDATE distributors d
-                LEFT JOIN ($aset) a ON a.dist_id = d.id
-                LEFT JOIN ($untung) u ON u.dist_id = d.id
-                LEFT JOIN ($rugi) r ON r.dist_id = d.id
-                SET d.total_aset = COALESCE(a.total, 0), d.total_profit = COALESCE(u.total, 0), d.total_rugi = COALESCE(r.total, 0)");
         }
     }
 

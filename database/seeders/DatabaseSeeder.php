@@ -28,19 +28,22 @@ class DatabaseSeeder extends Seeder
             'is_active'     => 1
         ]);
 
-        \App\Cashier::create([
+        // store_id wajib diisi (tidak ada nilai bawaan sejak multi-toko 3f): toko 1.
+        (new \App\Cashier)->forceFill([
             'name'          => 'Cashier NTN',
             'email'         => 'cashier',
             'password'      => bcrypt('bismillaah' . 'k&4z~1e1R*'),
-            'is_active'     => 1
-        ]);
+            'is_active'     => 1,
+            'store_id'      => 1,
+        ])->save();
 
-        \App\Cashier::create([
+        (new \App\Cashier)->forceFill([
             'name'          => 'Coba Cashier',
             'email'         => 'coba_cashier',
             'password'      => bcrypt('ntn' . 'k&4z~1e1R*'),
-            'is_active'     => 1
-        ]);
+            'is_active'     => 1,
+            'store_id'      => 1,
+        ])->save();
 
         DB::table('members')->insert(array(
             array('name' => 'Non Member', 'address' => 'Getasan'),

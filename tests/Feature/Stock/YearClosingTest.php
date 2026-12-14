@@ -21,7 +21,7 @@ class YearClosingTest extends StockTestCase
 
     private function journal(string $date, string $debit, string $credit, float $amount, string $type = 'test', ?int $typeId = null): void
     {
-        DB::table('journals')->insert([
+        DB::table('journals')->insert(['store_id' => 1, 
             'type' => $type, 'type_id' => $typeId, 'journal_date' => $date, 'name' => 'test',
             'debit_account_id' => $this->acc[$debit], 'debit' => $amount,
             'credit_account_id' => $this->acc[$credit], 'credit' => $amount,

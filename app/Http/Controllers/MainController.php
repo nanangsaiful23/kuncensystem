@@ -66,8 +66,9 @@ class MainController extends Controller
 
     public function searchGuzzle($query)
     {
+        // Stok (last_stock, total_loading, ...) dari good_stocks toko aktif, seperti dulu dari kolom goods.
         $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->select('goods.*')
+                     ->denganStokToko()
                      // ->whereRaw("goods.code like ? OR goods.name like ? OR types.name like ? ", ['%'. $query . '%', '%'. $query . '%', '%'. $query . '%'])
                      ->where('goods.code', 'like', '%'. $query . '%')
                      ->orWhere('goods.name', 'like', '%'. $query . '%')

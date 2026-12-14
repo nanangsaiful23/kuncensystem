@@ -9,8 +9,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Recalculate the stock cache (good_stocks per toko; for toko 1 also
- * goods.total_loading / total_transaction / last_stock) from the loading and
+ * Recalculate the stock cache (good_stocks per toko) from the loading and
  * transaction history (the same numbers getStock() shows).
  *
  *   php artisan stock:sync --dry-run   show what would change
@@ -24,7 +23,7 @@ class SyncStock extends Command
 {
     protected $signature = 'stock:sync {--dry-run : Only list the differences} {--good=* : Only these good IDs} {--toko= : Hanya toko ini (id)}';
 
-    protected $description = 'Samakan stok tercatat (good_stocks, goods untuk toko 1) dengan riwayat loading/transaksi';
+    protected $description = 'Samakan stok tercatat (good_stocks per toko) dengan riwayat loading/transaksi';
 
     public function handle(): int
     {
@@ -64,12 +63,6 @@ class SyncStock extends Command
                 $sama = $lama('last_stock') == $new['last_stock']
                     && $lama('total_loading') == $new['total_loading']
                     && $lama('total_transaction') == $new['total_transaction'];
-                // Toko 1: kolom lama di goods juga harus sama.
-                if ($sama && $storeId === TokoAktif::BAWAAN) {
-                    $sama = round((float) $good->getAttributes()['last_stock'], 2) == $new['last_stock']
-                        && round((float) $good->getAttributes()['total_loading'], 2) == $new['total_loading']
-                        && round((float) $good->getAttributes()['total_transaction'], 2) == $new['total_transaction'];
-                }
                 if ($sama) {
                     continue;
                 }

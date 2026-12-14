@@ -10,7 +10,7 @@ class JournalListTest extends StockTestCase
     public function test_jurnal_yang_dihapus_tidak_tampil_di_daftar(): void
     {
         $today = date('Y-m-d');
-        $jurnal = fn (string $name, string $type, $deletedAt = null) => DB::table('journals')->insert([
+        $jurnal = fn (string $name, string $type, $deletedAt = null) => DB::table('journals')->insert(['store_id' => 1, 
             'type' => $type, 'journal_date' => $today, 'name' => $name,
             'debit_account_id' => $this->acc['1112'], 'debit' => 1000,
             'credit_account_id' => $this->acc['1111'], 'credit' => 1000,

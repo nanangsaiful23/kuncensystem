@@ -24,7 +24,7 @@ class TugasCekStokObralTest extends StockTestCase
         parent::setUp();
     }
 
-    /** Barang lama (loading 200 hari lalu) dengan stok di kolom goods. */
+    /** Barang lama (loading 200 hari lalu) dengan stok tercatat toko 1. */
     private function good(string $name, float $stock, int $boxQty = 0): array
     {
         [$good, $pcs, $box] = $this->makeGood($name, 1000, 1500, $boxQty);
@@ -99,7 +99,7 @@ class TugasCekStokObralTest extends StockTestCase
         [$dicek]  = $this->good('Senter Dicek', 5);
 
         // Senter sudah dicek 10 hari lalu → dilewati
-        $old = DB::table('stock_inspections')->insertGetId(['role' => 'admin', 'role_id' => $admin->id, 'finished_at' => Carbon::now()->subDays(10),
+        $old = DB::table('stock_inspections')->insertGetId(['store_id' => 1, 'role' => 'admin', 'role_id' => $admin->id, 'finished_at' => Carbon::now()->subDays(10),
             'created_at' => Carbon::now()->subDays(10), 'updated_at' => Carbon::now()->subDays(10)]);
         DB::table('stock_inspection_details')->insert(['stock_inspection_id' => $old, 'good_id' => $dicek, 'system_stock' => 5, 'real_stock' => 5,
             'created_at' => Carbon::now()->subDays(10), 'updated_at' => Carbon::now()->subDays(10)]);
@@ -126,7 +126,7 @@ class TugasCekStokObralTest extends StockTestCase
             'prices' => [$pcs => 1200, $box => 12000],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertSame(1, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
+        $this->assertSame(1, (int) DB::table('good_stocks')->where('store_id', 1)->where('good_id', $good)->value('is_clearance'));
         $this->assertEquals(1200, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
         $this->assertEquals(1500, DB::table('good_units')->where('id', $pcs)->value('clearance_normal_price'));
         $this->assertEquals(12000, DB::table('good_units')->where('id', $box)->value('selling_price'));
@@ -148,7 +148,7 @@ class TugasCekStokObralTest extends StockTestCase
         $this->assertEquals(1500, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
         $this->assertEquals(15000, DB::table('good_units')->where('id', $box)->value('selling_price'));
         $this->assertNull(DB::table('good_units')->where('id', $pcs)->value('clearance_normal_price'));
-        $this->assertSame(0, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
+        $this->assertSame(0, (int) DB::table('good_stocks')->where('store_id', 1)->where('good_id', $good)->value('is_clearance'));
     }
 
     public function test_harga_obral_di_bawah_modal_ditolak_sama_dengan_modal_boleh(): void
@@ -159,7 +159,7 @@ class TugasCekStokObralTest extends StockTestCase
         $this->actingAs($admin, 'admin')->from('/admin/reports/movement')->post('/admin/reports/movement/obral', [
             'ids' => [$good], 'reason' => 'Dead stock lama', 'prices' => [$pcs => 900],
         ])->assertRedirect('/admin/reports/movement')->assertSessionHasErrors('harga');
-        $this->assertSame(0, (int) DB::table('goods')->where('id', $good)->value('is_clearance'));
+        $this->assertSame(0, (int) DB::table('good_stocks')->where('store_id', 1)->where('good_id', $good)->value('is_clearance'));
         $this->assertEquals(1500, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
 
         $this->actingAs($admin, 'admin')->post('/admin/reports/movement/obral', [
@@ -191,7 +191,7 @@ class TugasCekStokObralTest extends StockTestCase
         [$good] = $this->good('Gunting Lama', 4);
 
         $at = Carbon::now()->subDays(3);
-        $sid = DB::table('stock_inspections')->insertGetId(['role' => 'admin', 'role_id' => $admin->id, 'finished_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+        $sid = DB::table('stock_inspections')->insertGetId(['store_id' => 1, 'role' => 'admin', 'role_id' => $admin->id, 'finished_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
         DB::table('stock_inspection_details')->insert(['stock_inspection_id' => $sid, 'good_id' => $good, 'system_stock' => 4, 'real_stock' => 4,
             'created_at' => $at, 'updated_at' => $at]);
 

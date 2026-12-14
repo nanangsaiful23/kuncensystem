@@ -11,7 +11,7 @@ class ScaleLedgerTest extends StockTestCase
     {
         $date = date('Y-m-d');
         $biaya = $this->acc['5220'];
-        $jurnal = fn (float $n, $deletedAt = null) => DB::table('journals')->insert([
+        $jurnal = fn (float $n, $deletedAt = null) => DB::table('journals')->insert(['store_id' => 1, 
             'type' => 'other_payment', 'journal_date' => $date, 'name' => 'biaya',
             'debit_account_id' => $biaya, 'debit' => $n, 'credit_account_id' => $this->acc['1111'], 'credit' => $n,
             'deleted_at' => $deletedAt,

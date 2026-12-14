@@ -119,10 +119,8 @@ class StockOpnameService
 
             if ($selisih > 0) {
                 self::loadingLebih($role, $roleId, $note, $checker, $goodUnit, $lama, $selisih, $nilai);
-                $good->update(['last_loading' => date('Y-m-d')]);
             } elseif ($selisih < 0) {
                 self::transaksiKurang($role, $roleId, $note, $goodUnit, $lama, -$selisih, $nilai);
-                $good->update(['last_transaction' => date('Y-m-d')]);
             }
 
             StockOpnameDetail::create([
@@ -198,7 +196,6 @@ class StockOpnameService
             'voucher_nominal'      => null,
             'money_paid'           => $nilai,
             'money_returned'       => 0,
-            'store'                => 'ntn getasan',
             'payment'              => 'stock_opname',
             'note'                 => $note . ' (stock opname by system)',
         ]);

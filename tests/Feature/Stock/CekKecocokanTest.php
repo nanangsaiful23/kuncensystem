@@ -175,7 +175,7 @@ class CekKecocokanTest extends StockTestCase
         // MariaDB: NOT IN (...) berisi 1000 nilai atau lebih bisa menghasilkan 0 baris.
         $hapus = [];
         for ($i = 0; $i < 1001; $i++) {
-            $hapus[] = ['type' => 'normal', 'role' => 'cashier', 'role_id' => 1, 'member_id' => 1, 'payment' => 'cash',
+            $hapus[] = ['store_id' => 1, 'type' => 'normal', 'role' => 'cashier', 'role_id' => 1, 'member_id' => 1, 'payment' => 'cash',
                 'total_item_price' => 0, 'total_sum_price' => 0, 'money_paid' => 0, 'money_returned' => 0, 'deleted_at' => now()];
         }
         DB::table('transactions')->insert($hapus);
@@ -192,7 +192,7 @@ class CekKecocokanTest extends StockTestCase
             $this->markTestSkipped('Tabel Kasir HP tidak ada di database tes.');
         }
         $this->jual();
-        $hp = PosDevice::create(['name' => 'HP Depan', 'code' => 'HP9', 'is_active' => true]);
+        $hp = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Depan', 'code' => 'HP9', 'is_active' => true]);
         $tolak = \App\Models\PosSyncReject::create(['pos_device_id' => $hp->id, 'receipt_no' => 'HP9-0001', 'payload' => '{}', 'reason' => 'Barang tidak ditemukan.']);
 
         $this->tutup(3000)->assertSessionHasNoErrors();

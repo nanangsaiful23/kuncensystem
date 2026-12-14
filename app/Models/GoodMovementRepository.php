@@ -650,18 +650,14 @@ class GoodMovementRepository
 
     private function discontinuedFields(string $reason, int $userId): array
     {
-        $fields = [
+        // Obral barang yang di-discontinue manual diakhiri di semua toko
+        // lewat selesaikanObralSemuaToko() (good_stocks), sebelum ini dipanggil.
+        return [
             'is_discontinued'     => 1,
             'discontinued_at'     => Carbon::now(),
             'discontinued_reason' => trim($reason),
             'discontinued_by'     => $userId,
         ];
-        // Barang obral yang di-discontinue manual: obralnya ikut selesai.
-        if (Season::tabelAda()) {
-            $fields['is_clearance'] = 0;
-        }
-
-        return $fields;
     }
 
     // =========================================================================
@@ -675,7 +671,7 @@ class GoodMovementRepository
     // Obral per toko (multi-toko 3c): status obral ada di good_stocks toko
     // itu (is_clearance, clearance_at, clearance_reason, clearance_by,
     // clearance_stock) dan harga normalnya di good_unit_prices toko itu.
-    // Kolom obral di goods tetap diisi sebagai cache toko 1.
+    // Kolom obral lama di goods sudah dihapus (tahap 3f).
 
     /**
      * Tandai barang sebagai obral di toko aktif. Hanya barang aktif yang
@@ -708,7 +704,6 @@ class GoodMovementRepository
                     's.clearance_stock'  => DB::raw('s.last_stock'),
                     's.updated_at'       => Carbon::now(),
                 ]);
-            $this->cerminObralToko1($chunk);
         }
 
         return $count;
@@ -735,7 +730,6 @@ class GoodMovementRepository
             'clearance_stock'  => null,
             'updated_at'       => Carbon::now(),
         ]);
-        $this->cerminObralToko1([$goodId]);
 
         return $ok;
     }
@@ -790,7 +784,6 @@ class GoodMovementRepository
                 ->where('goods.is_discontinued', 0)
                 ->update([
                     'goods.is_discontinued'     => 1,
-                    'goods.is_clearance'        => 0,
                     'goods.discontinued_at'     => Carbon::now(),
                     'goods.discontinued_by'     => DB::raw('s.clearance_by'),
                     'goods.discontinued_reason' => DB::raw("CONCAT('Habis obral (mulai ', DATE_FORMAT(s.clearance_at, '%d/%m/%Y'), ')', IF(COALESCE(s.clearance_reason, '') = '', '', CONCAT(': ', s.clearance_reason)))"),
@@ -832,32 +825,8 @@ class GoodMovementRepository
                     $this->restoreClearancePrices($ids, $reason, $userId);
                     DB::table('good_stocks')->where('store_id', tokoAktif())->whereIn('good_id', $ids)
                         ->update(['is_clearance' => 0, 'updated_at' => Carbon::now()]);
-                    $this->cerminObralToko1($ids);
                 });
             }
-        }
-    }
-
-    /** Kolom obral goods = cache toko 1: salin dari good_stocks toko 1 (hanya saat toko aktif = toko 1). */
-    private function cerminObralToko1(array $goodIds): void
-    {
-        if (tokoAktif() !== \App\Services\TokoAktif::BAWAAN || ! Season::tabelAda() || ! $goodIds) {
-            return;
-        }
-
-        foreach (array_chunk($this->ids($goodIds), 500) as $chunk) {
-            DB::table('goods')
-                ->join('good_stocks AS s', function ($j) {
-                    $j->on('s.good_id', '=', 'goods.id')->where('s.store_id', '=', \App\Services\TokoAktif::BAWAAN);
-                })
-                ->whereIn('goods.id', $chunk)
-                ->update([
-                    'goods.is_clearance'     => DB::raw('s.is_clearance'),
-                    'goods.clearance_at'     => DB::raw('s.clearance_at'),
-                    'goods.clearance_reason' => DB::raw('s.clearance_reason'),
-                    'goods.clearance_by'     => DB::raw('s.clearance_by'),
-                    'goods.clearance_stock'  => DB::raw('s.clearance_stock'),
-                ]);
         }
     }
 

@@ -37,7 +37,7 @@ class ReturDistributorTest extends StockTestCase
 
         [$this->good, $this->pcs] = $this->makeGood('Sabun', 5000, 6000);
         $this->load($this->pcs, 10, 5000);
-        DB::table('goods')->where('id', $this->good)->update(['total_loading' => 10, 'last_stock' => 10]);
+        $this->aturStokTercatat($this->good, ['total_loading' => 10, 'last_stock' => 10]);
     }
 
     private function tambahRetur(int $qty): void
@@ -108,13 +108,13 @@ class ReturDistributorTest extends StockTestCase
     private function returLama(int $qty, float $debit, string $tanggal): int
     {
         for ($i = 0; $i < $qty; $i++) {
-            DB::table('retur_items')->insert([
+            DB::table('retur_items')->insert(['store_id' => 1, 
                 'good_id' => $this->good, 'good_unit_id' => $this->pcs, 'last_distributor_id' => 1,
                 'returned_date' => $tanggal, 'returned_type' => 'uang', 'created_at' => $tanggal . ' 08:00:00',
             ]);
         }
 
-        return DB::table('journals')->insertGetId([
+        return DB::table('journals')->insertGetId(['store_id' => 1, 
             'type' => 'retur', 'journal_date' => $tanggal,
             'name' => 'Retur barang Sabun dengan uang tanggal ' . displayDate($tanggal),
             'debit_account_id' => $this->acc['1111'], 'debit' => $debit, 'credit_account_id' => $this->acc['1141'], 'credit' => $debit,
@@ -166,7 +166,7 @@ class ReturDistributorTest extends StockTestCase
 
     public function test_retur_lama_tanpa_jurnal_memberi_pesan(): void
     {
-        DB::table('retur_items')->insert([
+        DB::table('retur_items')->insert(['store_id' => 1, 
             'good_id' => $this->good, 'good_unit_id' => $this->pcs, 'last_distributor_id' => 1,
             'returned_date' => '2025-01-02', 'returned_type' => 'uang',
         ]);

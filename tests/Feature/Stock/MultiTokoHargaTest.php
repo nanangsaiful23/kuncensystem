@@ -230,7 +230,7 @@ class MultiTokoHargaTest extends StockTestCase
         // Kasir HP terikat toko 2: katalog mengirim harga toko 2, tarikan berikutnya
         // memuat barang yang harga toko 2-nya berubah.
         $this->app['auth']->forgetGuards();
-        $hp = PosDevice::create(['name' => 'HP JG', 'code' => 'HPJG', 'is_active' => true]);
+        $hp = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP JG', 'code' => 'HPJG', 'is_active' => true]);
         DB::table('pos_devices')->where('id', $hp->id)->update(['store_id' => 2]);
         $token = $hp->fresh()->issueToken();
         $katalog = $this->withHeader('Authorization', 'Bearer ' . $token)->getJson('/api/pos/v1/catalog')->assertOk();
@@ -245,7 +245,7 @@ class MultiTokoHargaTest extends StockTestCase
         $this->assertEquals(1750, collect($baru->json('goods'))->firstWhere('id', $good)['units'][0]['selling_price']);
 
         // Kasir HP toko 1 tetap menerima harga NTN.
-        $hp1 = PosDevice::create(['name' => 'HP NTN', 'code' => 'HPNTN', 'is_active' => true]);
+        $hp1 = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP NTN', 'code' => 'HPNTN', 'is_active' => true]);
         DB::table('pos_devices')->where('id', $hp1->id)->update(['store_id' => 1]);
         $this->assertEquals(1500, collect($this->withHeader('Authorization', 'Bearer ' . $hp1->fresh()->issueToken())
             ->getJson('/api/pos/v1/catalog')->json('goods'))->firstWhere('id', $good)['units'][0]['selling_price']);

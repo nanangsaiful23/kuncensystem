@@ -67,7 +67,7 @@ class EfisiensiBelanjaTest extends StockTestCase
             $this->jual($this->larisUnit, 1, Carbon::parse('2026-11-06 12:00:00')->addDays($i % 8));
         }
         // Harga beli naik sesudah akhir Oktober.
-        DB::table('good_prices')->insert(['role' => 'admin', 'role_id' => 1, 'good_unit_id' => $this->larisUnit,
+        DB::table('good_prices')->insert(['store_id' => 1, 'role' => 'admin', 'role_id' => 1, 'good_unit_id' => $this->larisUnit,
             'old_buy_price' => '1000.00', 'recent_buy_price' => '1200', 'old_price' => '1500', 'recent_price' => '1500',
             'created_at' => '2026-11-03 09:00:00', 'updated_at' => '2026-11-03 09:00:00']);
         DB::table('good_units')->where('id', $this->larisUnit)->update(['buy_price' => 1200]);
@@ -81,17 +81,19 @@ class EfisiensiBelanjaTest extends StockTestCase
         foreach ([$this->laris, $this->mati, $this->baru] as $g) {
             StockService::sync($g);
         }
-        DB::table('goods')->whereIn('id', [$this->laris, $this->mati])->update(['last_loading' => '2026-11-05']);
+        foreach ([$this->laris, $this->mati] as $id) {
+            $this->aturStokTercatat($id, ['last_loading' => '2026-11-05']);
+        }
     }
 
     private function loading(int $goodUnitId, float $qty, float $price, string $tanggal, string $bayar = '1111', string $checker = 'test'): void
     {
-        $id = DB::table('good_loadings')->insertGetId([
+        $id = DB::table('good_loadings')->insertGetId(['store_id' => 1, 
             'role' => 'admin', 'role_id' => 1, 'checker' => $checker, 'loading_date' => $tanggal, 'distributor_id' => 1,
             'total_item_price' => $qty * $price, 'payment' => $bayar, 'type' => 'normal',
             'created_at' => $tanggal . ' 08:00:00', 'updated_at' => $tanggal . ' 08:00:00',
         ]);
-        DB::table('good_loading_details')->insert([
+        DB::table('good_loading_details')->insert(['store_id' => 1, 
             'good_loading_id' => $id, 'good_unit_id' => $goodUnitId, 'last_stock' => 0, 'quantity' => $qty,
             'real_quantity' => $qty, 'price' => $price, 'selling_price' => $price * 1.5,
             'created_at' => $tanggal . ' 08:00:00', 'updated_at' => $tanggal . ' 08:00:00',
@@ -100,11 +102,11 @@ class EfisiensiBelanjaTest extends StockTestCase
 
     private function jual(int $goodUnitId, float $qty, Carbon $at): void
     {
-        $trx = DB::table('transactions')->insertGetId([
+        $trx = DB::table('transactions')->insertGetId(['store_id' => 1, 
             'type' => 'normal', 'role' => 'admin', 'role_id' => 1, 'member_id' => 1,
             'total_item_price' => 1500 * $qty, 'total_sum_price' => 1500 * $qty, 'created_at' => $at, 'updated_at' => $at,
         ]);
-        DB::table('transaction_details')->insert([
+        DB::table('transaction_details')->insert(['store_id' => 1, 
             'transaction_id' => $trx, 'good_unit_id' => $goodUnitId, 'quantity' => $qty, 'real_quantity' => $qty,
             'buy_price' => 1000, 'selling_price' => 1500, 'sum_price' => 1500 * $qty, 'created_at' => $at, 'updated_at' => $at,
         ]);

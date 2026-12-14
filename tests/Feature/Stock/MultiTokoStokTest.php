@@ -101,7 +101,7 @@ class MultiTokoStokTest extends StockTestCase
 
         $this->assertSame(10.0, $this->cache(1, $good));
         $this->assertSame(3.0, $this->cache(2, $good));
-        $this->assertSame(10.0, $this->stock($good), 'goods.last_stock tetap stok toko 1');
+        $this->assertSame(10.0, $this->stock($good), 'stok toko 1 tidak berubah');
 
         $many = StockService::countersMany([$good], 2);
         $this->assertSame(['total_loading' => 4.0, 'total_transaction' => 1.0, 'last_stock' => 3.0], $many[$good]);

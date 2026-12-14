@@ -22,7 +22,7 @@ class Good extends Model
     public $prefetchedBaseUnit = null;
 
     protected $fillable = [
-        'category_id', 'type_id', 'brand_id', 'code', 'name', 'last_distributor_id', 'base_unit_id', 'total_loading', 'total_transaction', 'last_stock', 'last_loading', 'last_transaction','is_discontinued', 'discontinued_at', 'discontinued_reason', 'discontinued_by',
+        'category_id', 'type_id', 'brand_id', 'code', 'name', 'last_distributor_id', 'base_unit_id', 'is_discontinued', 'discontinued_at', 'discontinued_reason', 'discontinued_by',
     ];
 
     protected $hidden = [
@@ -31,10 +31,14 @@ class Good extends Model
 
 
     /**
-     * Kolom stok per toko. Di goods hanya cache toko 1 (selama kode lama
-     * masih menulisnya); stok toko aktif ada di good_stocks.
+     * Kolom stok per toko, hanya di good_stocks (kolom lama di goods dihapus
+     * di tahap 3f). Di model Good nama ini tetap bisa dibaca lewat accessor
+     * (stok toko aktif), tetapi tidak disimpan ke goods.
      */
     public const KOLOM_STOK = ['total_loading', 'total_transaction', 'last_stock', 'last_loading', 'last_transaction'];
+
+    /** Kolom obral per toko, hanya di good_stocks (kolom lama di goods dihapus di tahap 3f). */
+    public const KOLOM_OBRAL = ['is_clearance', 'clearance_at', 'clearance_reason', 'clearance_by', 'clearance_stock'];
 
     /** Baris good_stocks barang ini di toko aktif. */
     public function stokToko()
@@ -107,10 +111,12 @@ class Good extends Model
     }
 
     /**
-     * Nilai kolom stok untuk toko aktif. Toko 1: kolom goods (cache toko 1,
-     * selalu sama dengan good_stocks toko 1). Toko lain: good_stocks, kecuali
-     * nilainya sudah diambil dari join untuk toko itu (kolomStokToko()) atau
-     * baru diisi kode (kode lama memakai kolom ini untuk teks tampilan).
+     * Nilai kolom stok untuk toko aktif, dari good_stocks (semua toko,
+     * termasuk toko 1 sejak tahap 3f). Nilai dari join untuk toko itu
+     * (kolomStokToko(), penanda stok_toko_id) dipakai langsung; nilai yang
+     * baru diisi kode (kode lama memakai kolom ini untuk teks tampilan) juga.
+     * Selain itu baris good_stocks dibaca lewat relasi stokToko (1 query per
+     * barang): untuk daftar pakai denganStokToko() / kolomStokToko().
      */
     private function nilaiStokToko(string $kolom, $value)
     {
@@ -118,11 +124,7 @@ class Good extends Model
         if ($this->isDirty($kolom)) {
             return $value;
         }
-        if (array_key_exists('stok_toko_id', $this->attributes)) {
-            if ((int) $this->attributes['stok_toko_id'] === $toko) {
-                return $value;
-            }
-        } elseif ($toko === \App\Services\TokoAktif::BAWAAN) {
+        if (array_key_exists('stok_toko_id', $this->attributes) && (int) $this->attributes['stok_toko_id'] === $toko) {
             return $value;
         }
 
@@ -164,12 +166,21 @@ class Good extends Model
 
     protected static function booted(): void
     {
-        // Controllers still write their own arithmetic into the stock
-        // columns; recalculate them from history after the commit so the
-        // stored value always equals getStock() (see StockService).
+        // Stok & obral hanya di good_stocks (tahap 3f): nilai yang diisi kode
+        // ke nama kolom lama (mis. teks tampilan) tidak ikut disimpan, supaya
+        // save() tidak gagal karena kolomnya sudah tidak ada di goods.
+        static::saving(function (self $good) {
+            foreach ([...self::KOLOM_STOK, ...self::KOLOM_OBRAL] as $kolom) {
+                if (array_key_exists($kolom, $good->attributes) && $good->isDirty($kolom)) {
+                    unset($good->attributes[$kolom]);
+                }
+            }
+        });
+
+        // Stok dihitung dalam satuan dasar: kalau satuan dasar berubah, hitung
+        // ulang good_stocks semua toko sesudah commit (lihat StockService).
         static::saved(function (self $good) {
-            if ($good->wasChanged(['total_loading', 'total_transaction', 'last_stock', 'base_unit_id'])) {
-                // Satuan dasar berlaku untuk semua toko; kolom stok lama milik toko 1.
+            if ($good->wasChanged('base_unit_id')) {
                 \App\Services\StockService::queueSemuaToko($good->id);
             }
         });
@@ -334,6 +345,8 @@ class Good extends Model
                               ->join('good_units', 'good_units.id', 'good_loading_details.good_unit_id')
                               ->select('good_loadings.*', 'good_loading_details.*', 'good_units.*', 'good_loadings.id as gid', 'good_loadings.created_at as gca', 'good_loadings.deleted_at as gda', 'good_loading_details.selling_price as selling_price')
                               ->where('good_units.good_id', $this->id)
+                              // Saring detail juga (sama dengan toko induk): memakai indeks idx_gld_stock_toko.
+                              ->where('good_loading_details.store_id', tokoAktif())
                               ->withTrashed()
                               ->orderBy('good_loadings.id', 'desc')
                               ->get();
@@ -342,6 +355,8 @@ class Good extends Model
                               ->join('good_units', 'good_units.id', 'good_loading_details.good_unit_id')
                               ->select('good_loadings.*', 'good_loading_details.*', 'good_units.*', 'good_loadings.id as gid', 'good_loadings.created_at as gca', 'good_loadings.deleted_at as gda', 'good_loadings.role', 'good_loadings.role_id', 'good_loading_details.selling_price as selling_price')
                               ->where('good_units.good_id', $this->id)
+                              // Saring detail juga (sama dengan toko induk): memakai indeks idx_gld_stock_toko.
+                              ->where('good_loading_details.store_id', tokoAktif())
                               ->withTrashed()
                               ->orderBy('good_loadings.id', 'desc')
                               ->paginate($pagination);
@@ -368,6 +383,8 @@ class Good extends Model
                               ->where('good_units.good_id', $this->id)
                               ->whereDate('transactions.created_at', '>=', $start_date)
                               ->whereDate('transactions.created_at', '<=', $end_date)
+                              // Saring detail juga (sama dengan toko induk): memakai indeks idx_td_stock_toko.
+                              ->where('transaction_details.store_id', tokoAktif())
                               ->withTrashed()
                               ->orderBy('transactions.id', 'desc')
                               ->get();
@@ -378,6 +395,8 @@ class Good extends Model
                               ->where('good_units.good_id', $this->id)
                               ->whereDate('transactions.created_at', '>=', $start_date)
                               ->whereDate('transactions.created_at', '<=', $end_date)
+                              // Saring detail juga (sama dengan toko induk): memakai indeks idx_td_stock_toko.
+                              ->where('transaction_details.store_id', tokoAktif())
                               ->withTrashed()
                               ->orderBy('transactions.id', 'desc')
                               ->paginate($pagination);

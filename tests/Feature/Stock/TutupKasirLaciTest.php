@@ -60,7 +60,7 @@ class TutupKasirLaciTest extends StockTestCase
 
     private function jualCash(int $cashierId, float $total, string $date, string $type = 'normal'): int
     {
-        return DB::table('transactions')->insertGetId([
+        return DB::table('transactions')->insertGetId(['store_id' => 1, 
             'type' => $type, 'role' => 'cashier', 'role_id' => $cashierId, 'member_id' => 1, 'payment' => 'cash',
             'total_item_price' => $total, 'total_sum_price' => $total, 'money_paid' => max($total, 0), 'money_returned' => 0,
             'created_at' => $date . ' 10:00:00', 'updated_at' => $date . ' 10:00:00',
@@ -70,7 +70,7 @@ class TutupKasirLaciTest extends StockTestCase
     /** Jurnal harian penjualan cash seperti yang dibuat saat jual (debit 1111, kredit 4101, tanpa type_id). */
     private function jurnalPenjualan(string $date, float $amount): void
     {
-        DB::table('journals')->insert([
+        DB::table('journals')->insert(['store_id' => 1, 
             'type' => 'transaction', 'journal_date' => $date, 'name' => 'Penjualan tanggal ' . displayDate($date),
             'debit_account_id' => $this->acc['1111'], 'debit' => $amount, 'credit_account_id' => $this->acc['4101'], 'credit' => $amount,
         ]);
@@ -105,7 +105,7 @@ class TutupKasirLaciTest extends StockTestCase
         $retur = $this->jualCash($this->m->id, -33000, $this->today, 'retur');
         $this->jurnalPenjualan($this->today, 20048500);
         // Retur cash: jurnal "loading barang retur" tanpa type_id, kredit 1111 (seperti saat jual).
-        DB::table('journals')->insert([
+        DB::table('journals')->insert(['store_id' => 1, 
             'type' => 'good_loading', 'journal_date' => $this->today,
             'name' => 'Loading barang retur (ID transaksi ' . $retur . ') tanggal ' . displayDate($this->today),
             'debit_account_id' => $this->acc['4101'], 'debit' => 33000, 'credit_account_id' => $this->acc['1111'], 'credit' => 33000,
@@ -212,12 +212,12 @@ class TutupKasirLaciTest extends StockTestCase
     private function batalNota(int $transaksiId, float $uang, string $status = 'reverse'): int
     {
         DB::table('transactions')->where('id', $transaksiId)->update(['type' => $status === 'delete' ? 'deleted' : 'not valid']);
-        $loadingId = DB::table('good_loadings')->insertGetId([
+        $loadingId = DB::table('good_loadings')->insertGetId(['store_id' => 1, 
             'role' => 'admin', 'role_id' => $this->owner->id, 'checker' => 'Created by system', 'loading_date' => $this->today,
             'distributor_id' => 1, 'total_item_price' => $uang, 'note' => 'Reverse transaction id ' . $transaksiId, 'payment' => 'cash',
         ]);
 
-        return DB::table('journals')->insertGetId([
+        return DB::table('journals')->insertGetId(['store_id' => 1, 
             'type' => 'good_loading', 'type_id' => $loadingId, 'journal_date' => $this->today,
             'name' => 'Loading ' . $status . ' transaction ID ' . $transaksiId . ' (loading ID ' . $loadingId . ')',
             'debit_account_id' => $this->acc['4101'], 'debit' => $uang, 'credit_account_id' => $this->acc['1111'], 'credit' => $uang,
@@ -336,10 +336,10 @@ class TutupKasirLaciTest extends StockTestCase
         $this->jualCash($this->al->id, 100000, $this->today);
         $this->jurnalPenjualan($this->today, 100000);
         // Jurnal manual keluar dari Kas di Tangan tanpa laci.
-        DB::table('journals')->insert(['type' => 'manual', 'journal_date' => $this->today, 'name' => 'bayar listrik',
+        DB::table('journals')->insert(['store_id' => 1, 'type' => 'manual', 'journal_date' => $this->today, 'name' => 'bayar listrik',
             'debit_account_id' => $this->acc['5220'], 'debit' => 50000, 'credit_account_id' => $this->acc['1111'], 'credit' => 50000]);
         // Jurnal kemarin yang dibuat setelah tutup kasir kemarin.
-        DB::table('journals')->insert(['type' => 'manual', 'journal_date' => $this->yesterday, 'name' => 'koreksi kemarin',
+        DB::table('journals')->insert(['store_id' => 1, 'type' => 'manual', 'journal_date' => $this->yesterday, 'name' => 'koreksi kemarin',
             'debit_account_id' => $this->acc['1111'], 'debit' => 7000, 'credit_account_id' => $this->acc['6101'], 'credit' => 7000]);
 
         $saldo = TutupKasir::saldoKasDiTangan($this->today);
@@ -360,7 +360,7 @@ class TutupKasirLaciTest extends StockTestCase
 
     public function test_teks_cek_kecocokan_membaca_akun_jurnal_selisih_yang_sekarang(): void
     {
-        DB::table('journals')->insert(['type' => 'test', 'journal_date' => $this->today, 'name' => 'modal',
+        DB::table('journals')->insert(['store_id' => 1, 'type' => 'test', 'journal_date' => $this->today, 'name' => 'modal',
             'debit_account_id' => $this->acc['1111'], 'debit' => 500000, 'credit_account_id' => $this->acc['3001'], 'credit' => 500000]);
         $this->actingAs($this->owner, 'admin')->post('/admin/cash-closing', [
             'closing_date' => $this->today, 'system_balance_seen' => '500000.00',

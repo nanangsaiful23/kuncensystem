@@ -61,7 +61,7 @@ class PenataanKategoriTest extends TestCase
         foreach (PemetaanBarang::daftarBackup() as $t) {
             DB::statement("DROP TABLE `$t`");
         }
-        foreach (['goods', 'types', 'categories'] as $t) {
+        foreach (['good_stocks', 'goods', 'types', 'categories'] as $t) {
             DB::table($t)->delete();
         }
     }
@@ -136,7 +136,7 @@ class PenataanKategoriTest extends TestCase
         $this->assertSame($before[7], $after[7]);   // barisnya dihapus pemilik
         $this->assertCount(1, $hasil['dilewati']);
         $this->assertStringContainsString('id 3', $hasil['dilewati'][0]);
-        $this->assertSame(['last_stock' => 5.0], ['last_stock' => (float) DB::table('goods')->where('id', 1)->value('last_stock')]);
+        $this->assertSame(['last_stock' => 5.0], ['last_stock' => (float) DB::table('good_stocks')->where('store_id', 1)->where('good_id', 1)->value('last_stock')]);
         $this->assertContains($hasil['backup'], PemetaanBarang::daftarBackup());
 
         (new PemetaanBarang())->pulihkan($hasil['backup']);
@@ -227,7 +227,9 @@ class PenataanKategoriTest extends TestCase
             [8, 'Toples kecil tutup sapu', null, 0, null],
         ] as [$id, $name, $type, $stock, $deleted]) {
             DB::table('goods')->insert(['id' => $id, 'name' => $name, 'category_id' => $h, 'type_id' => $type,
-                                        'last_stock' => $stock, 'deleted_at' => $deleted]);
+                                        'deleted_at' => $deleted]);
+            // Stok per toko (kolom stok goods dihapus di multi-toko 3f).
+            DB::table('good_stocks')->insert(['store_id' => 1, 'good_id' => $id, 'last_stock' => $stock]);
         }
     }
 

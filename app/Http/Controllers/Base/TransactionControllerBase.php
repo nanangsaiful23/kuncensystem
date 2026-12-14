@@ -344,7 +344,6 @@ trait TransactionControllerBase
         // $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         $data_transaction['money_paid'] = unformatNumber($request->money_paid);
         $data_transaction['money_returned'] = unformatNumber($request->money_returned);
-        $data_transaction['store']   = 'ntn getasan';
         $data_transaction['payment'] = $request->payment;
         $data_transaction['note']    = $request->note;
         $data_transaction['is_promo']= $request->is_promo;
@@ -382,8 +381,7 @@ trait TransactionControllerBase
                 }
                 $detail->save();
 
-                // Stock itself is recalculated from the details (StockService).
-                $good_unit->good->update(['last_transaction' => $today]);
+                // Stock and the last sale date (good_stocks) are recalculated from the details (StockService).
 
                 $sum += $data_detail['sum_price'];
                 $hpp += $data_detail['buy_price'] * $data_detail['quantity'];
@@ -635,8 +633,6 @@ trait TransactionControllerBase
                             'selling_price'   => $data_detail_retur['selling_price'],
                             'expiry_date'     => null,
                         ]);
-
-                        $good_retur->update(['last_loading' => $today]);
                     }
                 }
             }  
@@ -1022,7 +1018,6 @@ trait TransactionControllerBase
         $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         $data_transaction['money_paid'] = unformatNumber($request->money_paid);
         $data_transaction['money_returned'] = unformatNumber($request->money_returned);
-        $data_transaction['store']   = config('app.name');
         $data_transaction['payment']    = $transaction->payment;
         $data_transaction['note']    = $request->note;
         
@@ -1047,15 +1042,7 @@ trait TransactionControllerBase
                     $last_hpp += $transaction_detail->buy_price * $transaction_detail->quantity;
                     $hpp += $transaction_detail->buy_price * $data_detail['quantity'];
 
-                    $good = $transaction_detail->good_unit->good;
-
-                    $data_good['total_loading']     = $good->total_loading;
-                    $data_good['total_transaction'] = $good->total_transaction - round($transaction_detail->real_quantity / $good->base_unit()->unit->quantity, 3) + round($data_detail['real_quantity'] / $good->base_unit()->unit->quantity, 3);
-                    $data_good['last_stock']        = $good->total_loading - $data_good['total_transaction'];
-                    $data_good['last_transaction']  = date('Y-m-d');
-                    $good->update($data_good);
-
-                    $transaction_detail->update($data_detail);
+                    $transaction_detail->update($data_detail); // stok good_stocks ikut dihitung ulang
                 }
             }
         }
