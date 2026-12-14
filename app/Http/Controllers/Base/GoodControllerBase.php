@@ -113,7 +113,7 @@ trait GoodControllerBase
      */
     private function saleUnitsGoodBase($good_id)
     {
-        return GoodUnit::with('unit')
+        return GoodUnit::with(['unit', 'hargaPerToko'])
                        ->where('good_id', $good_id)
                        ->get()
                        ->filter(fn ($good_unit) => $good_unit->unit != null)
@@ -185,7 +185,7 @@ trait GoodControllerBase
                      ->orWhere('types.name', 'like', '%'. $query . '%')
                      ->where('goods.deleted_at', '=', null)
                      ->orderBy('goods.name')
-                     ->with('category')
+                     ->with(['category', 'good_units.hargaPerToko'])
                      // ->with('brand')
                      ->get();
 
@@ -234,7 +234,7 @@ trait GoodControllerBase
                            ->orWhere('goods.name', 'like', $like)
                            ->orWhere('types.name', 'like', $like);
                      })
-                     ->with(['type', 'good_units.unit'])
+                     ->with(['type', 'good_units.unit', 'good_units.hargaPerToko'])
                      ->orderBy('goods.name')
                      ->limit(100)
                      ->get();
@@ -935,21 +935,24 @@ trait GoodControllerBase
           $currentPage = request('page', 1);
 
 
+          // Harga jual toko aktif (multi-toko 3c).
+          $jual = GoodUnit::sqlHarga('selling_price', 'good_units');
+
           $query = "FROM goods 
                      LEFT JOIN good_units ON good_units.good_id = goods.id
                      LEFT JOIN units ON units.id = good_units.unit_id
                      LEFT JOIN good_stocks gs ON gs.good_id = goods.id AND gs.store_id = " . (int) tokoAktif() . "
-                     LEFT JOIN (SELECT goods.id, goods.name, good_units.selling_price AS base_price, units.quantity
+                     LEFT JOIN (SELECT goods.id, goods.name, $jual AS base_price, units.quantity
                         FROM goods 
                         JOIN good_units ON good_units.id = goods.base_unit_id
                         JOIN units ON units.id = good_units.unit_id
                         WHERE good_units.deleted_at IS NULL AND goods.deleted_at IS NULL AND units.deleted_at IS NULL) AS base_price ON base_price.id = goods.id
-                     WHERE good_units.id != goods.base_unit_id AND (base_price * units.quantity) < good_units.selling_price AND base_price.quantity < units.quantity AND good_units.deleted_at IS NULL AND goods.deleted_at IS NULL AND units.deleted_at IS NULL
-                     GROUP BY goods.id, goods.code, goods.name, good_units.selling_price, units.quantity, gs.last_stock";
+                     WHERE good_units.id != goods.base_unit_id AND (base_price * units.quantity) < $jual AND base_price.quantity < units.quantity AND good_units.deleted_at IS NULL AND goods.deleted_at IS NULL AND units.deleted_at IS NULL
+                     GROUP BY goods.id, goods.code, goods.name, good_units.id, good_units.selling_price" . (\App\Services\SkemaCekObral::hargaObralAda() ? ', good_units.clearance_normal_price' : '') . ", units.quantity, gs.last_stock";
 
           $totalCount = DB::select("SELECT COUNT(*) as total " . $query);
 
-          $result = DB::select("SELECT goods.id, goods.code, goods.name, base_price.base_price, base_price.quantity as base_qty, good_units.selling_price, units.quantity, COALESCE(gs.last_stock, 0) AS last_stock " . $query . " LIMIT " . $perPage . " OFFSET " . ($currentPage - 1) * $perPage);
+          $result = DB::select("SELECT goods.id, goods.code, goods.name, base_price.base_price, base_price.quantity as base_qty, $jual AS selling_price, units.quantity, COALESCE(gs.last_stock, 0) AS last_stock " . $query . " LIMIT " . $perPage . " OFFSET " . ($currentPage - 1) * $perPage);
 
           Good::applyFullNames($result);
 

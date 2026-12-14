@@ -270,7 +270,7 @@ class MainController extends Controller
             INNER JOIN (SELECT distributors.id as dist_id, COALESCE(SUM(aset.total), 0) as total
             FROM distributors
             LEFT JOIN (
-                SELECT goods.id, goods.last_distributor_id, SUM(COALESCE(gs.last_stock, 0) * good_units.buy_price) AS total
+                SELECT goods.id, goods.last_distributor_id, SUM(COALESCE(gs.last_stock, 0) * " . \App\Models\GoodUnit::sqlHarga('buy_price') . ") AS total
                 FROM goods
                 LEFT JOIN good_units ON good_units.id = goods.base_unit_id 
                 LEFT JOIN good_stocks gs ON gs.good_id = goods.id AND gs.store_id = " . (int) tokoAktif() . "

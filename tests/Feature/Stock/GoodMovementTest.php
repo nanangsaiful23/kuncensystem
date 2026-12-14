@@ -142,7 +142,8 @@ class GoodMovementTest extends StockTestCase
         $admin = $this->admin();
 
         $this->assertSame(1, $repo->markClearance([$good], 'Dead stock dihabiskan', $admin->id));
-        DB::table('goods')->where('id', $good)->update(['clearance_at' => Carbon::now()->subDays(20)]);
+        // Obral per toko (multi-toko 3c): tanggal mulai obral ada di good_stocks.
+        DB::table('good_stocks')->where('store_id', 1)->where('good_id', $good)->update(['clearance_at' => Carbon::now()->subDays(20)]);
         for ($d = 1; $d <= 15; $d++) {
             $this->sell($pcs, 1, Carbon::now()->subDays($d));
         }

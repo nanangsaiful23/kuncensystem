@@ -254,7 +254,8 @@ class FinancialReportRepository
                 'goods.code',
                 'goods.name',
                 DB::raw(Good::sqlStok() . ' AS last_stock'),
-                DB::raw('COALESCE(base_gu.buy_price, fallback_gu.buy_price, 0) AS harga_beli')
+                // harga beli toko aktif (multi-toko 3c)
+                DB::raw('COALESCE(' . GoodUnit::sqlHarga('buy_price', 'base_gu') . ', ' . GoodUnit::sqlHarga('buy_price', 'fallback_gu') . ', 0) AS harga_beli')
             )
             ->get();
 
@@ -288,7 +289,7 @@ class FinancialReportRepository
             ->join('good_units', 'good_units.id', '=', 'retur_items.good_unit_id')
             ->whereNull('retur_items.returned_date')
             ->whereNull('retur_items.deleted_at')
-            ->sum('good_units.buy_price');
+            ->sum(DB::raw(GoodUnit::sqlHarga('buy_price')));
 
         return [
             'total_nilai_persediaan' => $totalNilai + $nilaiKotakRetur,

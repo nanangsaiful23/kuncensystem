@@ -44,7 +44,7 @@ Dasar: [rencana-multi-toko.md](rencana-multi-toko.md). Draf ini disusun dari ske
 | timestamps | | |
 
 Unik `(store_id, good_unit_id)`. `good_units` tetap ada sebagai definisi "barang X punya satuan Y", tanpa harga.
-Barang baru yang belum punya harga di suatu toko **tidak bisa dijual di toko itu** (kasir menolak). Di form barang, admin mengisi harga untuk tiap toko, dengan tombol "salin dari toko besar".
+~~Barang baru yang belum punya harga di suatu toko tidak bisa dijual di toko itu.~~ **Diubah di tahap 3c (13 Des):** satuan yang belum punya harga di suatu toko mengikuti harga (normal) toko 1, sampai harganya diubah di toko itu atau disalin lewat Pengaturan > Harga Toko. Selama transisi, harga toko 1 tetap dibaca dari kolom `good_units` (baris toko 1 di tabel ini ikut ditulis sebagai salinannya). Rincian: [rencana-multi-toko.md](rencana-multi-toko.md), bagian "Tahap 3c selesai".
 
 ### `good_stocks` (cache stok per toko)
 | kolom | tipe | catatan |

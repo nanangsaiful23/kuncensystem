@@ -466,6 +466,7 @@
         <li class="{{ Request::is('admin/pegawai*') ? 'active' : '' }}"><a href="{{ route('admin.pegawai.index') }}"><i class="fa fa-users"></i> Pegawai</a></li>
         <li class="{{ Request::is('admin/akun-admin*') ? 'active' : '' }}"><a href="{{ route('admin.akun-admin.index') }}"><i class="fa fa-user-secret"></i> Akun Admin</a></li>
         <li class="{{ Request::is('admin/stok-toko*') ? 'active' : '' }}"><a href="{{ route('admin.stok-toko.index') }}"><i class="fa fa-cubes"></i> Stok Toko</a></li>
+        <li class="{{ Request::is('admin/harga-toko*') ? 'active' : '' }}"><a href="{{ route('admin.harga-toko.index') }}"><i class="fa fa-tags"></i> Harga Toko</a></li>
         <li class="{{ Request::is('admin/kasir-hp*') ? 'active' : '' }}"><a href="{{ route('admin.kasir-hp.index') }}"><i class="fa fa-mobile"></i> Kasir HP</a></li>
         <li class="{{ Request::is('admin/pengaturan-ai*') ? 'active' : '' }}"><a href="{{ route('admin.pengaturan-ai.index') }}"><i class="fa fa-magic"></i> Pengaturan AI</a></li>
       @endif

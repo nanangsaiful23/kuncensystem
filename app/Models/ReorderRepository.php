@@ -162,14 +162,14 @@ class ReorderRepository
                 'u.name                    AS satuan',
                 'u.quantity                AS satuan_qty',
                 'gu.id                     AS good_unit_id',
-                'gu.buy_price              AS harga_beli',
-                'gu.selling_price          AS harga_jual',
+                DB::raw(GoodUnit::sqlHarga('buy_price', 'gu') . ' AS harga_beli'),
+                DB::raw(GoodUnit::sqlHarga('selling_price', 'gu') . ' AS harga_jual'),
                 'ub.quantity               AS base_qty'
             );
 
         if ($adaKolomBaru) {
             // Barang obral tidak pernah disarankan order.
-            $goodsQuery->where('goods.is_clearance', 0)
+            $goodsQuery->whereRaw('COALESCE(gs.is_clearance, 0) = 0') // obral per toko
                 ->addSelect('goods.season_id AS season_good', 'types.season_id AS season_type');
         }
 
@@ -195,7 +195,7 @@ class ReorderRepository
                 'good_units.good_id',
                 'units.name     AS unit_name',
                 'units.quantity AS unit_qty',
-                'good_units.buy_price'
+                DB::raw(GoodUnit::sqlHarga('buy_price') . ' AS buy_price')
             )
             ->orderBy('units.quantity', 'desc') // kemasan terbesar dulu
             ->get()

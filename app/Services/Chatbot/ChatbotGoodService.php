@@ -300,8 +300,9 @@ class ChatbotGoodService
                 DB::raw(Good::sqlStok() . ' AS last_stock'), DB::raw((int) tokoAktif() . ' AS stok_toko_id'), 'goods.category_id',
                 'u.name as unit_name'
             )
-            ->selectRaw('MIN(CAST(gu.selling_price AS DECIMAL)) as harga_min')
-            ->selectRaw('MAX(CAST(gu.selling_price AS DECIMAL)) as harga_max')
+            // harga jual toko aktif (multi-toko 3c)
+            ->selectRaw('MIN(CAST(' . GoodUnit::sqlHarga('selling_price', 'gu') . ' AS DECIMAL)) as harga_min')
+            ->selectRaw('MAX(CAST(' . GoodUnit::sqlHarga('selling_price', 'gu') . ' AS DECIMAL)) as harga_max')
             ->with([
                 'category'     => function ($q) { $q->select('id', 'name'); },
             ])

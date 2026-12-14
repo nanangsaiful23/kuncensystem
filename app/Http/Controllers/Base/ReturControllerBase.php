@@ -41,10 +41,12 @@ trait ReturControllerBase
             $q->where('retur_items.last_distributor_id', $distributor_id);
         }
 
-        $kolomBarang = ['retur_items.good_unit_id', 'retur_items.last_distributor_id', 'distributors.name', 'goods.name', 'types.name', 'units.name', 'good_units.buy_price'];
+        // Harga beli toko aktif (multi-toko 3c).
+        $beli = GoodUnit::sqlHarga('buy_price');
+        $kolomBarang = ['retur_items.good_unit_id', 'retur_items.last_distributor_id', 'distributors.name', 'goods.name', 'types.name', 'units.name', DB::raw($beli)];
         $pilihBarang = 'COUNT(retur_items.id) AS total, MIN(retur_items.created_at) AS created_at, retur_items.good_unit_id AS id,
                         retur_items.last_distributor_id AS distributor_id, distributors.name AS distributor_name,
-                        goods.name AS good_name, types.name AS type_name, units.name AS unit_name, good_units.buy_price';
+                        goods.name AS good_name, types.name AS type_name, units.name AS unit_name, ' . $beli . ' AS buy_price';
 
         if ($status === 'null' || $status === null) {
             $q->whereNull('retur_items.returned_type')

@@ -32,7 +32,7 @@ class DistributorController extends Controller
 
         $total = Good::join('good_units', 'good_units.id', 'goods.base_unit_id')
                        ->tap(fn ($q) => Good::joinStokToko($q))
-                       ->selectRaw('SUM(' . Good::sqlStok() . ' * good_units.buy_price) as total')
+                       ->selectRaw('SUM(' . Good::sqlStok() . ' * ' . \App\Models\GoodUnit::sqlHarga('buy_price') . ') as total')
                        ->where('good_units.deleted_at', null)
                        ->get();
 

@@ -13,7 +13,10 @@ class GoodPrice extends Model
     use \App\Models\Concerns\SerializesDatesLegacy;
 
     use SoftDeletes;
-    
+
+    // Riwayat harga per toko (multi-toko 3c): dicatat dan dilihat di toko aktif.
+    use \App\Models\Concerns\MilikToko;
+
     protected $fillable = [
         'role', 'role_id', 'good_unit_id', 'old_buy_price', 'recent_buy_price', 'old_price', 'recent_price', 'reason', 'is_checked'
     ];

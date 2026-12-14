@@ -35,7 +35,7 @@ class RangkumanKategori
                        SUM(COALESCE(gs.last_stock, 0) > 0) AS berstok,
                        SUM(COALESCE(gs.last_stock, 0) <= 0) AS habis,
                        SUM(goods.type_id IS NULL) AS tanpa_jenis,
-                       SUM(GREATEST(COALESCE(gs.last_stock, 0), 0) * COALESCE(gu.buy_price, 0)) AS nilai_stok';
+                       SUM(GREATEST(COALESCE(gs.last_stock, 0), 0) * COALESCE(' . \App\Models\GoodUnit::sqlHarga('buy_price', 'gu') . ', 0)) AS nilai_stok';
 
         // Stok toko aktif (good_stocks).
         $goodsBase = fn () => DB::table('goods')

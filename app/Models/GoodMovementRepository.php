@@ -386,17 +386,18 @@ class GoodMovementRepository
                 'brands.name             AS merk',
                 'u.name                  AS satuan',
                 'u.quantity              AS base_qty',
-                'gu.buy_price            AS harga_beli',
-                'gu.selling_price        AS harga_jual'
+                DB::raw(GoodUnit::sqlHarga('buy_price', 'gu') . ' AS harga_beli'), // harga toko aktif
+                DB::raw(GoodUnit::sqlHarga('selling_price', 'gu') . ' AS harga_jual')
             );
 
         if ($adaKolomBaru) {
-            $q->leftJoin('admins AS clr', 'clr.id', '=', 'goods.clearance_by')
+            // Obral per toko: good_stocks toko aktif (alias gs).
+            $q->leftJoin('admins AS clr', 'clr.id', '=', 'gs.clearance_by')
               ->addSelect(
-                  'goods.is_clearance',
-                  'goods.clearance_at',
-                  'goods.clearance_reason',
-                  'goods.clearance_stock',
+                  DB::raw('COALESCE(gs.is_clearance, 0) AS is_clearance'),
+                  'gs.clearance_at',
+                  'gs.clearance_reason',
+                  'gs.clearance_stock',
                   'clr.name          AS clearance_by_name',
                   'goods.season_id   AS season_good',
                   'types.season_id   AS season_type'
@@ -419,7 +420,10 @@ class GoodMovementRepository
         }
 
         return $this->salesPerGood(Carbon::parse($mulai), $now->copy())
-            ->join('goods AS gc', 'gc.id', '=', 'good_units.good_id')
+            ->join('good_stocks AS gc', function ($j) {
+                $j->on('gc.good_id', '=', 'good_units.good_id')->where('gc.store_id', '=', tokoAktif());
+            })
+            ->where('transactions.store_id', tokoAktif()) // obral toko aktif
             ->where('gc.is_clearance', 1)
             ->whereColumn('transactions.created_at', '>=', 'gc.clearance_at')
             ->toBase()
@@ -591,7 +595,8 @@ class GoodMovementRepository
      */
     public function markDiscontinued(int $goodId, string $reason, int $userId): bool
     {
-        $this->restoreClearancePrices([$goodId], 'Obral selesai (di-discontinue): harga kembali normal', $userId);
+        // Discontinue berlaku untuk semua toko: obral di toko mana pun ikut selesai.
+        $this->selesaikanObralSemuaToko([$goodId], 'Obral selesai (di-discontinue): harga kembali normal', $userId);
 
         return (bool) Good::where('id', $goodId)
             ->whereNull('deleted_at')
@@ -629,7 +634,7 @@ class GoodMovementRepository
      */
     public function markDiscontinuedBulk(array $goodIds, string $reason, int $userId): int
     {
-        $this->restoreClearancePrices($goodIds, 'Obral selesai (di-discontinue): harga kembali normal', $userId);
+        $this->selesaikanObralSemuaToko($goodIds, 'Obral selesai (di-discontinue): harga kembali normal', $userId);
 
         $count = 0;
         foreach (array_chunk($this->ids($goodIds), 500) as $chunk) {
@@ -666,8 +671,14 @@ class GoodMovementRepository
     // "Fast Moving" lalu disarankan reorder), tidak muncul di Rekomendasi
     // Reorder, dan otomatis jadi discontinued saat stoknya habis.
 
+    // Obral per toko (multi-toko 3c): status obral ada di good_stocks toko
+    // itu (is_clearance, clearance_at, clearance_reason, clearance_by,
+    // clearance_stock) dan harga normalnya di good_unit_prices toko itu.
+    // Kolom obral di goods tetap diisi sebagai cache toko 1.
+
     /**
-     * Tandai barang sebagai obral. Hanya barang aktif yang stoknya masih ada.
+     * Tandai barang sebagai obral di toko aktif. Hanya barang aktif yang
+     * stoknya di toko ini masih ada.
      *
      * @return int jumlah barang yang berhasil ditandai
      */
@@ -677,51 +688,63 @@ class GoodMovementRepository
             return 0;
         }
 
+        $toko  = tokoAktif();
         $count = 0;
         foreach (array_chunk($this->ids($goodIds), 500) as $chunk) {
-            $count += (int) Good::whereIn('id', $chunk)
-                ->whereNull('deleted_at')
-                ->where('is_discontinued', 0)
-                ->where('is_clearance', 0)
-                ->where('last_stock', '>', 0)
+            $count += (int) DB::table('good_stocks AS s')
+                ->join('goods', 'goods.id', '=', 's.good_id')
+                ->where('s.store_id', $toko)
+                ->whereIn('s.good_id', $chunk)
+                ->whereNull('goods.deleted_at')
+                ->where('goods.is_discontinued', 0)
+                ->where('s.is_clearance', 0)
+                ->where('s.last_stock', '>', 0)
                 ->update([
-                    'is_clearance'     => 1,
-                    'clearance_at'     => Carbon::now(),
-                    'clearance_reason' => trim($reason),
-                    'clearance_by'     => $userId,
-                    'clearance_stock'  => DB::raw('last_stock'),
+                    's.is_clearance'     => 1,
+                    's.clearance_at'     => Carbon::now(),
+                    's.clearance_reason' => trim($reason),
+                    's.clearance_by'     => $userId,
+                    's.clearance_stock'  => DB::raw('s.last_stock'),
+                    's.updated_at'       => Carbon::now(),
                 ]);
+            $this->cerminObralToko1($chunk);
         }
 
         return $count;
     }
 
-    /** Batalkan obral: harga jual kembali normal, barang dinilai seperti biasa lagi. */
+    /** Batalkan obral di toko aktif: harga jual kembali normal, barang dinilai seperti biasa lagi. */
     public function cancelClearance(int $goodId, ?int $userId = null): bool
     {
         if (! Season::tabelAda()) {
             return false;
         }
-        if (! Good::where('id', $goodId)->where('is_clearance', 1)->exists()) {
+        $obral = fn () => DB::table('good_stocks')->where('store_id', tokoAktif())->where('good_id', $goodId)->where('is_clearance', 1);
+        if (! $obral()->exists()) {
             return false;
         }
 
         $this->restoreClearancePrices([$goodId], 'Batal obral: harga kembali normal', $userId);
 
-        return (bool) Good::where('id', $goodId)
-            ->where('is_clearance', 1)
-            ->update([
-                'is_clearance'     => 0,
-                'clearance_at'     => null,
-                'clearance_reason' => null,
-                'clearance_by'     => null,
-                'clearance_stock'  => null,
-            ]);
+        $ok = (bool) $obral()->update([
+            'is_clearance'     => 0,
+            'clearance_at'     => null,
+            'clearance_reason' => null,
+            'clearance_by'     => null,
+            'clearance_stock'  => null,
+            'updated_at'       => Carbon::now(),
+        ]);
+        $this->cerminObralToko1([$goodId]);
+
+        return $ok;
     }
 
     /**
-     * Barang obral yang stoknya sudah habis → discontinued ("Habis obral").
-     * Dipanggil saat menu Perputaran / Reorder dibuka.
+     * Barang obral yang stoknya di toko aktif sudah habis → discontinued
+     * ("Habis obral"). Discontinue berlaku untuk semua toko, jadi barang yang
+     * masih punya stok di toko lain belum di-discontinue: obralnya di toko ini
+     * tetap tercatat (tidak disarankan order) sampai stok di toko lain juga
+     * habis. Dipanggil saat menu Perputaran / Reorder dibuka.
      *
      * @return int jumlah barang yang diselesaikan
      */
@@ -731,36 +754,110 @@ class GoodMovementRepository
             return 0;
         }
 
-        $habis = fn () => DB::table('goods')
-            ->whereNull('deleted_at')
-            ->where('is_discontinued', 0)
-            ->where('is_clearance', 1)
-            ->where('last_stock', '<=', 0);
-
-        // Harga kembali normal, supaya kalau barangnya diaktifkan lagi tidak
-        // terjual dengan harga obral.
-        $ids = $habis()->pluck('id')->all();
+        $toko = tokoAktif();
+        $ids = DB::table('good_stocks AS s')
+            ->join('goods', 'goods.id', '=', 's.good_id')
+            ->where('s.store_id', $toko)
+            ->where('s.is_clearance', 1)
+            ->where('s.last_stock', '<=', 0)
+            ->whereNull('goods.deleted_at')
+            ->where('goods.is_discontinued', 0)
+            ->pluck('goods.id')->map(fn ($id) => (int) $id)->all();
         if (! $ids) {
             return 0;
         }
-        $this->restoreClearancePrices($ids, 'Obral selesai (stok habis): harga kembali normal', null);
 
-        return (int) $habis()
-            ->update([
-                'is_discontinued'     => 1,
-                'is_clearance'        => 0,
-                'discontinued_at'     => Carbon::now(),
-                'discontinued_by'     => DB::raw('clearance_by'),
-                'discontinued_reason' => DB::raw("CONCAT('Habis obral (mulai ', DATE_FORMAT(clearance_at, '%d/%m/%Y'), ')', IF(COALESCE(clearance_reason, '') = '', '', CONCAT(': ', clearance_reason)))"),
-                'updated_at'          => Carbon::now(),
-            ]);
+        $tokoLain = DB::table('stores')->where('is_active', 1)->where('id', '<>', $toko)->pluck('id')->all();
+        $count = 0;
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $masihAda = $tokoLain ? DB::table('good_stocks')->whereIn('store_id', $tokoLain)->whereIn('good_id', $chunk)
+                ->where('last_stock', '>', 0)->pluck('good_id')->map(fn ($id) => (int) $id)->all() : [];
+            $selesai = array_values(array_diff($chunk, $masihAda));
+            if (! $selesai) {
+                continue;
+            }
+
+            // Harga kembali normal (di semua toko yang mengobral barang ini),
+            // supaya kalau barangnya diaktifkan lagi tidak terjual dengan harga obral.
+            $this->selesaikanObralSemuaToko($selesai, 'Obral selesai (stok habis): harga kembali normal', null);
+
+            $count += (int) DB::table('goods')
+                ->join('good_stocks AS s', function ($j) use ($toko) {
+                    $j->on('s.good_id', '=', 'goods.id')->where('s.store_id', '=', $toko);
+                })
+                ->whereIn('goods.id', $selesai)
+                ->where('goods.is_discontinued', 0)
+                ->update([
+                    'goods.is_discontinued'     => 1,
+                    'goods.is_clearance'        => 0,
+                    'goods.discontinued_at'     => Carbon::now(),
+                    'goods.discontinued_by'     => DB::raw('s.clearance_by'),
+                    'goods.discontinued_reason' => DB::raw("CONCAT('Habis obral (mulai ', DATE_FORMAT(s.clearance_at, '%d/%m/%Y'), ')', IF(COALESCE(s.clearance_reason, '') = '', '', CONCAT(': ', s.clearance_reason)))"),
+                    'goods.updated_at'          => Carbon::now(),
+                ]);
+        }
+
+        return $count;
     }
 
     public function countClearance(): int
     {
         return Season::tabelAda()
-            ? Good::whereNull('deleted_at')->where('is_discontinued', 0)->where('is_clearance', 1)->count()
+            ? DB::table('good_stocks AS s')->join('goods', 'goods.id', '=', 's.good_id')
+                ->where('s.store_id', tokoAktif())->where('s.is_clearance', 1)
+                ->whereNull('goods.deleted_at')->where('goods.is_discontinued', 0)->count()
             : 0;
+    }
+
+    /**
+     * Akhiri obral barang $goodIds di setiap toko yang sedang mengobralnya
+     * (dipakai saat discontinue, yang berlaku untuk semua toko): harga jual
+     * dikembalikan ke harga normal toko itu, is_clearance = 0. Tanggal, alasan,
+     * dan pelaku obral tetap disimpan (riwayat).
+     */
+    public function selesaikanObralSemuaToko(array $goodIds, string $reason, ?int $userId): void
+    {
+        if (! Season::tabelAda()) {
+            return;
+        }
+
+        foreach (array_chunk($this->ids($goodIds), 500) as $chunk) {
+            $perToko = DB::table('good_stocks')->whereIn('good_id', $chunk)->where('is_clearance', 1)
+                ->get(['store_id', 'good_id'])->groupBy('store_id');
+
+            foreach ($perToko as $store => $rows) {
+                $ids = $rows->pluck('good_id')->map(fn ($id) => (int) $id)->all();
+                \App\Services\TokoAktif::pakai((int) $store, function () use ($ids, $reason, $userId) {
+                    $this->restoreClearancePrices($ids, $reason, $userId);
+                    DB::table('good_stocks')->where('store_id', tokoAktif())->whereIn('good_id', $ids)
+                        ->update(['is_clearance' => 0, 'updated_at' => Carbon::now()]);
+                    $this->cerminObralToko1($ids);
+                });
+            }
+        }
+    }
+
+    /** Kolom obral goods = cache toko 1: salin dari good_stocks toko 1 (hanya saat toko aktif = toko 1). */
+    private function cerminObralToko1(array $goodIds): void
+    {
+        if (tokoAktif() !== \App\Services\TokoAktif::BAWAAN || ! Season::tabelAda() || ! $goodIds) {
+            return;
+        }
+
+        foreach (array_chunk($this->ids($goodIds), 500) as $chunk) {
+            DB::table('goods')
+                ->join('good_stocks AS s', function ($j) {
+                    $j->on('s.good_id', '=', 'goods.id')->where('s.store_id', '=', \App\Services\TokoAktif::BAWAAN);
+                })
+                ->whereIn('goods.id', $chunk)
+                ->update([
+                    'goods.is_clearance'     => DB::raw('s.is_clearance'),
+                    'goods.clearance_at'     => DB::raw('s.clearance_at'),
+                    'goods.clearance_reason' => DB::raw('s.clearance_reason'),
+                    'goods.clearance_by'     => DB::raw('s.clearance_by'),
+                    'goods.clearance_stock'  => DB::raw('s.clearance_stock'),
+                ]);
+        }
     }
 
     // =========================================================================
@@ -768,7 +865,7 @@ class GoodMovementRepository
     // =========================================================================
     // Harga obral = harga jual satuan diubah langsung (tercatat di riwayat
     // harga), jadi Kasir HP/PC menerima harga baru saat sinkron. Harga
-    // sebelumnya disimpan di good_units.clearance_normal_price untuk harga
+    // sebelumnya disimpan di clearance_normal_price toko itu untuk harga
     // coret di label/teks WA dan untuk dikembalikan saat obral dibatalkan,
     // stoknya habis, atau barangnya di-discontinue. Harga obral paling rendah
     // sama dengan harga beli (modal), tidak boleh di bawahnya.
@@ -804,15 +901,16 @@ class GoodMovementRepository
                 ->whereNull('goods.deleted_at')
                 ->get(array_merge(
                     ['goods.id', 'goods.name', 'types.name AS tipe', 'categories.name AS kategori', DB::raw(Good::sqlStok() . ' AS last_stock'), 'bun.name AS satuan'],
-                    $adaObral ? ['goods.is_clearance'] : []
+                    $adaObral ? [DB::raw('COALESCE(gs.is_clearance, 0) AS is_clearance')] : []
                 )));
             $units = $units->merge(DB::table('good_units')
                 ->join('units', 'units.id', '=', 'good_units.unit_id')
                 ->whereIn('good_units.good_id', $chunk)
                 ->whereNull('good_units.deleted_at')
                 ->get(array_merge(
-                    ['good_units.id', 'good_units.good_id', 'good_units.buy_price', 'good_units.selling_price', 'units.name AS unit', 'units.quantity AS isi'],
-                    $adaHarga ? ['good_units.clearance_normal_price'] : []
+                    ['good_units.id', 'good_units.good_id', DB::raw(GoodUnit::sqlHarga('buy_price') . ' AS buy_price'),
+                     DB::raw(GoodUnit::sqlHarga('selling_price') . ' AS selling_price'), 'units.name AS unit', 'units.quantity AS isi'],
+                    $adaHarga ? [DB::raw(GoodUnit::sqlHarga('clearance_normal_price') . ' AS clearance_normal_price')] : []
                 )));
         }
         $goods = $goods->keyBy('id');
@@ -887,7 +985,8 @@ class GoodMovementRepository
         if (! SkemaCekObral::hargaObralAda() || ! Season::tabelAda()) {
             return 0;
         }
-        $obral = Good::whereIn('id', $this->ids($goodIds) ?: [0])->where('is_clearance', 1)->pluck('id')->all();
+        $obral = DB::table('good_stocks')->where('store_id', tokoAktif())->whereIn('good_id', $this->ids($goodIds) ?: [0])
+            ->where('is_clearance', 1)->pluck('good_id')->map(fn ($id) => (int) $id)->all();
 
         $n = 0;
         foreach ($this->clearancePriceRows($obral, $prices) as [$u, $harga]) {
@@ -923,11 +1022,13 @@ class GoodMovementRepository
 
         $n = 0;
         foreach (array_chunk($this->ids($goodIds), 500) as $chunk) {
-            $units = GoodUnit::whereIn('good_id', $chunk)->whereNotNull('clearance_normal_price')->get();
+            // Harga normal toko aktif (good_unit_prices untuk toko selain 1).
+            $units = GoodUnit::whereIn('good_id', $chunk)->whereRaw(GoodUnit::sqlHarga('clearance_normal_price') . ' IS NOT NULL')->get();
             if ($units->isEmpty()) {
                 continue;
             }
-            $oleh = Good::whereIn('id', $units->pluck('good_id')->unique()->all())->pluck('clearance_by', 'id');
+            $oleh = DB::table('good_stocks')->where('store_id', tokoAktif())
+                ->whereIn('good_id', $units->pluck('good_id')->unique()->all())->pluck('clearance_by', 'good_id');
 
             foreach ($units as $unit) {
                 $normal = (float) $unit->clearance_normal_price;
@@ -969,9 +1070,10 @@ class GoodMovementRepository
                 ->whereIn('good_units.id', $chunk)
                 ->whereNull('good_units.deleted_at')
                 ->get(array_merge(
-                    ['good_units.id', 'good_units.good_id', 'good_units.buy_price', 'good_units.selling_price',
+                    ['good_units.id', 'good_units.good_id', DB::raw(GoodUnit::sqlHarga('buy_price') . ' AS buy_price'),
+                     DB::raw(GoodUnit::sqlHarga('selling_price') . ' AS selling_price'),
                      'goods.name', 'types.name AS tipe', 'units.name AS unit'],
-                    $adaHarga ? ['good_units.clearance_normal_price'] : []
+                    $adaHarga ? [DB::raw(GoodUnit::sqlHarga('clearance_normal_price') . ' AS clearance_normal_price')] : []
                 ));
 
             foreach ($units as $u) {

@@ -111,7 +111,7 @@ class Distributor extends Model
     {
           $goods = Good::join('good_units', 'good_units.id', 'goods.base_unit_id')
                        ->tap(fn ($q) => Good::joinStokToko($q))
-                       ->selectRaw('SUM(' . Good::sqlStok() . ' * good_units.buy_price) as total')
+                       ->selectRaw('SUM(' . Good::sqlStok() . ' * ' . \App\Models\GoodUnit::sqlHarga('buy_price') . ') as total')
                        ->where('last_distributor_id', $this->id)
                        ->get();
 
@@ -122,7 +122,7 @@ class Distributor extends Model
     {
         $goods = Good::join('good_units', 'good_units.id', 'goods.base_unit_id')
                      ->tap(fn ($q) => Good::joinStokToko($q))
-                     ->selectRaw('SUM(' . Good::sqlStok() . ' * good_units.buy_price) as total, goods.id, goods.name')
+                     ->selectRaw('SUM(' . Good::sqlStok() . ' * ' . \App\Models\GoodUnit::sqlHarga('buy_price') . ') as total, goods.id, goods.name')
                      ->addSelect(Good::kolomStokToko())
                      ->where('last_distributor_id', $this->id)
                      ->groupBy('goods.id', 'goods.name', 'gs.last_loading', 'gs.last_transaction', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock')
@@ -140,6 +140,7 @@ class Distributor extends Model
           $currentPage = request('page', 1);
 
           $totalCount = Good::where('last_distributor_id', $this->id)->count();
+          $beli = \App\Models\GoodUnit::sqlHarga('buy_price'); // harga beli toko aktif
 
           $basicQuery = DB::select("SELECT goods.id, goods.name, recap.total_loading, recap.total_transaction, SUM(recap.total_loading - recap.total_transaction) as total_real, recap.real_price, SUM((recap.total_loading - recap.total_transaction) * recap.real_price) as money_stock, last_loading.loading_date as loading_date, last_transaction.transaction_date as transaction_date
                                  FROM goods 
@@ -177,12 +178,12 @@ class Distributor extends Model
                                       RIGHT JOIN goods ON goods.id = good_units.good_id
                                       WHERE transaction_details.deleted_at IS NULL AND transactions.deleted_at IS NULL AND goods.deleted_at IS NULL AND transaction_details.type != 'retur'
                                       GROUP BY goods.id) as transaction ON transaction.id = goods.id
-                                     LEFT JOIN (SELECT goods.id, good_units.buy_price, units.quantity, good_units.buy_price/units.quantity as real_price
+                                     LEFT JOIN (SELECT goods.id, {$beli} AS buy_price, units.quantity, {$beli}/units.quantity as real_price
                                       FROM good_units
                                       RIGHT JOIN goods ON goods.id = good_units.good_id
                                       JOIN units ON units.id = good_units.unit_id
                                       WHERE good_units.deleted_at IS NULL
-                                      GROUP BY goods.id, good_units.buy_price, units.quantity) as price ON price.id = goods.id
+                                      GROUP BY goods.id, {$beli}, units.quantity) as price ON price.id = goods.id
                                      WHERE goods.last_distributor_id = " . $this->id . "
                                      GROUP BY goods.id, goods.name, total_loading, total_transaction, real_price) as recap ON recap.id = goods.id
                                  WHERE goods.last_distributor_id = " . $this->id . "

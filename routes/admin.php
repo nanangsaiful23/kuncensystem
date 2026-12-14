@@ -311,6 +311,10 @@ Route::post('akun-admin/{admin}/toko', 'AkunAdminController@update')->name('akun
 Route::get('stok-toko', 'StokTokoController@index')->name('stok-toko.index');
 Route::post('stok-toko/isi', 'StokTokoController@isi')->name('stok-toko.isi');
 
+// Harga Toko (superadmin): salin harga NTN (toko 1) ke toko lain.
+Route::get('harga-toko', 'HargaTokoController@index')->name('harga-toko.index');
+Route::post('harga-toko/salin', 'HargaTokoController@salin')->name('harga-toko.salin');
+
 Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::get('/', 'StockInspectionController@index')->name('sidak.index');
 	Route::post('/', 'StockInspectionController@store')->name('sidak.store');

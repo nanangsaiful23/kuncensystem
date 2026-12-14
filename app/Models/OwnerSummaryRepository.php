@@ -134,7 +134,7 @@ class OwnerSummaryRepository
             ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->where('goods.is_discontinued', 0)
-            ->get(array_merge(['goods.id', 'goods.code', 'goods.name', 'types.name AS tipe'], Good::kolomStokToko(), ['u.name AS satuan', 'u.quantity AS base_qty', 'gu.buy_price', 'gu.selling_price',
+            ->get(array_merge(['goods.id', 'goods.code', 'goods.name', 'types.name AS tipe'], Good::kolomStokToko(), ['u.name AS satuan', 'u.quantity AS base_qty', DB::raw(GoodUnit::sqlHarga('buy_price', 'gu') . ' AS buy_price'), DB::raw(GoodUnit::sqlHarga('selling_price', 'gu') . ' AS selling_price'),
                    'd.name AS distributor']))
             ->map(function ($g) use ($sales, $longAgo, $days) {
                 $baseQty = (float) $g->base_qty > 0 ? (float) $g->base_qty : 1;

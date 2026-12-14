@@ -286,10 +286,11 @@ class CatatanStokBulanan
             ->tap(fn ($q) => \App\Models\Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->select('goods.id', 'goods.category_id', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), 'gs.last_transaction', 'gs.last_loading',
-                     'goods.is_discontinued', 'gu.id AS base_unit_id', 'gu.buy_price', 'u.quantity AS base_qty');
+                     'goods.is_discontinued', 'gu.id AS base_unit_id', DB::raw(\App\Models\GoodUnit::sqlHarga('buy_price', 'gu') . ' AS buy_price'), 'u.quantity AS base_qty');
 
         if ($adaKolom) {
-            $q->addSelect('goods.is_clearance', 'goods.clearance_at', 'goods.season_id AS season_good', 'types.season_id AS season_type');
+            // Obral per toko (good_stocks toko aktif).
+            $q->addSelect(DB::raw('COALESCE(gs.is_clearance, 0) AS is_clearance'), 'gs.clearance_at', 'goods.season_id AS season_good', 'types.season_id AS season_type');
         }
 
         if ($live) {
@@ -381,6 +382,7 @@ class CatatanStokBulanan
     private static function hargaBeliPada(Carbon $t): array
     {
         $pertama = DB::table('good_prices')
+            ->where('store_id', tokoAktif()) // riwayat harga toko aktif
             ->whereNull('deleted_at')
             ->whereNotNull('good_unit_id')
             ->where('created_at', '>', $t)

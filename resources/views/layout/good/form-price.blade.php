@@ -1,4 +1,6 @@
 <div class="panel-body" style="color: black !important;">
+    {{-- Harga per toko (multi-toko 3c): yang diubah hanya harga toko aktif. --}}
+    <div class="alert alert-info" style="margin-bottom: 10px;">Harga yang diubah berlaku untuk toko <b>{{ \App\Services\TokoAktif::nama() }}</b>.</div>
     <div class="row">
         @foreach($good->good_units as $unit)
             {{ Form::hidden('good_unit_ids[]', $unit->id) }}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Pos;
 
 use App\Http\Controllers\Controller;
 use App\Models\Good;
+use App\Models\GoodUnit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -36,6 +37,15 @@ class CatalogController extends Controller
                 ->where(fn ($q) => $q->where('updated_at', '>', $since)->orWhere('deleted_at', '>', $since))
                 ->pluck('good_id')->unique()->values()->all();
 
+            // Harga toko perangkat yang diubah (good_unit_prices) juga mengubah barangnya.
+            if (tokoAktif() !== \App\Services\TokoAktif::BAWAAN) {
+                $changedUnits = array_values(array_unique(array_merge($changedUnits, DB::table('good_unit_prices')
+                    ->join('good_units', 'good_units.id', '=', 'good_unit_prices.good_unit_id')
+                    ->where('good_unit_prices.store_id', tokoAktif())
+                    ->where('good_unit_prices.updated_at', '>', $since)
+                    ->pluck('good_units.good_id')->all())));
+            }
+
             // Jenis yang diganti namanya ikut mengubah nama tampilan barangnya.
             $changedTypes = DB::table('types')->where('updated_at', '>', $since)->pluck('id')->all();
 
@@ -56,7 +66,8 @@ class CatalogController extends Controller
             ->whereIntegerInRaw('good_units.good_id', $goods->pluck('id')->all())
             ->whereNull('good_units.deleted_at')
             ->orderBy('units.quantity')
-            ->get(['good_units.id', 'good_units.good_id', 'good_units.selling_price', 'units.code as unit_code', 'units.name as unit_name', 'units.quantity'])
+            // Harga jual toko perangkat (multi-toko 3c).
+            ->get(['good_units.id', 'good_units.good_id', DB::raw(GoodUnit::sqlHarga('selling_price') . ' AS selling_price'), 'units.code as unit_code', 'units.name as unit_name', 'units.quantity'])
             ->groupBy('good_id');
 
         return response()->json([

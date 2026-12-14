@@ -104,6 +104,7 @@ class PurchaseEfficiencyController extends Controller
 
     private function kunciSekarang(): string
     {
-        return 'efisiensi_belanja:sekarang:' . Carbon::now()->toDateString();
+        // Kondisi sekarang memakai stok & harga toko aktif.
+        return 'efisiensi_belanja:sekarang:' . tokoAktif() . ':' . Carbon::now()->toDateString();
     }
 }

@@ -367,8 +367,10 @@ class PencocokanLoading
                 ->whereIntegerInRaw('good_units.good_id', $bagian)
                 ->whereNull('good_units.deleted_at')
                 ->orderBy('good_units.id')
-                ->get(['good_units.id', 'good_units.good_id', 'good_units.unit_id', 'good_units.buy_price',
-                    'good_units.selling_price', 'units.name as unit_name', 'units.quantity as unit_quantity']));
+                ->get(['good_units.id', 'good_units.good_id', 'good_units.unit_id',
+                    DB::raw(\App\Models\GoodUnit::sqlHarga('buy_price') . ' AS buy_price'), // harga toko aktif
+                    DB::raw(\App\Models\GoodUnit::sqlHarga('selling_price') . ' AS selling_price'),
+                    'units.name as unit_name', 'units.quantity as unit_quantity']));
         }
         $goods = $goods->keyBy('id');
         $units = $unitRows->groupBy('good_id');

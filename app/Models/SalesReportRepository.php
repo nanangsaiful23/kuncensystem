@@ -398,6 +398,10 @@ class SalesReportRepository
      */
     public function getCurrentStockValuation(): Collection
     {
+        // Harga toko aktif (multi-toko 3c).
+        $beli = GoodUnit::sqlHarga('buy_price', 'gu');
+        $jual = GoodUnit::sqlHarga('selling_price', 'gu');
+
         return Good::join('good_units AS gu', 'gu.id', '=', 'goods.base_unit_id')
             ->join('units AS u', 'u.id', '=', 'gu.unit_id')
             ->leftJoin('categories', 'categories.id', '=', 'goods.category_id')
@@ -406,10 +410,10 @@ class SalesReportRepository
             ->tap(fn ($q) => Good::joinStokToko($q)) // stok toko aktif
             ->whereNull('goods.deleted_at')
             ->whereRaw('COALESCE(gs.last_stock, 0) <> 0')
-            ->selectRaw('goods.id good_id, goods.code kode, goods.name nama_barang, types.name tipe, categories.name kategori, brands.name merk,
-                u.name satuan, COALESCE(gs.last_stock, 0) stok_akhir, gu.buy_price harga_beli, gu.selling_price harga_jual,
-                COALESCE(gs.last_stock, 0) * gu.buy_price nilai_hpp, COALESCE(gs.last_stock, 0) * gu.selling_price nilai_jual,
-                COALESCE(gs.last_stock, 0) * (gu.selling_price - gu.buy_price) potensi_laba')
+            ->selectRaw("goods.id good_id, goods.code kode, goods.name nama_barang, types.name tipe, categories.name kategori, brands.name merk,
+                u.name satuan, COALESCE(gs.last_stock, 0) stok_akhir, $beli harga_beli, $jual harga_jual,
+                COALESCE(gs.last_stock, 0) * $beli nilai_hpp, COALESCE(gs.last_stock, 0) * $jual nilai_jual,
+                COALESCE(gs.last_stock, 0) * ($jual - $beli) potensi_laba")
             ->orderByDesc('nilai_hpp')->get()
             ->map(function ($r) {
                 $r->nama_barang = $this->formatGoodName($r->tipe, $r->nama_barang);
@@ -429,7 +433,7 @@ class SalesReportRepository
             ->leftJoin('types', 'types.id', '=', 'goods.type_id')
             ->whereNull('retur_items.deleted_at')
             ->select('distributors.name AS distributor', 'goods.name AS nama_barang', 'types.name AS tipe', 'units.name AS satuan',
-                'retur_items.returned_type AS jenis_retur', 'retur_items.returned_date', 'good_units.buy_price AS harga_beli');
+                'retur_items.returned_type AS jenis_retur', 'retur_items.returned_date', DB::raw(GoodUnit::sqlHarga('buy_price') . ' AS harga_beli'));
         if ($start) {
             $q->whereBetween('retur_items.returned_date', [$start->toDateString(), $end->toDateString()]);
         }
