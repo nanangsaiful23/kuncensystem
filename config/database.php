@@ -74,6 +74,28 @@ return [
             ]) : [],
         ],
 
+        /*
+         * Database lama Jadigrosir (multi-toko tahap 5–6), hanya dibaca oleh alat
+         * pencocokan dan pemindahan barang. Impor ekspor phpMyAdmin Jadigrosir ke
+         * database terpisah, lalu isi JG_DB_DATABASE (bawaan: kuncen_jadigrosir).
+         * Host/user/password bawaan sama dengan database utama.
+         */
+        'jadigrosir' => [
+            'driver' => 'mysql',
+            'host' => env('JG_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('JG_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('JG_DB_DATABASE', 'kuncen_jadigrosir'),
+            'username' => env('JG_DB_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('JG_DB_PASSWORD', env('DB_PASSWORD', '')),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => env('JG_DB_PREFIX', ''),
+            'prefix_indexes' => true,
+            'strict' => false,
+            'engine' => null,
+        ],
+
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DATABASE_URL'),

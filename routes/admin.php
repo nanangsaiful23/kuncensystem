@@ -318,6 +318,15 @@ Route::post('stok-toko/isi', 'StokTokoController@isi')->name('stok-toko.isi');
 Route::get('harga-toko', 'HargaTokoController@index')->name('harga-toko.index');
 Route::post('harga-toko/salin', 'HargaTokoController@salin')->name('harga-toko.salin');
 
+// Pencocokan Barang (superadmin, multi-toko tahap 5): barang Jadigrosir lama -> barang NTN.
+Route::get('pencocokan-barang', 'PencocokanBarangController@index')->name('pencocokan-barang.index');
+Route::get('pencocokan-barang/unduh', 'PencocokanBarangController@unduh')->name('pencocokan-barang.unduh');
+Route::post('pencocokan-barang/jalankan', 'PencocokanBarangController@jalankan')->name('pencocokan-barang.jalankan');
+Route::post('pencocokan-barang/massal', 'PencocokanBarangController@massal')->name('pencocokan-barang.massal');
+Route::post('pencocokan-barang/{id}/setuju', 'PencocokanBarangController@setuju')->name('pencocokan-barang.setuju')->whereNumber('id');
+Route::post('pencocokan-barang/{id}/tolak', 'PencocokanBarangController@tolak')->name('pencocokan-barang.tolak')->whereNumber('id');
+Route::post('pencocokan-barang/{id}/batal', 'PencocokanBarangController@batal')->name('pencocokan-barang.batal')->whereNumber('id');
+
 // Transfer Stok antar toko (multi-toko tahap 4): kirim dari toko asal, terima di toko tujuan.
 Route::get('transfer-stok', 'TransferStokController@index')->name('transfer-stok.index');
 Route::get('transfer-stok/kirim', 'TransferStokController@create')->name('transfer-stok.create');
