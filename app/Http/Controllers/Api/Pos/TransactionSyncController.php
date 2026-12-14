@@ -22,6 +22,8 @@ use Illuminate\Validation\ValidationException;
  * API Kasir HP: menerima transaksi penjualan yang dibuat di HP (juga yang
  * dibuat saat offline) dan menyimpannya lewat storeTransactionBase(), fungsi
  * yang sama dengan kasir desktop. Lihat docs/rancangan-kasir-hp-tahap1.md §5.
+ * Multi-toko: transaksi, stok, HPP, dan jurnalnya masuk ke toko perangkat
+ * (pos_devices.store_id lewat TokoAktif), apa pun toko akun kasirnya.
  *
  * Hasil per transaksi:
  *   saved     : tersimpan sekarang
@@ -53,7 +55,8 @@ class TransactionSyncController extends Controller
      * Transaksi Kasir HP/PC yang sudah dihapus atau dibatalkan admin di web, supaya
      * HP/PC ikut menghapusnya dari riwayat. HP hanya menghapus client_uuid yang ada
      * di HP itu, jadi daftar tidak dibatasi per perangkat (tetap benar walau HP
-     * pernah dipasang ulang sebagai perangkat lain).
+     * pernah dipasang ulang sebagai perangkat lain), tetapi dibatasi per toko perangkat
+     * (lihat milikTokoPerangkat()).
      *
      * Tanpa ?since= : semua dari 62 hari terakhir. Dengan ?since= : yang berubah sejak itu.
      */
@@ -63,6 +66,7 @@ class TransactionSyncController extends Controller
 
         $rows = DB::table('transactions')
             ->whereNotNull('client_uuid')
+            ->where(fn ($q) => $this->milikTokoPerangkat($q, $request))
             ->where(fn ($q) => $q->whereIn('type', self::CANCELLED_TYPES)->orWhereNotNull('deleted_at'));
 
         if ($since) {
@@ -90,7 +94,7 @@ class TransactionSyncController extends Controller
      *
      * Yang baru masuk dari HP juga ikut terkirim (updated_at-nya baru); HP membandingkan
      * dengan isinya sendiri dan hanya memperbarui yang benar-benar berbeda. Tidak dibatasi
-     * per perangkat, dengan alasan yang sama seperti cancelled().
+     * per perangkat (tetapi per toko perangkat), dengan alasan yang sama seperti cancelled().
      *
      * Hanya transaksi yang dijual hari ini dan kemarin (CHANGED_DAYS). Tanpa ?since= : semuanya;
      * dengan ?since= : yang transaksi atau baris barangnya berubah sejak itu.
@@ -101,6 +105,7 @@ class TransactionSyncController extends Controller
 
         $rows = DB::table('transactions')
             ->whereNotNull('client_uuid')
+            ->where(fn ($q) => $this->milikTokoPerangkat($q, $request))
             ->whereNull('deleted_at')
             ->where(fn ($q) => $q->whereNull('type')->orWhereNotIn('type', self::CANCELLED_TYPES))
             ->where('created_at', '>=', now()->startOfDay()->subDays(self::CHANGED_DAYS - 1));
@@ -174,6 +179,19 @@ class TransactionSyncController extends Controller
                 ];
             })->values(),
         ]);
+    }
+
+    /**
+     * Multi-toko: hanya transaksi toko perangkat, supaya isi transaksi toko lain tidak
+     * terkirim ke perangkat ini. Transaksi perangkat ini sendiri tetap ikut walau tokonya
+     * sudah diganti admin (transaksi lamanya masih ada di riwayat HP/PC).
+     */
+    private function milikTokoPerangkat($query, Request $request)
+    {
+        $device = $request->attributes->get('pos_device');
+
+        return $query->where('transactions.store_id', tokoAktif())
+                     ->when($device, fn ($q) => $q->orWhere('transactions.pos_device_id', $device->id));
     }
 
     public function store(Request $request)

@@ -660,7 +660,8 @@ class TutupKasir
 
         $limit = now()->subMinutes(self::DEVICE_STALE_MINUTES);
 
-        return PosDevice::where('is_active', true)->orderBy('code')->get()
+        // Multi-toko: hanya perangkat toko aktif (transaksinya masuk ke Tutup Kasir toko ini).
+        return PosDevice::where('is_active', true)->where('store_id', tokoAktif())->orderBy('code')->get()
             ->map(fn (PosDevice $d) => [
                 'name'         => $d->name,
                 'code'         => $d->code,

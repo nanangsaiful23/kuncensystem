@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Skema multi-toko di database tes: tabel Kasir HP, kolom pegawai, lalu migrasi
  * 2026_12_07_000001_add_multi_store_tables (stores, good_unit_prices, good_stocks,
- * account_balances, kolom store_id). Semua migrasinya aman dijalankan ulang.
+ * account_balances, kolom store_id) dan 2026_12_14_000001 (pos_devices.store_changed_at).
+ * Semua migrasinya aman dijalankan ulang.
  *
  * Dipanggil StockTestCase::setUp() sekali per kelas tes, sesudah kelas itu
  * menyiapkan tabelnya sendiri (beberapa trait membuat ulang tabel dari file SQL
@@ -53,6 +54,7 @@ trait TabelMultiToko
             '2026_11_23_000001_create_kasir_hp_tables.php',
             '2026_12_06_000003_add_pegawai_and_device_menus.php',
             '2026_12_07_000001_add_multi_store_tables.php',
+            '2026_12_14_000001_add_store_changed_at_to_pos_devices.php',
         ] as $file) {
             (require database_path('migrations/' . $file))->up();
         }

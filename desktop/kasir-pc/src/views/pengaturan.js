@@ -63,6 +63,7 @@ export function pengaturanView(root) {
         <div class="row-between"><span>Alamat server</span><b class="wrap-any">${esc(db.kv('server') || '-')}</b></div>
         <div class="row-between"><span>Kode perangkat</span><b>${esc(d.code || '-')}</b></div>
         <div class="row-between"><span>Nama perangkat</span><span>${esc(d.name || '-')}</span></div>
+        ${d.store && d.store.name ? `<div class="row-between"><span>Toko</span><b>${esc(d.store.name)}</b></div>` : ''}
         <div class="row-between"><span>Dicek</span><span>${conn.checkedAt ? ago(conn.checkedAt) : '-'}</span></div>
         ${conn.state !== 'online' && conn.error && !testResult ? `<div class="alert a-red">${esc(conn.error)}</div>` : ''}
         ${result}

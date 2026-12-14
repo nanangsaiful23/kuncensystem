@@ -135,6 +135,13 @@ Prefix: `/api/pos/v1`. Semua JSON. Rate limit wajar (mis. 60/menit/perangkat).
 | GET | `/transactions/cancelled?since=` | token | Transaksi HP/PC yang sudah dihapus/dibatalkan admin di web (`type` = `deleted` / `not valid`), supaya HP/PC ikut menghapusnya dari riwayat. Tanpa `since`: 62 hari terakhir. Ditambahkan 23 Nov 2026. |
 | GET | `/transactions/changed?since=` | token | Isi terbaru transaksi HP/PC yang berubah di server (admin mengubah jumlah barang, member, catatan, uang bayar di web), supaya riwayat HP/PC ikut diperbarui. Hanya transaksi yang dijual hari ini & kemarin; yang baru masuk juga ikut, HP hanya memperbarui yang isinya berbeda (total tidak dibandingkan, selisih pembulatan bukan perubahan). Ditambahkan 23 Nov 2026. |
 
+**Multi-toko (tahap 3d, 14 Des 2026, branch `multi-toko`).** Setiap perangkat milik satu toko (`pos_devices.store_id`), lihat [rencana-multi-toko.md](rencana-multi-toko.md):
+- `/pair` dan `/ping`: `device.store` = `{id, code, name, address, phone, receipt_footer}` toko perangkat (aplikasi lama mengabaikannya).
+- `/login`: akun kasir toko lain ditolak 403 dengan `code: "store_mismatch"`.
+- `/catalog`: harga jual & stok toko perangkat. Kalau toko perangkat diganti sesudah `since` (`pos_devices.store_changed_at`), jawabannya penuh (`full: true`).
+- `/transactions`: masuk ke toko perangkat (stok, HPP, jurnal), apa pun toko akun kasirnya.
+- `/transactions/cancelled` dan `/changed`: hanya transaksi toko perangkat, ditambah transaksi perangkat itu sendiri.
+
 ### 4.1 `GET /catalog`
 
 Tanpa `since` → semua data aktif. Dengan `since` → hanya yang berubah

@@ -30,7 +30,8 @@
   <p>HP Android (aplikasi Kasir HP) dan komputer (aplikasi Kasir PC untuk Windows) yang boleh dipakai sebagai kasir
      yang tetap jalan saat internet mati. Perangkat ini hanya bisa membuat transaksi penjualan
      dan mengambil data barang, harga jual, dan member. Transaksi yang dibuat saat internet mati dikirim belakangan.
-     Setiap perangkat milik satu <b>toko</b>: harga, stok, dan transaksinya mengikuti toko itu.</p>
+     Setiap perangkat milik satu <b>toko</b>: harga, stok, dan transaksinya mengikuti toko itu,
+     dan hanya pegawai toko itu yang bisa login kasir di perangkat tersebut.</p>
 
   @if(session('kasir_hp_ok'))
     <div class="alert alert-success">{{ session('kasir_hp_ok') }}</div>
@@ -45,7 +46,7 @@
 
   @if($pair = session('kasir_hp_pair'))
     <div class="kh-card" style="border-color:#3c8dbc">
-      <b>Kode pasang untuk {{ $pair['device'] }}</b>
+      <b>Kode pasang untuk {{ $pair['device'] }}</b>@if(! empty($pair['toko'])) <span class="kh-muted">· toko {{ $pair['toko'] }}</span>@endif
       <div class="kh-pair" style="margin-top:10px">
         <div>{!! qrCodeSvg(json_encode(['server' => url('/'), 'pair_code' => $pair['code']]), 180, 2) !!}</div>
         <div>
@@ -208,7 +209,8 @@
           @php $d = $reject->data(); @endphp
           <tr style="{{ $reject->resolved_at ? 'opacity:.55' : '' }}">
             <td style="white-space:nowrap">{{ $reject->created_at->format('d-m-Y H:i') }}</td>
-            <td>{{ $reject->device ? $reject->device->code : '-' }}<br><span class="kh-muted">{{ $reject->receipt_no ?: '-' }}</span></td>
+            <td>{{ $reject->device ? $reject->device->code : '-' }}@if($reject->device && count($toko) > 1) <span class="kh-muted">· {{ $namaToko[$reject->device->store_id] ?? '-' }}</span>@endif
+                <br><span class="kh-muted">{{ $reject->receipt_no ?: '-' }}</span></td>
             <td>
               <div class="kh-muted">Waktu jual: {{ is_scalar($d['sold_at'] ?? null) ? $d['sold_at'] : '-' }}
                 · {{ is_scalar($d['payment'] ?? null) ? $d['payment'] : '-' }}

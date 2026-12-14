@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
  * Dengan ?since=<server_time sebelumnya> : hanya yang berubah sejak itu,
  * termasuk yang dihapus (is_active = false) supaya HP bisa menyembunyikannya.
  * Harga beli tidak pernah dikirim.
+ *
+ * Multi-toko: harga jual dan stok milik toko perangkat (pos_devices.store_id, lewat
+ * TokoAktif). Daftar barang dan member sama untuk semua toko.
  */
 class CatalogController extends Controller
 {
@@ -23,6 +26,12 @@ class CatalogController extends Controller
     public function catalog(Request $request)
     {
         [$since, $serverTime] = $this->since($request);
+
+        // Toko perangkat diganti sesudah tarikan terakhir: harga dan stok di perangkat masih
+        // milik toko lama, jadi kirim penuh. Jawaban full = true mengganti seluruh data barang di HP/PC.
+        if ($request->attributes->get('pos_device')?->tokoDigantiSejak($since)) {
+            $since = null;
+        }
 
         // Nama dikirim lengkap dengan jenisnya ("Buku tulis sidu 58"), sama
         // seperti di aplikasi web; lihat Good::formatName.

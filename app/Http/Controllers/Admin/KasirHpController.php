@@ -52,6 +52,7 @@ class KasirHpController extends Controller
             ->get()->keyBy('pos_device_id');
 
         $tampilSelesai = $request->boolean('selesai');
+        // Semua toko (halaman ini hanya untuk superadmin); kolom HP / Nota menyebut toko perangkatnya.
         $rejects = PosSyncReject::with('device')
             ->when(! $tampilSelesai, fn ($q) => $q->whereNull('resolved_at'))
             ->orderByDesc('id')
@@ -100,8 +101,17 @@ class KasirHpController extends Controller
         $device->save();
         $code = $device->newPairCode();
 
-        return redirect()->route('admin.kasir-hp.index')
-            ->with('kasir_hp_pair', ['device' => $device->name . ' (' . $device->code . ')', 'code' => $code]);
+        return redirect()->route('admin.kasir-hp.index')->with('kasir_hp_pair', self::dataPasang($device, $code));
+    }
+
+    /** Isi kotak kode pasang: nama perangkat, toko, dan kodenya. */
+    private static function dataPasang(PosDevice $device, string $code): array
+    {
+        return [
+            'device' => $device->name . ' (' . $device->code . ')',
+            'toko'   => $device->store_id ? (Store::find($device->store_id)?->name ?? 'toko ' . $device->store_id) : null,
+            'code'   => $code,
+        ];
     }
 
     /** Ubah nama, menu yang tampil di aplikasi, dan pegawai pemilik HP. */
@@ -135,7 +145,9 @@ class KasirHpController extends Controller
         $pesan = $device->name . ' (' . $device->code . ') disimpan. HP mengikuti menu baru saat terhubung ke internet.';
         if ($pindahToko) {
             $pesan .= ' Perangkat sekarang milik ' . (Store::find($device->store_id)?->name ?? 'toko ' . $device->store_id)
-                . ': transaksi yang belum terkirim dari perangkat ini ikut masuk ke toko tersebut.';
+                . ': transaksi yang belum terkirim dari perangkat ini ikut masuk ke toko tersebut,'
+                . ' dan data barang (harga & stok) di perangkat diunduh ulang semua saat sinkron berikutnya.'
+                . ' Kasir yang login di perangkat harus pegawai toko itu.';
         }
 
         return redirect()->route('admin.kasir-hp.index')->with('kasir_hp_ok', $pesan);
@@ -147,8 +159,7 @@ class KasirHpController extends Controller
 
         $code = $device->newPairCode();
 
-        return redirect()->route('admin.kasir-hp.index')
-            ->with('kasir_hp_pair', ['device' => $device->name . ' (' . $device->code . ')', 'code' => $code]);
+        return redirect()->route('admin.kasir-hp.index')->with('kasir_hp_pair', self::dataPasang($device, $code));
     }
 
     public function toggle(PosDevice $device)

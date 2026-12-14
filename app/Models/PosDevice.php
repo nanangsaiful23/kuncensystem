@@ -66,11 +66,62 @@ class PosDevice extends Model
     ];
 
     protected $casts = [
-        'is_active'       => 'boolean',
-        'pair_expires_at' => 'datetime',
-        'last_seen_at'    => 'datetime',
-        'last_sync_at'    => 'datetime',
+        'is_active'        => 'boolean',
+        'pair_expires_at'  => 'datetime',
+        'last_seen_at'     => 'datetime',
+        'last_sync_at'     => 'datetime',
+        'store_changed_at' => 'datetime',
     ];
+
+    private static ?bool $kolomGantiToko = null;
+
+    protected static function booted(): void
+    {
+        // Toko perangkat diganti: catat waktunya, supaya tarikan katalog berikutnya
+        // dijawab penuh (lihat tokoDigantiSejak()).
+        static::updating(function (PosDevice $device) {
+            if ($device->isDirty('store_id') && self::kolomGantiTokoAda()) {
+                $device->store_changed_at = now();
+            }
+        });
+    }
+
+    /** Kolom store_changed_at sudah ada? (migrasi 2026_12_14_000001) */
+    public static function kolomGantiTokoAda(): bool
+    {
+        return self::$kolomGantiToko ??= Schema::hasColumn('pos_devices', 'store_changed_at');
+    }
+
+    /** Toko pemilik perangkat: katalog dan transaksinya mengikuti toko ini (App\Services\TokoAktif). */
+    public function toko()
+    {
+        return $this->belongsTo(Store::class, 'store_id');
+    }
+
+    /**
+     * Toko perangkat diganti sesudah $since (Y-m-d H:i:s, zona aplikasi, dari ?since=)?
+     * Kalau ya, data barang di perangkat masih berisi harga dan stok toko lama.
+     */
+    public function tokoDigantiSejak(?string $since): bool
+    {
+        return $since !== null && $this->store_changed_at !== null
+            && $this->store_changed_at->format('Y-m-d H:i:s') > $since;
+    }
+
+    /** Data toko untuk aplikasi Kasir HP/PC (respons pasang & ping). */
+    public function dataToko(): ?array
+    {
+        $toko = $this->store_id ? \App\Services\TokoAktif::toko((int) $this->store_id) : null;
+
+        return $toko ? [
+            'id'             => (int) $toko->id,
+            'code'           => $toko->code,
+            'name'           => $toko->name,
+            'address'        => $toko->address,
+            'phone'          => $toko->phone,
+            'receipt_footer' => $toko->receipt_footer,
+        ] : null;
+    }
 
     public const PAIR_MINUTES = 15;
 

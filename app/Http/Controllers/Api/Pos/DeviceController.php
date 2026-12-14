@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Pos;
 use App\Cashier;
 use App\Http\Controllers\Controller;
 use App\Models\PosDevice;
+use App\Services\TokoAktif;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -72,6 +73,20 @@ class DeviceController extends Controller
             return response()->json(['message' => 'Akun ini pegawai non-kasir, tidak bisa masuk kasir.'], 403);
         }
 
+        // Multi-toko: kasir hanya berjualan di tokonya. Transaksi perangkat selalu masuk ke
+        // toko perangkat, jadi akun toko lain ditolak di sini (saat online), bukan saat sinkron.
+        $device    = $request->attributes->get('pos_device');
+        $tokoKasir = (int) ($cashier->store_id ?: TokoAktif::BAWAAN);
+        if ($device && $device->store_id && $tokoKasir !== (int) $device->store_id) {
+            $nama = fn (int $id) => TokoAktif::toko($id)?->name ?? 'toko ' . $id;
+
+            return response()->json([
+                'message' => 'Akun ' . $cashier->name . ' terdaftar di toko ' . $nama($tokoKasir) . ', sedangkan perangkat ini milik toko '
+                    . $nama((int) $device->store_id) . '. Minta admin mengganti toko akun (Pengaturan > Pegawai) atau toko perangkat (Pengaturan > Kasir HP).',
+                'code'    => 'store_mismatch',
+            ], 403);
+        }
+
         return response()->json([
             'cashier' => ['id' => $cashier->id, 'name' => $cashier->name, 'email' => $cashier->email],
         ]);
@@ -80,6 +95,7 @@ class DeviceController extends Controller
     private function deviceData(PosDevice $device): array
     {
         // menus: menu yang ditampilkan aplikasi (diatur di admin Kasir HP). owner: pegawai pemilik HP (untuk absen).
+        // store: toko pemilik perangkat (multi-toko); aplikasi lama mengabaikannya.
         $owner = $device->cashier_id ? $device->owner : null;
 
         return [
@@ -88,6 +104,7 @@ class DeviceController extends Controller
             'name'  => $device->name,
             'menus' => $device->daftarMenu(),
             'owner' => $owner ? ['id' => $owner->id, 'name' => $owner->name] : null,
+            'store' => $device->dataToko(),
         ];
     }
 }
