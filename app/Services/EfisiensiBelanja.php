@@ -142,6 +142,7 @@ class EfisiensiBelanja
         }
 
         $snap = DB::table('stock_snapshots')
+            ->where('store_id', tokoAktif()) // catatan toko aktif
             ->where('rules', CatatanStokBulanan::ATURAN)
             ->whereIn('period', $periode)
             ->get()->keyBy('period');
@@ -357,6 +358,7 @@ class EfisiensiBelanja
             ->join('goods AS g', 'g.id', '=', 'gu.good_id')
             ->leftJoin('good_units AS bgu', 'bgu.id', '=', 'g.base_unit_id')
             ->leftJoin('units AS bu', 'bu.id', '=', 'bgu.unit_id')
+            ->where('d.store_id', tokoAktif()) // belanja toko aktif
             ->whereNull('d.deleted_at')
             ->whereNull('l.deleted_at')
             ->whereBetween('l.loading_date', [$dari->toDateString(), $sampai->toDateString()])

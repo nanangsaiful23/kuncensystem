@@ -93,6 +93,7 @@ class TutupKasir
         };
 
         $penjualan = DB::table('transactions')
+            ->where('store_id', tokoAktif()) // penjualan toko aktif (tahap 3e)
             ->whereNull('deleted_at')
             ->whereIn('type', ['normal', 'retur'])
             ->where('payment', 'cash')
@@ -714,6 +715,7 @@ class TutupKasir
         }
 
         $todayCounts = DB::table('transactions')
+            ->where('store_id', tokoAktif())
             ->whereNotNull('pos_device_id')
             ->whereNull('deleted_at')
             ->where('created_at', '>=', date('Y-m-d') . ' 00:00:00')

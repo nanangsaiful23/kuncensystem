@@ -10,6 +10,9 @@ class DistributorLedger extends Model
     use \App\Models\Concerns\SerializesDatesLegacy;
 
     use SoftDeletes;
+
+    // Multi-toko 3e: lewat model hanya terlihat data toko aktif; baris baru milik toko aktif.
+    use \App\Models\Concerns\MilikToko;
     
     protected $fillable = [
         'distributor_id', 'name', 'nominal'

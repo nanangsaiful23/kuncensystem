@@ -17,6 +17,9 @@ class StockInspection extends Model
 
     use SoftDeletes;
 
+    // Multi-toko 3e: lewat model hanya terlihat data toko aktif; baris baru milik toko aktif.
+    use \App\Models\Concerns\MilikToko;
+
     protected $fillable = [
         'role', 'role_id', 'note', 'counted_by', 'finished_at', 'stock_opname_id',
     ];

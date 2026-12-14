@@ -553,7 +553,7 @@
         $search = ['all' => 'Semua'];
         if($start_date != null)
         {
-            foreach (DB::select("SELECT DISTINCT good_loadings.distributor_id as distributor_id, distributors.name FROM good_loadings join distributors on good_loadings.distributor_id = distributors.id WHERE good_loadings.created_at >= '" . $start_date . "' AND good_loadings.created_at <= '" . $end_date . "' ORDER BY distributors.name") as $data) {
+            foreach (DB::select("SELECT DISTINCT good_loadings.distributor_id as distributor_id, distributors.name FROM good_loadings join distributors on good_loadings.distributor_id = distributors.id WHERE good_loadings.store_id = " . (int) tokoAktif() . " AND good_loadings.created_at >= '" . $start_date . "' AND good_loadings.created_at <= '" . $end_date . "' ORDER BY distributors.name") as $data) {
                 $search = Arr::add($search, $data->distributor_id, $data->name);
             }
         }
@@ -678,13 +678,13 @@
         $search = ['all' => 'Semua'];
         if($start_date != null)
         {
-            foreach (DB::select("SELECT DISTINCT " . $type . " as name FROM good_loadings WHERE loading_date >= '" . $start_date . "' AND loading_date <= '" . $end_date . "' ORDER BY " . $type) as $data) {
+            foreach (DB::select("SELECT DISTINCT " . $type . " as name FROM good_loadings WHERE store_id = " . (int) tokoAktif() . " AND loading_date >= '" . $start_date . "' AND loading_date <= '" . $end_date . "' ORDER BY " . $type) as $data) {
                 $search = Arr::add($search, $data->name, $data->name);
             }
         }
         else
         {
-            foreach (DB::select("SELECT DISTINCT " . $type . " as name FROM good_loadings ORDER BY " . $type) as $data) {
+            foreach (DB::select("SELECT DISTINCT " . $type . " as name FROM good_loadings WHERE store_id = " . (int) tokoAktif() . " ORDER BY " . $type) as $data) {
                 $search = Arr::add($search, $data->name, $data->name);
             }
         }
@@ -697,7 +697,7 @@
         $end = date('Y-m-d', strtotime($end_date . ' +1 day'));
         // Daftar tipe diambil dari index (type, created_at), lalu tiap tipe dicek
         // ada-tidaknya di rentang tanggal: jauh lebih cepat daripada memindai tabel.
-        foreach (DB::select("SELECT t.type FROM (SELECT DISTINCT type FROM transaction_details) t WHERE EXISTS (SELECT 1 FROM transaction_details d WHERE d.type = t.type AND d.created_at >= ? AND d.created_at < ? AND d.deleted_at IS NULL) ORDER BY t.type", [$start_date . ' 00:00:00', $end . ' 00:00:00']) as $data) {
+        foreach (DB::select("SELECT t.type FROM (SELECT DISTINCT type FROM transaction_details) t WHERE EXISTS (SELECT 1 FROM transaction_details d WHERE d.type = t.type AND d.store_id = ? AND d.created_at >= ? AND d.created_at < ? AND d.deleted_at IS NULL) ORDER BY t.type", [tokoAktif(), $start_date . ' 00:00:00', $end . ' 00:00:00']) as $data) {
             $types = Arr::add($types, $data->type, $data->type);
         }
         return $types;

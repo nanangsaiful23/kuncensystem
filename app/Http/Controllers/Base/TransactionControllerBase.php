@@ -878,6 +878,7 @@ trait TransactionControllerBase
         };
 
         $details = DB::table('transaction_details')
+                     ->where('transaction_details.store_id', tokoAktif()) // toko aktif (tahap 3e)
                      ->where('transaction_details.created_at', '>=', $start)
                      ->where('transaction_details.created_at', '<', $end)
                      ->where('transaction_details.type', $type)
@@ -922,6 +923,7 @@ trait TransactionControllerBase
         $sampai = date('Y-m-d', strtotime($end_date . ' +1 day'));
         $internal_bukan = ['normal', 'retur', 'retur_item', 'stock_opname', 'not valid', 'deleted', '2101', '1131', '3001'];
         $total = DB::table('transactions')
+            ->where('store_id', tokoAktif()) // toko aktif (tahap 3e)
             ->whereNull('deleted_at')
             ->where('created_at', '>=', $start_date . ' 00:00:00')
             ->where('created_at', '<', $sampai . ' 00:00:00')

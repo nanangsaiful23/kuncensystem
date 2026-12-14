@@ -99,6 +99,7 @@ class StockOutflow
             ->join('transactions', 'transactions.id', '=', 'transaction_details.transaction_id')
             ->join('good_units', 'good_units.id', '=', 'transaction_details.good_unit_id')
             ->whereRaw("coalesce(transaction_details.type, '') <> 'retur'")
+            ->where('transaction_details.store_id', tokoAktif()) // stok keluar toko aktif
             ->whereNull('transactions.deleted_at')
             ->whereNull('transaction_details.deleted_at');
 

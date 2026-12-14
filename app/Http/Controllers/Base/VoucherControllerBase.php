@@ -107,6 +107,9 @@ trait VoucherControllerBase
             'max_per_member' => $number('max_per_member'),
             'is_valid'       => $request->input('is_valid', 1) ? 1 : 0,
         ];
+        if (Voucher::punyaKolomToko() && $request->has('store_id')) {
+            $data['store_id'] = $request->filled('store_id') ? (int) $request->input('store_id') : null; // kosong = semua toko
+        }
 
         Validator::make($data, [
             'code'           => ['required', 'max:40', 'regex:/^[A-Z0-9_-]+$/',
@@ -120,6 +123,7 @@ trait VoucherControllerBase
             'end_period'     => ['required', 'date_format:Y-m-d', 'after_or_equal:start_period'],
             'quota'          => ['nullable', 'integer', 'min:1'],
             'max_per_member' => ['nullable', 'integer', 'min:1'],
+            'store_id'       => ['nullable', \App\Models\Store::aturanAktif()],
         ], [
             'required'         => ':attribute wajib diisi.',
             'code.regex'       => 'Kode voucher hanya boleh huruf, angka, - dan _ (tanpa spasi).',
@@ -137,6 +141,7 @@ trait VoucherControllerBase
             'code' => 'Kode', 'name' => 'Nama', 'type' => 'Jenis voucher', 'nominal' => 'Nominal',
             'max_discount' => 'Maksimal potongan', 'min_purchase' => 'Minimal belanja', 'start_period' => 'Tanggal mulai',
             'end_period' => 'Tanggal berakhir', 'quota' => 'Kuota', 'max_per_member' => 'Batas per member',
+            'store_id' => 'Toko',
         ])->validate();
 
         // batas rupiah hanya berarti untuk diskon persen

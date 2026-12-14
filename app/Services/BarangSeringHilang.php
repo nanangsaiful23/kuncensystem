@@ -44,6 +44,7 @@ class BarangSeringHilang
             ->leftJoin('units as bu', 'bu.id', '=', 'bgu.unit_id')
             ->leftJoin('categories as c', 'c.id', '=', 'g.category_id')
             ->leftJoin('distributors as dist', 'dist.id', '=', 'g.last_distributor_id')
+            ->where('so.store_id', tokoAktif()) // stok opname toko aktif
             ->whereNull('d.deleted_at')
             ->whereNull('so.deleted_at')
             ->whereBetween('so.created_at', [$dari . ' 00:00:00', $sampai . ' 23:59:59']);

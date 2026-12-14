@@ -112,13 +112,21 @@ class TokoAktif
      * dihapus) bila berbeda dengan toko aktif; selain itu null. Dipakai untuk
      * mengubah/membatalkan transaksi atau loading toko lain: jalankan ulang
      * di dalam pakai(toko dokumen) supaya jurnal, stok, dan kunci periode
-     * yang tersentuh milik toko dokumen itu.
+     * yang tersentuh milik toko dokumen itu. Hanya admin semua toko yang
+     * boleh menyentuh dokumen toko lain; akun lain mendapat 404 (tahap 3e).
+     * Halaman dokumen per id sudah berjalan di toko dokumen lewat middleware
+     * toko.dokumen (App\Http\Middleware\TokoDokumen).
      */
     public static function tokoLain(string $tabel, $id): ?int
     {
         $toko = (int) \Illuminate\Support\Facades\DB::table($tabel)->where('id', $id)->value('store_id');
+        if (! $toko || $toko === self::id()) {
+            return null;
+        }
 
-        return $toko && $toko !== self::id() ? $toko : null;
+        abort_unless(self::$paksa !== null || self::bisaPilih(), 404, 'Data ini milik toko lain.');
+
+        return $toko;
     }
 
     /** Untuk tes: lupakan cache nama toko. */

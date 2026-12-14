@@ -70,6 +70,17 @@ Unik `(store_id, good_id)`. Isinya tetap dihitung ulang oleh `StockService`, sek
 
 Unik `(store_id, account_id)`. Akun yang sama (misal Kas di Tangan) punya saldo sendiri di tiap toko.
 
+### `distributor_totals` (aset/untung/rugi distributor per toko, tahap 3e)
+| kolom | tipe | catatan |
+|---|---|---|
+| id | bigint | |
+| store_id | int | unik bersama `distributor_id` |
+| distributor_id | bigint | |
+| total_aset, total_profit, total_rugi | decimal(15,2) | pindahan `distributors.total_*`; dihitung ulang saat neraca disimpan (`Distributor::hitungTotalToko()`) |
+| timestamps | | |
+
+Migrasi `2026_12_15_000001_multi_toko_tahap_3e.php` (baris toko 1 diisi dari kolom lama). Kolom lama `distributors.total_*` tetap diisi angka toko 1 sampai tahap 3f.
+
 ### `stock_transfers` (pengganti fitur transfer lama, tahap 4, belum dibuat)
 | kolom | tipe | catatan |
 |---|---|---|
@@ -98,7 +109,7 @@ Barang dan jumlahnya tetap memakai detail transaksi dan loading, jadi rumus stok
 | stock_opnames, stock_inspections | ya | |
 | retur_items | ya | |
 | stock_minus_logs, action_logs | ya | |
-| stock_snapshots | ya | catatan stok bulanan per toko |
+| stock_snapshots | ya | catatan stok bulanan per toko; unik `period` diganti unik `(store_id, period)` (tahap 3e, migrasi `2026_12_15_000001`) |
 | piutang_payments | ya | lihat keputusan no. 3 |
 | distributor_ledgers | ya | utang ke distributor per toko |
 | scale_ledgers | ya | |

@@ -45,6 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'menu.akses' => \App\Http\Middleware\CekAksesMenu::class,
             'pos.device' => \App\Http\Middleware\PosDeviceAuth::class,
             'pos.menu' => \App\Http\Middleware\PosDeviceMenu::class,
+            'toko.dokumen' => \App\Http\Middleware\TokoDokumen::class,
         ]);
 
         // Old App\Http\Kernel: the api group was throttled to 60 requests/minute.

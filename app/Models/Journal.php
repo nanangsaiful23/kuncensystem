@@ -47,8 +47,7 @@ class Journal extends Model
 
     /**
      * Jenis jurnal yang type_id-nya menunjuk dokumen bertoko: tokonya ikut
-     * dokumen itu. Hanya dokumen yang store_id-nya sudah diisi kode (stok
-     * opname belum: masih bawaan 1 sampai tahap 3e, jadi pakai toko aktif).
+     * dokumen itu (store_id dokumen diisi kode; stok opname sejak tahap 3e).
      */
     private const INDUK = [
         'good_loading'          => 'good_loadings',
@@ -56,11 +55,12 @@ class Journal extends Model
         'transaction'           => 'transactions',
         'cash_adjustment'       => 'cash_closings',
         'cash_draw'             => 'cash_closings',
+        'stock_opname'          => 'stock_opnames',
     ];
 
     /**
      * Toko jurnal baru: toko dokumen induknya (loading, transaksi transfer,
-     * tutup kasir) bila type_id menunjuk ke sana, selain itu
+     * tutup kasir, stok opname) bila type_id menunjuk ke sana, selain itu
      * toko aktif (jurnal manual, jurnal harian penjualan tunai, biaya, dll.).
      */
     public static function tokoUntuk(?string $type, $typeId): int

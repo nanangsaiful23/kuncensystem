@@ -37,8 +37,8 @@ Route::group(['prefix' => 'internal-transaction'], function () {
 	Route::get('/create', 'InternalTransactionController@create');
     Route::post('/store', 'InternalTransactionController@store')->name('internal-transaction.store');
 	Route::get('/{role}/{role_id}/{start_date}/{end_date}/{pagination}', 'InternalTransactionController@index');
-    Route::get('/{transaction_id}/detail', 'InternalTransactionController@detail');
-    Route::get('/{transaction_id}/print', 'InternalTransactionController@print');
+    Route::get('/{transaction_id}/detail', 'InternalTransactionController@detail')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::get('/{transaction_id}/print', 'InternalTransactionController@print')->middleware('toko.dokumen:transactions,transaction_id');
 });
 
 Route::group(['prefix' => 'member'], function () {
@@ -76,7 +76,7 @@ Route::group(['prefix' => 'transaction'], function () {
     Route::post('/storeMoney', 'TransactionController@storeMoney')->name('transaction.storeMoney');
     Route::get('/resumeTotal/{start_date}/{end_date}', 'TransactionController@resumeTotal');
 	Route::get('/{role}/{role_id}/{start_date}/{end_date}/{pagination}', 'TransactionController@index');
-    Route::get('/{transaction_id}/detail', 'TransactionController@detail');
-    Route::get('/{transaction_id}/print', 'TransactionController@print');
+    Route::get('/{transaction_id}/detail', 'TransactionController@detail')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::get('/{transaction_id}/print', 'TransactionController@print')->middleware('toko.dokumen:transactions,transaction_id');
 });
 

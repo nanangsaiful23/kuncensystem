@@ -39,9 +39,33 @@ class ActionLog extends Model
         return self::$tabelAda ??= Schema::hasTable('action_logs');
     }
 
+    private static ?bool $kolomToko = null;
+
+    /** Kolom store_id (migrasi multi-toko) sudah ada? */
+    public static function punyaKolomToko(): bool
+    {
+        return self::$kolomToko ??= self::tabelAda() && Schema::hasColumn('action_logs', 'store_id');
+    }
+
+    /** Multi-toko 3e: catatan milik toko dokumennya (transaksi/loading), selain itu toko aktif. */
+    private static function tokoDokumen(array $ref): int
+    {
+        foreach (['transaction_id' => 'transactions', 'good_loading_id' => 'good_loadings'] as $kolom => $tabel) {
+            if (! empty($ref[$kolom])) {
+                $toko = \Illuminate\Support\Facades\DB::table($tabel)->where('id', $ref[$kolom])->value('store_id');
+                if ($toko) {
+                    return (int) $toko;
+                }
+            }
+        }
+
+        return tokoAktif();
+    }
+
     public static function lupakanTabel(): void
     {
         self::$tabelAda = null;
+        self::$kolomToko = null;
     }
 
     /**
@@ -74,7 +98,11 @@ class ActionLog extends Model
 
         try {
             [$role, $roleId, $nama] = self::pelaku($role, $roleId);
-            self::create($ref + ['action' => $action, 'role' => $role, 'role_id' => $roleId, 'actor_name' => $nama, 'note' => $note]);
+            $log = new self($ref + ['action' => $action, 'role' => $role, 'role_id' => $roleId, 'actor_name' => $nama, 'note' => $note]);
+            if (self::punyaKolomToko()) {
+                $log->store_id = self::tokoDokumen($ref);
+            }
+            $log->save();
         } catch (\Throwable $e) {
             report($e);
         }
@@ -87,7 +115,7 @@ class ActionLog extends Model
      */
     public static function jumlahBaris(string $detailModel, string $kolomInduk, int $indukId): array
     {
-        return $detailModel::where($kolomInduk, $indukId)->pluck('quantity', 'id')->map(fn ($q) => (float) $q)->all();
+        return $detailModel::withoutGlobalScope('toko')->where($kolomInduk, $indukId)->pluck('quantity', 'id')->map(fn ($q) => (float) $q)->all();
     }
 
     /**
@@ -103,7 +131,7 @@ class ActionLog extends Model
 
         $kolomInduk = $action === 'edit_loading' ? 'good_loading_id' : 'transaction_id';
         $berubah = [];
-        foreach ($detailModel::where($kolomInduk, $dokumen->id)->get() as $baris) {
+        foreach ($detailModel::withoutGlobalScope('toko')->where($kolomInduk, $dokumen->id)->get() as $baris) {
             $lama = $jumlahSebelum[$baris->id] ?? null;
             if ($lama !== null && round($lama, 3) != round((float) $baris->quantity, 3)) {
                 $berubah[] = self::namaBarang($baris->good_unit_id) . ': ' . self::angka($lama) . ' → ' . self::angka($baris->quantity);

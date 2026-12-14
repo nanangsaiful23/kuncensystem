@@ -124,7 +124,7 @@ Route::group(['prefix' => 'good'], function () {
 	Route::get('/printBarcode', 'GoodController@choosePrintBarcode');
 	Route::post('/printBarcode', 'GoodController@printBarcode')->name('print-barcode');
 	Route::get('/printBarcode/loadings', 'GoodController@barcodeLoadings');
-	Route::get('/printBarcode/loading/{good_loading_id}', 'GoodController@barcodeLoadingItems')->whereNumber('good_loading_id');
+	Route::get('/printBarcode/loading/{good_loading_id}', 'GoodController@barcodeLoadingItems')->whereNumber('good_loading_id')->middleware('toko.dokumen:good_loadings,good_loading_id');
     Route::get('/searchByBarcode/{barcode}', 'GoodController@searchByBarcode');
     Route::get('/searchById/{good_id}', 'GoodController@searchById');
     Route::get('/searchByGoodUnit/{good_unit_id}', 'GoodController@searchByGoodUnit');
@@ -165,11 +165,11 @@ Route::group(['prefix' => 'good-loading'], function () {
 	Route::get('/excel', 'GoodLoadingController@excel');
     Route::post('/storeExcel', 'GoodLoadingController@storeExcel')->name('good-loading.storeExcel');
 	Route::get('/{start_date}/{end_date}/{distributor_id}/{pagination}', 'GoodLoadingController@index');
-    Route::get('/{good_loading_id}/detail', 'GoodLoadingController@detail');
-    Route::get('/{good_loading_id}/print', 'GoodLoadingController@print');
-    Route::get('/{good_loading_id}/edit', 'GoodLoadingController@edit');
-    Route::put('/{good_loading_id}/edit', 'GoodLoadingController@update')->name('good-loading.update');
-    Route::delete('/{good_loading_id}/delete', 'GoodLoadingController@delete')->name('good-loading.delete');
+    Route::get('/{good_loading_id}/detail', 'GoodLoadingController@detail')->middleware('toko.dokumen:good_loadings,good_loading_id');
+    Route::get('/{good_loading_id}/print', 'GoodLoadingController@print')->middleware('toko.dokumen:good_loadings,good_loading_id');
+    Route::get('/{good_loading_id}/edit', 'GoodLoadingController@edit')->middleware('toko.dokumen:good_loadings,good_loading_id');
+    Route::put('/{good_loading_id}/edit', 'GoodLoadingController@update')->name('good-loading.update')->middleware('toko.dokumen:good_loadings,good_loading_id');
+    Route::delete('/{good_loading_id}/delete', 'GoodLoadingController@delete')->name('good-loading.delete')->middleware('toko.dokumen:good_loadings,good_loading_id');
 });
 
 Route::group(['prefix' => 'good-price'], function () {
@@ -180,11 +180,11 @@ Route::group(['prefix' => 'internal-transaction'], function () {
 	Route::get('/create', 'InternalTransactionController@create');
     Route::post('/store', 'InternalTransactionController@store')->name('internal-transaction.store');
 	Route::get('/{role}/{role_id}/{start_date}/{end_date}/{pagination}', 'InternalTransactionController@index');
-    Route::get('/{transaction_id}/detail', 'InternalTransactionController@detail');
-    Route::get('/{transaction_id}/print', 'InternalTransactionController@print');
-    Route::get('/{transaction_id}/edit', 'InternalTransactionController@edit');
-    Route::put('/{transaction_id}/edit', 'InternalTransactionController@update')->name('internal-transaction.update');
-    Route::delete('/{transaction_id}/delete', 'InternalTransactionController@delete')->name('internal-transaction.delete');
+    Route::get('/{transaction_id}/detail', 'InternalTransactionController@detail')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::get('/{transaction_id}/print', 'InternalTransactionController@print')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::get('/{transaction_id}/edit', 'InternalTransactionController@edit')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::put('/{transaction_id}/edit', 'InternalTransactionController@update')->name('internal-transaction.update')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::delete('/{transaction_id}/delete', 'InternalTransactionController@delete')->name('internal-transaction.delete')->middleware('toko.dokumen:transactions,transaction_id');
 });
 
 Route::group(['prefix' => 'journal'], function () {
@@ -262,7 +262,7 @@ Route::group(['prefix' => 'stock-opname'], function () {
 	Route::get('/create', 'StockOpnameController@create');
     Route::get('/minus-goods', 'StockOpnameController@minusGoods');
     Route::post('/store', 'StockOpnameController@store')->name('stock-opname.store');
-    Route::get('/{stock_opname_id}/detail', 'StockOpnameController@detail');
+    Route::get('/{stock_opname_id}/detail', 'StockOpnameController@detail')->middleware('toko.dokumen:stock_opnames,stock_opname_id');
 	Route::get('/{start_date}/{end_date}/{pagination}', 'StockOpnameController@index');
 });
 
@@ -328,15 +328,15 @@ Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::get('/', 'StockInspectionController@index')->name('sidak.index');
 	Route::post('/', 'StockInspectionController@store')->name('sidak.store');
 	Route::post('/dead-stock', 'StockInspectionController@storeDeadStock')->name('sidak.dead-stock');
-	Route::get('/{id}', 'StockInspectionController@show')->name('sidak.show')->whereNumber('id');
-	Route::get('/{id}/barcode', 'StockInspectionController@findByCode')->whereNumber('id');
-	Route::get('/{id}/acak', 'StockInspectionController@random')->whereNumber('id');
-	Route::get('/{id}/cari', 'StockInspectionController@search')->whereNumber('id');
-	Route::get('/{id}/barang/{good_id}', 'StockInspectionController@item')->whereNumber(['id', 'good_id']);
-	Route::post('/{id}/cek', 'StockInspectionController@check')->whereNumber('id');
-	Route::delete('/{id}/cek/{detail_id}', 'StockInspectionController@removeDetail')->whereNumber(['id', 'detail_id']);
-	Route::post('/{id}/selesai', 'StockInspectionController@finish')->name('sidak.finish')->whereNumber('id');
-	Route::post('/{id}/stock-opname', 'StockInspectionController@toStockOpname')->name('sidak.opname')->whereNumber('id');
+	Route::get('/{id}', 'StockInspectionController@show')->name('sidak.show')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::get('/{id}/barcode', 'StockInspectionController@findByCode')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::get('/{id}/acak', 'StockInspectionController@random')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::get('/{id}/cari', 'StockInspectionController@search')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::get('/{id}/barang/{good_id}', 'StockInspectionController@item')->whereNumber(['id', 'good_id'])->middleware('toko.dokumen:stock_inspections,id');
+	Route::post('/{id}/cek', 'StockInspectionController@check')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::delete('/{id}/cek/{detail_id}', 'StockInspectionController@removeDetail')->whereNumber(['id', 'detail_id'])->middleware('toko.dokumen:stock_inspections,id');
+	Route::post('/{id}/selesai', 'StockInspectionController@finish')->name('sidak.finish')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::post('/{id}/stock-opname', 'StockInspectionController@toStockOpname')->name('sidak.opname')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
 });
 
 Route::group(['prefix' => 'transaction'], function () {
@@ -349,12 +349,12 @@ Route::group(['prefix' => 'transaction'], function () {
     Route::get('/resume/{type}/{category_id}/{distributor_id}/{start_date}/{end_date}/{pagination}', 'TransactionController@resume');
     Route::get('/resumeTotal/{start_date}/{end_date}', 'TransactionController@resumeTotal');
 	Route::get('/{role}/{role_id}/{start_date}/{end_date}/{pagination}', 'TransactionController@index');
-    Route::get('/{transaction_id}/detail', 'TransactionController@detail');
-    Route::get('/{transaction_id}/print', 'TransactionController@print');
-    Route::put('/{transaction_id}/reverse', 'TransactionController@reverse')->name('transaction.reverse');
-    Route::get('/{transaction_id}/edit', 'TransactionController@edit');
-    Route::put('/{transaction_id}/edit', 'TransactionController@update')->name('transaction.update');
-    Route::delete('/{transaction_id}/delete', 'TransactionController@delete')->name('transaction.delete');
+    Route::get('/{transaction_id}/detail', 'TransactionController@detail')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::get('/{transaction_id}/print', 'TransactionController@print')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::put('/{transaction_id}/reverse', 'TransactionController@reverse')->name('transaction.reverse')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::get('/{transaction_id}/edit', 'TransactionController@edit')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::put('/{transaction_id}/edit', 'TransactionController@update')->name('transaction.update')->middleware('toko.dokumen:transactions,transaction_id');
+    Route::delete('/{transaction_id}/delete', 'TransactionController@delete')->name('transaction.delete')->middleware('toko.dokumen:transactions,transaction_id');
 });
 
 Route::group(['prefix' => 'type'], function () {

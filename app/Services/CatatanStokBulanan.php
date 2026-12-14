@@ -52,7 +52,9 @@ class CatatanStokBulanan
 
     public static function tabelAda(): bool
     {
-        return self::$tabelAda ??= Schema::hasTable('stock_snapshots') && Schema::hasTable('stock_snapshot_goods');
+        // Multi-toko 3e: catatan per toko (store_id, unik per toko + bulan).
+        return self::$tabelAda ??= Schema::hasTable('stock_snapshots') && Schema::hasTable('stock_snapshot_goods')
+            && Schema::hasColumn('stock_snapshots', 'store_id');
     }
 
     public static function lupakanTabel(): void
@@ -71,6 +73,8 @@ class CatatanStokBulanan
         }
         try {
             (require database_path('migrations/2026_11_29_000001_create_stock_snapshots.php'))->up();
+            // Kolom toko & unik per toko (tabel yang dibuat sesudah migrasi multi-toko).
+            (require database_path('migrations/2026_12_15_000001_multi_toko_tahap_3e.php'))->up();
         } catch (\Throwable $e) {
             report($e);
         }
@@ -114,7 +118,7 @@ class CatatanStokBulanan
     /** Periode yang dibutuhkan tapi belum dicatat (atau dicatat dengan aturan lama). */
     public static function periodeBelumAda(?Carbon $now = null): array
     {
-        $ada = DB::table('stock_snapshots')->where('rules', self::ATURAN)->pluck('period')->all();
+        $ada = DB::table('stock_snapshots')->where('store_id', tokoAktif())->where('rules', self::ATURAN)->pluck('period')->all();
 
         return array_values(array_diff(self::periodeDibutuhkan($now), $ada));
     }
@@ -142,13 +146,14 @@ class CatatanStokBulanan
         $total    = round(array_sum(array_column($rows, 'value')), 2);
 
         DB::transaction(function () use ($period, $asOf, $rows, $estimate, $total, $now) {
-            $lama = DB::table('stock_snapshots')->where('period', $period)->pluck('id')->all();
+            $lama = DB::table('stock_snapshots')->where('store_id', tokoAktif())->where('period', $period)->pluck('id')->all();
             if ($lama) {
                 DB::table('stock_snapshot_goods')->whereIn('stock_snapshot_id', $lama)->delete();
                 DB::table('stock_snapshots')->whereIn('id', $lama)->delete();
             }
 
             $id = DB::table('stock_snapshots')->insertGetId([
+                'store_id'    => tokoAktif(),
                 'period'      => $period,
                 'as_of'       => $asOf->format('Y-m-d H:i:s'),
                 'is_estimate' => $estimate ? 1 : 0,
@@ -174,7 +179,7 @@ class CatatanStokBulanan
     /** Hapus catatan yang berstatus perkiraan (dibuat ulang saat menu dibuka). */
     public static function hapusPerkiraan(): int
     {
-        $ids = DB::table('stock_snapshots')->where('is_estimate', 1)->pluck('id')->all();
+        $ids = DB::table('stock_snapshots')->where('store_id', tokoAktif())->where('is_estimate', 1)->pluck('id')->all();
         foreach (array_chunk($ids, 500) as $chunk) {
             DB::table('stock_snapshot_goods')->whereIn('stock_snapshot_id', $chunk)->delete();
             DB::table('stock_snapshots')->whereIn('id', $chunk)->delete();

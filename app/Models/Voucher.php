@@ -24,8 +24,16 @@ class Voucher extends Model
 
     protected $fillable = [
         'code', 'name', 'start_period', 'end_period', 'quota', 'max_per_member', 'type', 'nominal',
-        'min_purchase', 'max_discount', 'is_valid'
+        'min_purchase', 'max_discount', 'is_valid', 'store_id'
     ];
+
+    /** Kolom store_id (multi-toko): kosong = berlaku di semua toko. */
+    public static function punyaKolomToko(): bool
+    {
+        static $ada = null;
+
+        return $ada ??= \Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'store_id');
+    }
 
     protected $hidden = [
         'created_at', 'updated_at', 'deleted_at',

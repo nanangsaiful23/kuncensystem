@@ -11,17 +11,18 @@ trait DistributorControllerBase
 {
     public function indexDistributorBase($order, $sort, $pagination)
     {
+        // Aset/untung/rugi toko aktif (distributor_totals), bisa diurutkan dengan nama kolom lama.
         if($pagination == 'all')
-           $distributors = Distributor::orderBy($order, $sort)->get();
+           $distributors = Distributor::denganTotalToko()->orderBy($order, $sort)->get();
         else
-           $distributors = Distributor::orderBy($order, $sort)->paginate($pagination);
+           $distributors = Distributor::denganTotalToko()->orderBy($order, $sort)->paginate($pagination);
 
         return $distributors;
     }
 
     public function searchDistributorBase($keyword)
     {
-        $distributors = Distributor::where('name', 'like', '%' . $keyword . '%')
+        $distributors = Distributor::denganTotalToko()->where('distributors.name', 'like', '%' . $keyword . '%')
                                    ->get();
 
         // Aset/untung/rugi hanya untuk yang boleh melihat laba (Hak Akses Menu).

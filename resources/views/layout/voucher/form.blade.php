@@ -80,6 +80,19 @@
                 </div>
             </div>
 
+            @php($tokoVoucher = \App\Models\Voucher::punyaKolomToko() ? \App\Models\Store::aktif() : collect())
+            @if($tokoVoucher->count() > 1)
+            <div class="form-group">
+                {!! Form::label('store_id', 'Berlaku di toko', array('class' => 'col-sm-12')) !!}
+                <div class="col-sm-6">
+                    {!! Form::select('store_id', ['' => 'Semua toko'] + $tokoVoucher->pluck('name', 'id')->all(), null, array('class' => 'form-control')) !!}
+                </div>
+                <div class="col-sm-12">
+                    <small class="text-muted">Kuota dan batas per member dihitung dari pemakaian di semua toko.</small>
+                </div>
+            </div>
+            @endif
+
             <div class="form-group">
                 {!! Form::label('is_valid', 'Status', array('class' => 'col-sm-12')) !!}
                 <div class="col-sm-4">

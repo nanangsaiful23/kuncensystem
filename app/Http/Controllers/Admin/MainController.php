@@ -76,32 +76,31 @@ class MainController extends Controller
                                 ->get();
 
         $cash_account = Account::where('code', '1111')->first();
+        $cash_account->balance = Account::saldoAwal($cash_account); // saldo awal toko aktif
         $cash_in = Journal::where('debit_account_id', $cash_account->id)->get();
         $cash_out = Journal::where('credit_account_id', $cash_account->id)->get();
 
-        $activa_debits = Journal::select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.debit_account_id')
+        $activa_debits = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
+                        ->where('accounts.activa', 'aktiva')
+                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
+                        ->orderBy('accounts.code')
+                        ->get();
+        $this->saldoAwalToko($activa_debits);
+
+        $activa_credits = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.activa', 'aktiva')
                         ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->orderBy('accounts.code')
                         ->get();
 
-        $activa_credits = Journal::select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.credit_account_id')
-                        ->where('accounts.activa', 'aktiva')
-                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->orderBy('accounts.code')
-                        ->get();
-
-        $pasiva_debits = Journal::select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.debit_account_id')
+        $pasiva_debits = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.activa', 'pasiva')
                         ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->orderBy('accounts.code')
                         ->get();
+        $this->saldoAwalToko($pasiva_debits);
 
-        $pasiva_credits = Journal::select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.credit_account_id')
+        $pasiva_credits = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.activa', 'pasiva')
                         ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->orderBy('accounts.code')
@@ -141,9 +140,37 @@ class MainController extends Controller
         return view('admin.index', compact('default', 'transactions', 'other_transactions', 'good_prices', 'cash_account', 'cash_in', 'cash_out', 'total', 'last_cash_flow', 'cek'));
     }
 
+    /**
+     * Jurnal toko aktif per akun untuk laporan lama (neraca, total di dashboard):
+     * semua akun tetap muncul walau belum punya jurnal di toko ini, supaya baris
+     * debit dan kredit tetap sejajar. Syarat toko dan jurnal terhapus di dalam
+     * join (bukan WHERE), jadi tanpa global scope MilikToko/SoftDeletes.
+     */
+    private function jurnalAkun(string $sisi)
+    {
+        return Journal::withoutGlobalScopes(['toko', \Illuminate\Database\Eloquent\SoftDeletingScope::class])
+            ->rightJoin('accounts', function ($j) use ($sisi) {
+                $j->on('accounts.id', '=', "journals.{$sisi}_account_id")
+                  ->where('journals.store_id', '=', tokoAktif())
+                  ->whereNull('journals.deleted_at');
+            });
+    }
+
+    /** Ganti kolom balance (accounts.balance = saldo awal toko 1) dengan saldo awal toko aktif. */
+    private function saldoAwalToko($rows): void
+    {
+        static $saldo = [];
+        $toko = tokoAktif();
+        $saldo[$toko] ??= Account::all()->mapWithKeys(fn ($a) => [$a->code => Account::saldoAwal($a)])->all();
+        foreach ($rows as $row) {
+            $row->balance = $saldo[$toko][$row->code] ?? 0.0;
+        }
+    }
+
     public function getPenjualanHpp($code)
     {
         $account = Account::where('code', $code)->first();
+        $account->balance = Account::saldoAwal($account); // saldo awal toko aktif
         $debit = Journal::where('debit_account_id', $account->id)
                                   ->get();
         $credit = Journal::where('credit_account_id', $account->id)
@@ -154,15 +181,14 @@ class MainController extends Controller
 
     public function getPayment($code)
     {
-        $debit = Journal::select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.debit_account_id')
+        $debit = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.code', 'like', $code)
                         ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->orderBy('accounts.code')
                         ->get();
+        $this->saldoAwalToko($debit);
 
-        $credit = Journal::select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.credit_account_id')
+        $credit = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.code', 'like', $code)
                         ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->orderBy('accounts.code')
@@ -175,8 +201,17 @@ class MainController extends Controller
     {
         $default['page_name'] = 'Neraca';
 
-        $activa_debits = Journal::select(DB::raw('SUM(journals.debit) as debit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.debit_account_id')
+        $activa_debits = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
+                        ->where('accounts.activa', 'aktiva')
+                        ->where('accounts.deleted_at', null)
+                        // ->whereDate('journals.journal_date', '>=', $start_date) 
+                        // ->whereDate('journals.journal_date', '<=', $end_date) 
+                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
+                        ->orderBy('accounts.code')
+                        ->get();
+        $this->saldoAwalToko($activa_debits);
+
+        $activa_credits = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.activa', 'aktiva')
                         ->where('accounts.deleted_at', null)
                         // ->whereDate('journals.journal_date', '>=', $start_date) 
@@ -185,18 +220,7 @@ class MainController extends Controller
                         ->orderBy('accounts.code')
                         ->get();
 
-        $activa_credits = Journal::select(DB::raw('SUM(journals.credit) as credit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.credit_account_id')
-                        ->where('accounts.activa', 'aktiva')
-                        ->where('accounts.deleted_at', null)
-                        // ->whereDate('journals.journal_date', '>=', $start_date) 
-                        // ->whereDate('journals.journal_date', '<=', $end_date) 
-                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->orderBy('accounts.code')
-                        ->get();
-
-        $pasiva_debits = Journal::select(DB::raw('SUM(journals.debit) as debit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.debit_account_id')
+        $pasiva_debits = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.activa', 'pasiva')
                         ->where('accounts.deleted_at', null)
                         // ->whereDate('journals.journal_date', '>=', $start_date) 
@@ -204,9 +228,9 @@ class MainController extends Controller
                         ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->orderBy('accounts.code')
                         ->get();
+        $this->saldoAwalToko($pasiva_debits);
 
-        $pasiva_credits = Journal::select(DB::raw('SUM(journals.credit) as credit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->rightJoin('accounts', 'accounts.id', 'journals.credit_account_id')
+        $pasiva_credits = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
                         ->where('accounts.activa', 'pasiva')
                         ->where('accounts.deleted_at', null)
                         // ->whereDate('journals.journal_date', '>=', $start_date) 
@@ -266,45 +290,8 @@ class MainController extends Controller
 
     public function storeScaleLedger($start_date, $end_date, Request $request)
     {
-        DB::statement("UPDATE distributors 
-            INNER JOIN (SELECT distributors.id as dist_id, COALESCE(SUM(aset.total), 0) as total
-            FROM distributors
-            LEFT JOIN (
-                SELECT goods.id, goods.last_distributor_id, SUM(COALESCE(gs.last_stock, 0) * " . \App\Models\GoodUnit::sqlHarga('buy_price') . ") AS total
-                FROM goods
-                LEFT JOIN good_units ON good_units.id = goods.base_unit_id 
-                LEFT JOIN good_stocks gs ON gs.good_id = goods.id AND gs.store_id = " . (int) tokoAktif() . "
-                WHERE good_units.deleted_at IS NULL AND goods.deleted_at IS NULL
-                GROUP BY goods.id, goods.last_distributor_id) AS aset ON aset.last_distributor_id = distributors.id
-                GROUP BY distributors.id) AS total_aset ON total_aset.dist_id = distributors.id
-            SET distributors.total_aset = total_aset.total
-            WHERE distributors.id = total_aset.dist_id");
-
-         DB::statement("UPDATE distributors 
-            INNER JOIN ( 
-                SELECT distributors.id, COALESCE(SUM((transaction_details.selling_price - transaction_details.buy_price) * transaction_details.quantity), 0) AS total 
-                FROM transaction_details 
-                JOIN transactions ON transactions.id = transaction_details.transaction_id 
-                JOIN good_units ON transaction_details.good_unit_id = good_units.id 
-                JOIN goods ON goods.id = good_units.good_id 
-                JOIN distributors ON distributors.id = goods.last_distributor_id 
-                WHERE transaction_details.type = 'normal' AND transactions.deleted_at IS NULL AND goods.deleted_at IS NULL 
-                GROUP BY distributors.id) as untung ON untung.id = distributors.id 
-            SET distributors.total_profit = COALESCE(untung.total, 0) 
-            WHERE distributors.id = untung.id;");
-
-         DB::statement("UPDATE distributors 
-            INNER JOIN ( 
-                SELECT distributors.id, COALESCE(SUM(transaction_details.buy_price * transaction_details.quantity), 0) AS total 
-                FROM transaction_details 
-                JOIN transactions ON transactions.id = transaction_details.transaction_id 
-                JOIN good_units ON transaction_details.good_unit_id = good_units.id 
-                JOIN goods ON goods.id = good_units.good_id 
-                JOIN distributors ON distributors.id = goods.last_distributor_id 
-                WHERE (transaction_details.type = '5215' OR transaction_details.type = 'stock_opname') AND transactions.deleted_at IS NULL AND goods.deleted_at IS NULL 
-                GROUP BY distributors.id) as rugi ON rugi.id = distributors.id 
-            SET distributors.total_rugi = COALESCE(rugi.total, 0) 
-            WHERE distributors.id = rugi.id;");
+        // Aset/untung/rugi per distributor untuk toko aktif (distributor_totals, tahap 3e).
+        \App\Models\Distributor::hitungTotalToko();
 
         $data = $request->input();
 

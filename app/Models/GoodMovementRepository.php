@@ -316,6 +316,7 @@ class GoodMovementRepository
     {
         $range = DB::table('transactions')->whereBetween('created_at', [$start, $end])->selectRaw('MIN(id) a, MAX(id) b')->first();
 
+        // Penjualan toko aktif: TransactionDetail tersaring store_id (MilikToko, tahap 3e).
         return TransactionDetail::join('transactions', 'transactions.id', '=', 'transaction_details.transaction_id')
             ->join('good_units', 'good_units.id', '=', 'transaction_details.good_unit_id')
             ->whereIn('transactions.type', ['normal', 'retur'])
@@ -1119,6 +1120,7 @@ class GoodMovementRepository
         if (Schema::hasTable('stock_inspection_details')) {
             $catat(DB::table('stock_inspection_details AS d')
                 ->join('stock_inspections AS s', 's.id', '=', 'd.stock_inspection_id')
+                ->where('s.store_id', tokoAktif()) // sidak toko aktif
                 ->whereNull('s.deleted_at')
                 ->where('d.updated_at', '>=', $since)
                 ->groupBy('d.good_id')
@@ -1129,6 +1131,7 @@ class GoodMovementRepository
         $catat(DB::table('stock_opname_details AS d')
             ->join('stock_opnames AS so', 'so.id', '=', 'd.stock_opname_id')
             ->join('good_units AS gu', 'gu.id', '=', 'd.good_unit_id')
+            ->where('so.store_id', tokoAktif()) // stok opname toko aktif
             ->whereNull('so.deleted_at')
             ->whereNull('d.deleted_at')
             ->where('d.created_at', '>=', $since)

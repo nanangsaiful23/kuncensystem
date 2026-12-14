@@ -14,6 +14,9 @@ class GoodLoading extends Model
     use \App\Models\Concerns\SerializesDatesLegacy;
 
     use SoftDeletes;
+
+    // Multi-toko 3e: lewat model hanya terlihat dokumen toko aktif; dokumen baru milik toko aktif.
+    use \App\Models\Concerns\MilikToko;
     
     protected $fillable = [
         'role', 'role_id', 'type', 'checker', 'loading_date', 'distributor_id', 'total_item_price', 'note', 'payment',
@@ -106,11 +109,6 @@ class GoodLoading extends Model
     
     protected static function booted(): void
     {
-        // Multi-toko: dokumen baru milik toko aktif (App\Services\TokoAktif), kecuali diisi sendiri.
-        static::creating(function (self $model) {
-            $model->store_id = $model->store_id ?: tokoAktif();
-        });
-
         // Deleting or restoring the whole document changes the stock of
         // every good in it (see StockService).
         $sync = function (self $model, string $aksi) {
@@ -125,7 +123,8 @@ class GoodLoading extends Model
 
     public function details()
     {
-        return $this->hasMany('App\Models\GoodLoadingDetail');
+        // Detail selalu milik toko yang sama dengan induknya: tidak disaring toko aktif.
+        return $this->hasMany('App\Models\GoodLoadingDetail')->withoutGlobalScope('toko');
     }
 
     public function detailsWithDeleted()

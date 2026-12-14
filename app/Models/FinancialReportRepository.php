@@ -287,6 +287,7 @@ class FinancialReportRepository
         // replaces them, so they count here too.
         $nilaiKotakRetur = (float) DB::table('retur_items')
             ->join('good_units', 'good_units.id', '=', 'retur_items.good_unit_id')
+            ->where('retur_items.store_id', tokoAktif()) // kotak retur toko aktif
             ->whereNull('retur_items.returned_date')
             ->whereNull('retur_items.deleted_at')
             ->sum(DB::raw(GoodUnit::sqlHarga('buy_price')));

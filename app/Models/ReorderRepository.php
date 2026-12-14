@@ -209,6 +209,7 @@ class ReorderRepository
             ->join('good_loadings AS gl', 'gl.id', '=', 'gld.good_loading_id')
             ->join('good_units AS gu',    'gu.id', '=', 'gld.good_unit_id')
             ->join('units AS u',          'u.id',  '=', 'gu.unit_id')
+            ->where('gld.store_id', tokoAktif()) // loading toko aktif
             ->whereNull('gld.deleted_at')
             ->whereNull('gl.deleted_at')
             // STRAIGHT_JOIN: paksa MySQL mulai dari good_loading_details sesuai

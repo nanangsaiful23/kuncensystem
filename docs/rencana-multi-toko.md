@@ -57,15 +57,15 @@ Satuan dikonversi lewat isi per satuan; satuan yang tidak jelas tidak dicocokkan
    b. `StockService` per toko (isi `good_stocks`), simpan transaksi/loading/jurnal dengan `store_id`.
    c. ~~Harga per toko: form barang, loading, perubahan harga, kasir web~~ (selesai 13 Des, termasuk obral per toko dan alat salin harga NTN).
    d. ~~API Kasir HP/PC: katalog dan transaksi mengikuti toko perangkat~~ (selesai 14 Des, termasuk login kasir per toko dan katalog penuh saat toko perangkat diganti).
-   e. Laporan, jurnal, Tutup Kasir, stok opname, sidak, retur, piutang disaring per toko.
-   f. Hapus kolom lama dan nilai bawaan `store_id = 1`.
+   e. ~~Laporan, jurnal, Tutup Kasir, stok opname, sidak, retur, piutang disaring per toko~~ (selesai 15 Des, lihat "Langkah berikutnya").
+   f. Hapus kolom lama dan nilai bawaan `store_id = 1` (berikutnya; inventarisnya di "Langkah berikutnya").
 3. **Transfer stok antar toko** di DB yang sama (pengganti fitur lama).
 4. **Alat pencocokan barang**: baca DB jadigrosir (diimpor ke DB lokal terpisah), hasilkan daftar cocok otomatis / usulan / tidak cocok, halaman admin untuk setuju/tolak usulan.
 5. **Alat pemindahan**: dari hasil pencocokan, tulis stok awal toko 2 (satu loading "Stok awal dari Jadigrosir"), salin harga NTN ke toko 2, gabungkan member, bawa sisa piutang sebagai saldo awal piutang toko 2, buat akun kasir/perangkat toko 2. Setiap baris yang dipindah dicatat di tabel log pemindahan (lihat "Cara memastikan pemindahan benar").
    Ditambah halaman **saldo awal akun per toko** (`account_balances`) untuk diisi sendiri oleh pemilik.
 6. **Uji penuh dan uji beban** di lokal.
 7. **Gladi** dengan ekspor asli kedua toko, dicatat lamanya tiap langkah.
-8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → migrasi multi-toko (`2026_12_07_000001` lalu `2026_12_14_000001`) → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
+8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → migrasi multi-toko (`2026_12_07_000001`, `2026_12_14_000001`, lalu `2026_12_15_000001`) → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
 
 Perkiraan total sebelum gladi: 2–4 minggu.
 
@@ -173,15 +173,35 @@ Prinsipnya: tidak ada yang dipindah diam-diam. Semua bisa dilihat sebelum, dicek
   - Tes: `MultiTokoKasirHpTest.php`. `TabelMultiToko` ikut menjalankan migrasi `2026_12_14_000001`. Seluruh suite: 317 tes lulus. Migrasi itu sudah dijalankan di DB lokal `kuncen_multitoko`.
   - **Belum / sengaja tidak di 3d:**
     - **Kepala & kaki struk** HP/PC tetap pengaturan di perangkat (Pengaturan > Struk, bawaan "NTN MART"), belum memakai `stores.address/phone/receipt_footer`. Perangkat Jadigrosir yang dipasang ulang di hari H tetap memakai pengaturan struknya sendiri (pasang ulang ke server lain tidak menghapusnya). Perangkat baru Jadigrosir: isi nama toko di Pengaturan > Struk. Kalau nanti mau memakai data server, ubah `receiptSettings()` di `mobile/kasir-hp/src/sales.js` (sekalian isi alamat/telepon toko di tabel `stores`). Jangan memakai `stores.name` mentah sebagai bawaan, karena nama toko 1 = "NTN", sedangkan struk sekarang "NTN MART".
-    - **Voucher** tidak dipakai Kasir HP/PC (API selalu tanpa voucher). Batas voucher per toko (`vouchers.store_id`) juga belum diperiksa di kasir web → bersama tahap voucher berikutnya / 3e.
-    - **Panduan laci per kasir di Tutup Kasir** (`TutupKasir::panduanPerKasir`, penjualan tunai per kasir dari tabel `transactions`) belum menyaring `store_id`. Jurnalnya sudah per toko, dan ini berlaku untuk kasir web juga → 3e.
+    - **Voucher** tidak dipakai Kasir HP/PC (API selalu tanpa voucher). Batas voucher per toko di kasir web: selesai di 3e.
+    - **Panduan laci per kasir di Tutup Kasir** (`TutupKasir::panduanPerKasir`): sudah per toko sejak 3e.
     - **`pos_sync_rejects`** tidak punya `store_id` sendiri, tokonya mengikuti perangkat. Kalau perangkat dipindah toko, penolakan lamanya ikut pindah ke Cek Kecocokan toko baru. Jarang terjadi, dibiarkan.
     - **Transaksi yang belum terkirim saat toko perangkat diganti** masuk ke toko baru (keputusan 3a). Sebelum mengganti toko perangkat, pastikan antreannya kosong.
     - Kolom teks lama **`transactions.store`** dari HP/PC (dan kasir web) masih `'ntn getasan'`. Tidak ada kode yang membacanya; dihapus di 3f bersama kolom lama lain.
-- **Belum per toko (dicatat untuk tahap berikutnya):**
-  - Daftar transaksi, loading, retur (`retur_items`, termasuk jumlah barang di kotak retur pada nilai persediaan), stok opname (`stock_opnames.store_id` belum diisi), sidak (`stock_inspections`), catatan stok bulanan (`stock_snapshots`), piutang, buku besar distributor, dan `distributors.total_aset` belum disaring/diisi per toko → 3e. Harganya sudah harga toko aktif.
-  - Penjualan di Perputaran Barang / Reorder (`GoodMovementRepository::salesPerGood`) dan aset per distributor (`Distributor::detailAsset`) masih menghitung penjualan semua toko → 3e. Yang sudah per toko: stok, harga, obral, dan "terjual sejak obral".
-  - Indeks pencarian barang (cache) berisi stok saat dibuat; urutan hasil akhir sudah memakai stok toko aktif.
-  - Menulis harga toko lain hanya lewat model `GoodUnit`. Kode baru jangan menulis `good_units.buy_price` dengan query mentah, karena itu hanya mengubah harga toko 1.
-- Lalu 3e: laporan, retur, stok opname, sidak, piutang, dan Tutup Kasir (panduan laci per kasir) per toko.
+- **Tahap 3e selesai (15 Des): laporan dan data pendukung per toko.**
+  - **Cara kerjanya:** model `Transaction`, `TransactionDetail`, `GoodLoading`, `GoodLoadingDetail`, `StockOpname`, `StockInspection`, `ReturItem`, `PiutangPayment`, `DistributorLedger`, dan `ScaleLedger` memakai trait `MilikToko`: lewat model hanya terlihat baris toko aktif, dan baris baru diisi toko aktif. Detail transaksi/loading mengikuti toko induknya (`tokoBaru()`), dan relasi induk↔detail dibaca tanpa saringan toko. Jadi semua daftar dan laporan yang memakai model (daftar transaksi/loading/retur/stok opname/sidak, detail member, piutang, buku besar distributor, grafik penjualan, Laporan Penjualan, laporan harian kasir, riwayat barang) otomatis per toko. Query yang lupa disaring jadi "tidak terlihat", bukan tercampur.
+  - **Dokumen lewat URL** (`/transaction/{id}`, `/good-loading/{id}`, cetak barcode loading, `/stock-opname/{id}/detail`, `/sidak-stok/{id}`, admin dan kasir): middleware baru `toko.dokumen` (`App\Http\Middleware\TokoDokumen`). Dokumen toko lain hanya bisa dibuka admin semua toko (`admins.store_id` kosong), dan seluruh request (lihat, cetak, ubah, hapus, batal) berjalan di toko dokumen itu (`TokoAktif::pakai`). Kasir dan admin yang terikat toko mendapat 404. `TokoAktif::tokoLain()` sekarang juga 404 untuk mereka.
+  - **Query mentah yang disaring:** ringkasan transaksi (resume total & per barang), panduan laci per kasir dan jumlah transaksi perangkat hari ini di Tutup Kasir, nilai kotak retur di nilai persediaan, Barang Sering Hilang, "terakhir dicek" (sidak/stok opname) di Perputaran, penyebab stok keluar (`StockOutflow`), loading terakhir di Reorder, belanja di Efisiensi Belanja, isi pilihan distributor/checker loading dan jenis detail transaksi (helper), daftar member (total belanja di toko aktif), dan aset/untung/rugi per distributor (`Distributor::detailAsset`, `totalUntung`, `totalRugi`). Penjualan di Perputaran/Reorder (`salesPerGood`) per toko lewat model.
+  - **Laporan lama (dashboard admin, Neraca `admin/scale`):** jurnal toko aktif dan saldo awal toko aktif (`Account::saldoAwal`), bukan `accounts.balance`.
+  - **Stok opname:** `stock_opnames.store_id` diisi (toko aktif); jurnal SO ikut toko SO (`Journal::INDUK` + `stock_opname`). **Log** (`action_logs`) memakai toko dokumen yang diubah.
+  - **Aset/untung/rugi distributor:** tabel baru `distributor_totals` (per toko), dihitung ulang saat neraca disimpan (`Distributor::hitungTotalToko()`, ±2 detik di data lokal). Daftar Distributor membaca tabel ini (`Distributor::denganTotalToko()`). Kolom lama `distributors.total_*` tetap diisi angka toko 1 sampai 3f.
+  - **Catatan Stok Bulanan** (`stock_snapshots`): satu catatan per toko per bulan (unik `(store_id, period)`).
+  - **Voucher:** voucher dengan `vouchers.store_id` hanya bisa dipakai di toko itu (kasir web: "Voucher X hanya berlaku di <toko>"). Form voucher punya pilihan "Berlaku di toko" (tampil kalau toko aktif lebih dari satu; kosong = semua toko). Kuota dan batas per member dihitung dari pemakaian di **semua toko**.
+  - **API Kasir HP/PC tidak berubah:** sinkron transaksi memakai query mentah (cek `client_uuid` dobel tetap lintas toko; daftar batal/ubah tetap "toko perangkat + perangkat ini").
+  - Migrasi baru `2026_12_15_000001_multi_toko_tahap_3e.php` (`distributor_totals`, unik snapshot per toko). Aman diulang. Sudah dijalankan di DB lokal `kuncen_multitoko` (`--path`); hasilnya: total toko 1 sama dengan kolom lama (selisih 0). Menu Efisiensi Belanja juga menjalankannya kalau tabel catatan stok belum ada.
+  - Tes: `MultiTokoLaporanTest.php` (7 tes). `TabelMultiToko` ikut menjalankan migrasi `2026_12_15_000001`.
+  - **Sengaja tidak / belum di 3e:**
+    - `stock_inspection_details`, `stock_opname_details`, `stock_snapshot_goods` tidak punya `store_id`; tokonya mengikuti induk (query mentahnya menyaring induk).
+    - Daftar pemakaian di detail voucher berisi transaksi semua toko (sesuai kuota lintas toko); membuka nota toko lain dari situ tetap butuh admin semua toko.
+    - Halaman Pengaturan > Kasir HP tetap semua toko (superadmin).
+    - Indeks pencarian barang (cache) berisi stok saat dibuat; urutan hasil akhir sudah memakai stok toko aktif.
+    - Menulis harga toko lain hanya lewat model `GoodUnit`. Kode baru jangan menulis `good_units.buy_price` dengan query mentah, karena itu hanya mengubah harga toko 1.
+    - Kode baru yang membaca transaksi/loading/stok opname/sidak/retur/piutang dengan `DB::table` atau SQL mentah **harus** menyaring `store_id = tokoAktif()` sendiri (model sudah otomatis).
+- **Berikutnya 3f: hapus kolom lama dan `DEFAULT 1`.** Inventaris 14 Des (belum ada yang dihapus):
+  1. `transactions.store` (teks): tidak ada pembacanya. Isi lokal: 'ntn getasan' 92.774, 'NTN Mart' 2.800, 'kuncen' 974; hilang kalau kolom dihapus. Bisa langsung.
+  2. `goods.is_clearance / clearance_*`: sumbernya sudah `good_stocks`. **Perangkap:** `Season::tabelAda()` memeriksa `goods.is_clearance`; kalau kolom hilang, membuka halaman menjalankan ulang migrasi lama dan **menambah kolomnya lagi**. Ganti pemeriksaannya ke `good_stocks` dulu.
+  3. Cache stok di `goods` (`total_loading, total_transaction, last_stock, last_loading, last_transaction`): masih ditulis `StockService::sync` (toko 1) dan beberapa controller lewat `$good->update()`, dibaca accessor `Good` toko 1, `SyncStock`, indeks pencarian. Pengganti: `good_stocks`. Sedang.
+  4. `DEFAULT 1` pada `store_id`: sesudah 3e semua tabel di atas diisi kode (MilikToko, `ActionLog`, Catatan Stok Bulanan). Sisa: seeder lama dan ±34 insert mentah di 14 file tes tanpa `store_id`.
+  5. Indeks lama `idx_td_stock`, `idx_gld_stock` (stok sudah memakai `idx_*_stock_toko`): bisa dihapus sesudah 3e, cek dulu EXPLAIN laporan besar.
+  6. **Ditunda:** `good_units.buy_price / selling_price / clearance_normal_price` (toko 1 masih membacanya langsung di kasir & loading; `SkemaCekObral::hargaObralAda()` punya perangkap yang sama seperti no. 2) → sesudah uji kecepatan kasir & loading toko 1. `accounts.balance` → bersama halaman saldo awal per toko (tahap 5). `distributors.total_*` → bisa ikut 3f (pembacanya tinggal `distributor_totals`).
 - Menunggu ekspor SQL database NTN dan jadigrosir dari phpMyAdmin (disiapkan user). Jangan login ke halaman admin produksi.

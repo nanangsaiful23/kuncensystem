@@ -54,6 +54,12 @@ class VoucherService
         if (! $voucher->is_valid) {
             return $this->fail('Voucher ' . $voucher->code . ' sedang tidak aktif.', $voucher);
         }
+        // Multi-toko: store_id kosong = berlaku di semua toko; terisi = hanya di toko itu.
+        if ($voucher->store_id && (int) $voucher->store_id !== tokoAktif()) {
+            $toko = \App\Models\Store::find($voucher->store_id)?->name ?? 'toko lain';
+
+            return $this->fail('Voucher ' . $voucher->code . ' hanya berlaku di ' . $toko . '.', $voucher);
+        }
 
         $today = date('Y-m-d');
         if ($voucher->start_period && $today < substr($voucher->start_period, 0, 10)) {
@@ -150,10 +156,13 @@ class VoucherService
         return $counts;
     }
 
-    /** Transaksi yang dihitung sebagai pemakaian voucher. */
+    /**
+     * Transaksi yang dihitung sebagai pemakaian voucher. Kuota dan batas per
+     * member berlaku untuk semua toko, jadi tanpa saringan toko aktif.
+     */
     public function usedQuery()
     {
-        return Transaction::where(fn ($q) => $q->whereNull('type')->orWhereNotIn('type', self::NOT_USED));
+        return Transaction::withoutGlobalScope('toko')->where(fn ($q) => $q->whereNull('type')->orWhereNotIn('type', self::NOT_USED));
     }
 
     private function fail(string $message, ?Voucher $voucher = null): array

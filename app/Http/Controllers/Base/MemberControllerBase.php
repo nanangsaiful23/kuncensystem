@@ -18,6 +18,7 @@ trait MemberControllerBase
            $members = Member::leftjoin('transactions', 'transactions.member_id', 'members.id')
                             ->select('members.id', 'members.name', 'members.address', 'members.phone_number', DB::raw('SUM(transactions.total_sum_price) as total_sum_price'), DB::raw('COUNT(transactions.id) as total_transaction'), DB::raw('SUM(transactions.total_discount_price) as discount'))
                             ->whereRaw('(transactions.type = "normal" OR transactions.type = "retur")')
+                            ->where('transactions.store_id', tokoAktif()) // belanja member di toko aktif
                             ->whereDate('transactions.created_at', '>=', $start_date)
                             ->whereDate('transactions.created_at', '<=', $end_date) 
                             ->where('members.id', '!=', '1')
@@ -27,6 +28,7 @@ trait MemberControllerBase
            $members = Member::leftjoin('transactions', 'transactions.member_id', 'members.id')
                             ->select('members.id', 'members.name', 'members.address', 'members.phone_number', DB::raw('SUM(transactions.total_sum_price) as total_sum_price'), DB::raw('COUNT(transactions.id) as total_transaction'), DB::raw('SUM(transactions.total_discount_price) as discount'))
                             ->whereRaw('(transactions.type = "normal" OR transactions.type = "retur")')
+                            ->where('transactions.store_id', tokoAktif()) // belanja member di toko aktif
                             ->whereDate('transactions.created_at', '>=', $start_date)
                             ->whereDate('transactions.created_at', '<=', $end_date) 
                             ->where('members.id', '!=', '1')
