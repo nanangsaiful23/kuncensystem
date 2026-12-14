@@ -18,6 +18,17 @@ return [
     'default' => env('DB_CONNECTION', 'mysql'),
 
     /*
+    | Batas waktu database untuk request web (lihat App\Services\BatasWaktuDatabase):
+    | query yang lebih lama dari query_detik dibatalkan, dan menunggu baris yang
+    | dikunci transaksi lain paling lama kunci_detik. Mencegah proses PHP menumpuk
+    | sampai batas hosting (503). 0 = tanpa batas.
+    */
+    'batas_waktu' => [
+        'query_detik' => (int) env('DB_BATAS_QUERY_DETIK', 20),
+        'kunci_detik' => (int) env('DB_BATAS_KUNCI_DETIK', 10),
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Database Connections
     |--------------------------------------------------------------------------

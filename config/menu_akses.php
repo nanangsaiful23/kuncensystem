@@ -115,10 +115,6 @@ return [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Harga Grosir Tidak Sesuai',
                 'bawaan' => $semua, 'paths' => ['good/wholesalePrice'],
             ],
-            'barang.rangkuman' => [
-                'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Rangkuman Barang',
-                'bawaan' => $supervisor, 'paths' => ['good/resume/*'],
-            ],
             'barang.ganti_nama' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Ganti Nama Barang',
                 'bawaan' => $supervisor, 'paths' => ['good/changeNameImport'],

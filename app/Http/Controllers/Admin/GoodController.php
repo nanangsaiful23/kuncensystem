@@ -72,6 +72,13 @@ class GoodController extends Controller
         ], 200);
     }
 
+    public function searchForLoading($query)
+    {
+        return response()->json([
+            "goods" => $this->searchForLoadingGoodBase($query)
+        ], 200);
+    }
+
     public function searchByKeywordgoodUnit($query)
     {
         $good_units = $this->searchByKeywordgoodUnitGoodBase($query);
@@ -627,19 +634,6 @@ class GoodController extends Controller
         $this->getTransferGoodBase($request);
 
         return api_response('success', 'ok', 200);
-    }
-
-    public function resume($sort, $order, $pagination)
-    {
-        [$default['type'], $default['color'], $default['data']] = alert();
-
-        $default['page_name'] = 'Resume Barang';
-        $default['page'] = 'good';
-        $default['section'] = 'all';
-
-        $goods = $this->resumeGoodBase($sort, $order, $pagination);
-
-        return view('admin.layout.page', compact('default', 'goods', 'pagination'));
     }
 
     public function wholesalePrice()

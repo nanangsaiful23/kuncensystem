@@ -167,8 +167,13 @@
 
     function ajaxFunction()
     {
+            // pencarian masih berjalan: Enter berulang tidak menambah request berat ke server
+            if (window._cariJalan) return;
+            window._cariJalan = true;
+
       $.ajax({
         url: "{!! url($role . '/good/searchByKeyword/') !!}/" + $("#search-input").val(),
+                complete: function(){ window._cariJalan = false; },
         success: function(result){
           console.log(result);
           var htmlResult = "<thead><tr><th style=\"width: 5%; text-align: center;\">Kategori</th><th style=\"width: 45%; text-align: center;\">Nama</th><th style=\"width: 12%; text-align: center;\">Stock</th><th style=\"width: 15%; text-align: center;\">Harga Jual</th><th style=\"width: 15%; text-align: center;\">Kode</th>@if(isSuperadmin())<th style=\"width: 10%; text-align: center;\">Harga Beli</th>@endif<th style=\"width: 5%; text-align: center;\">Action</th></tr></thead><tbody>";

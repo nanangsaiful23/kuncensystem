@@ -16,7 +16,7 @@
         <div class="sg">
             <label for="all_search">Cari Barang</label>
             <div class="iw">
-                <input type="text" id="all_search" autocomplete="off" placeholder="Scan barcode lalu Enter, atau ketik nama barang..."
+                <input type="text" id="all_search" autocomplete="off" placeholder="Scan barcode, atau ketik nama barang lalu Enter..."
                        oninput="onSearchInput()" onkeydown="onSearchKeydown(event)">
                 <span class="si" onclick="focusSearch()" title="Fokus ke pencarian (F2)"><i class="fa fa-barcode"></i></span>
             </div>
@@ -504,12 +504,12 @@ function onSearchInput(){
     var v = $.trim($('#all_search').val());
     if (!v) { sr.seq++; abortSearch(); closeResults(); return; }
     if (isBarcodeLike(v)) { closeResults(); return; }          /* tunggu Enter dari scanner */
-    if (v.length < MIN_KEYWORD) {                               /* kurang dari 3 huruf: belum cari, batalkan pencarian lama */
-        sr.seq++; abortSearch();
-        showHint('Ketik minimal ' + MIN_KEYWORD + ' huruf untuk mencari...');
-        return;
-    }
-    sr.timer = setTimeout(function(){ keywordSearch(v, false); }, 350);
+    /* Pencarian ke server HANYA saat Enter (atau panah bawah), bukan tiap huruf:
+       mengetik tidak menambah beban server. Hasil lama dibatalkan, tampilkan petunjuk. */
+    sr.seq++; abortSearch();
+    showHint(v.length < MIN_KEYWORD
+        ? 'Ketik minimal ' + MIN_KEYWORD + ' huruf, lalu tekan Enter...'
+        : 'Tekan Enter untuk mencari "' + v + '"');
 }
 
 var MIN_KEYWORD = 3;
@@ -667,6 +667,12 @@ function onSearchKeydown(e){
                 else focusFirstRow();
             }
         } else if (k === 27) { $('#all_search').val(''); }
+        return;
+    }
+    if (k === 40 && !sr.items.length && val && !isBarcodeLike(val)) {   /* panel petunjuk: panah bawah = cari */
+        e.preventDefault();
+        if (e.repeat) return;
+        if (val.length >= MIN_KEYWORD) keywordSearch(val, false);
         return;
     }
     if (k === 40 || k === 38) {

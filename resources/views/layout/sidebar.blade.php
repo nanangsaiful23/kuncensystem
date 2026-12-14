@@ -82,9 +82,6 @@
             @if(canMenu('barang.grosir'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'wholesalePrice' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/wholesalePrice') }}"><i class="fa fa-circle-o"></i> Harga Grosir Tidak Sesuai</a></li>
             @endif
-            @if(canMenu('barang.rangkuman'))
-              <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'resume'  ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/resume/price/desc/20') }}"><i class="fa fa-circle-o"></i> Rangkuman Barang</a></li>
-            @endif
             @if(canMenu('barang.ganti_nama'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'changeNameImport'  ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/changeNameImport') }}"><i class="fa fa-circle-o"></i> Ganti Nama Barang</a></li>
             @endif
@@ -467,6 +464,7 @@
         <li class="{{ Request::is('admin/akun-admin*') ? 'active' : '' }}"><a href="{{ route('admin.akun-admin.index') }}"><i class="fa fa-user-secret"></i> Akun Admin</a></li>
         <li class="{{ Request::is('admin/stok-toko*') ? 'active' : '' }}"><a href="{{ route('admin.stok-toko.index') }}"><i class="fa fa-cubes"></i> Stok Toko</a></li>
         <li class="{{ Request::is('admin/harga-toko*') ? 'active' : '' }}"><a href="{{ route('admin.harga-toko.index') }}"><i class="fa fa-tags"></i> Harga Toko</a></li>
+        <li class="{{ Request::is('admin/absensi*') ? 'active' : '' }}"><a href="{{ route('admin.absensi.index') }}"><i class="fa fa-clock-o"></i> Absensi Pegawai</a></li>
         <li class="{{ Request::is('admin/kasir-hp*') ? 'active' : '' }}"><a href="{{ route('admin.kasir-hp.index') }}"><i class="fa fa-mobile"></i> Kasir HP</a></li>
         <li class="{{ Request::is('admin/pengaturan-ai*') ? 'active' : '' }}"><a href="{{ route('admin.pengaturan-ai.index') }}"><i class="fa fa-magic"></i> Pengaturan AI</a></li>
       @endif

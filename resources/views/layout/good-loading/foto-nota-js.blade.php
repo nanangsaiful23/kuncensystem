@@ -432,7 +432,7 @@ window.ntnNota = (function(){
         if (r.baru) { $b.append(formBaru(r)); $tr.append($b, $('<td>').html('<span class="fn-dinota">isi form barang baru dulu</span>')); return; }
         if (r.cari || !r.candidates.length) {
             $b.append($('<div class="fn-cari">').append(
-                $('<input type="text" class="form-control fn-cari-input" placeholder="Ketik nama barang...">').data('r', r)
+                $('<input type="text" class="form-control fn-cari-input" placeholder="Ketik nama barang lalu Enter...">').data('r', r)
                     .val(r.cari_q || ''), $('<div class="fn-cari-list" style="display:none">')));
         }
         $tr.append($b, selSatuan(r));
@@ -583,6 +583,26 @@ window.ntnNota = (function(){
         $('#fn-isi').prop('disabled', siap === 0);
     }
 
+    /* cari barang untuk satu baris nota: hanya saat Enter, bukan tiap huruf */
+    function fnCariBarang($inp){
+        var r = $inp.data('r'), q = $.trim($inp.val()), $list = $inp.next('.fn-cari-list');
+        if (!r) return;
+        r.cari_q = q;
+        if (q.length < 2) { $list.html('<div class="fn-dinota" style="padding:6px">Ketik minimal 2 huruf.</div>').show(); return; }
+        $list.html('<div class="fn-dinota" style="padding:6px">Mencari...</div>').show();
+        $.ajax({ url: URL_KEYWORD + encodeURIComponent(q) }).done(function(res){
+            if (r.cari_q !== q) return;
+            $list.empty();
+            $.each((res.goods || []).slice(0, 15), function(_, g){
+                $('<a href="#">').text(g.name + (g.code ? ' (' + g.code + ')' : '')).data('g', g).appendTo($list);
+            });
+            if (!$list.children().length) $list.append('<div class="fn-dinota" style="padding:6px">Tidak ada hasil.</div>');
+            $list.show();
+        }).fail(function(){
+            if (r.cari_q === q) $list.html('<div class="fn-dinota" style="padding:6px;color:#dc2626">Gagal mengambil data.</div>').show();
+        });
+    }
+
     /* ── 4. isi ke form ──────────────────────────────────────────────── */
     function isi(){
         var dist = $('#fn-distributor').val();
@@ -646,6 +666,7 @@ window.ntnNota = (function(){
     $m.on('keydown', 'input', function(e){
         if (e.keyCode !== 13) return;
         e.preventDefault();
+        if ($(this).is('.fn-cari-input')) { fnCariBarang($(this)); return; }
         if (!$(this).is('.fn-n')) { $(this).trigger('change'); return; }
         var semua = $m.find('input.fn-n:visible'), i = semua.index(this);
         $(this).trigger('change');   /* menggambar ulang sebagian baris; cari lagi sesudahnya */
@@ -714,23 +735,13 @@ window.ntnNota = (function(){
         var r = $(this).closest('tr').find('.fn-ikut').data('r'), q = String($(this).data('q'));
         r.cari = true; r.baru = false; r.good_id = null; r.units = null; r.cari_q = q;
         gambarSatu(r); ringkasan();
-        $('#fn-r-' + r.i + ' .fn-cari-input').val(q).trigger('input').focus();
+        fnCariBarang($('#fn-r-' + r.i + ' .fn-cari-input').val(q).focus());
     }).on('input', '.fn-cari-input', function(){
+        /* mengetik belum mencari ke server; cari saat Enter (lihat keydown di atas) */
         var r = $(this).data('r'), q = $.trim($(this).val()), $list = $(this).next('.fn-cari-list');
         r.cari_q = q;
-        clearTimeout(r.cariTimer);
         if (q.length < 2) { $list.hide(); return; }
-        r.cariTimer = setTimeout(function(){
-            $.ajax({ url: URL_KEYWORD + encodeURIComponent(q) }).done(function(res){
-                if (r.cari_q !== q) return;
-                $list.empty();
-                $.each((res.goods || []).slice(0, 15), function(_, g){
-                    $('<a href="#">').text(g.name + (g.code ? ' (' + g.code + ')' : '')).data('g', g).appendTo($list);
-                });
-                if (!$list.children().length) $list.append('<div class="fn-dinota" style="padding:6px">Tidak ada hasil.</div>');
-                $list.show();
-            });
-        }, 300);
+        $list.html('<div class="fn-dinota" style="padding:6px">Tekan Enter untuk mencari</div>').show();
     }).on('input change', '.fn-baru [data-f]', function(){
         var r = $(this).closest('.fn-baru').data('r');
         if (r && r.formBaru) r.formBaru[$(this).data('f')] = $(this).val();

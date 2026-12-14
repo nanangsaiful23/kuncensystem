@@ -80,8 +80,12 @@ class PencarianBarang
      *   'kata_diabaikan' => kata kunci yang tidak ada di barang mana pun,
      * ]
      * Barang terhapus tidak pernah ikut; barang discontinue hanya kalau diminta.
+     *
+     * $urutNama: barang yang sama cocoknya diurutkan menurut nama (angka dibaca
+     * sebagai angka: "Wajan SP 14, 16, 26"), bukan menurut stok & jumlah terjual.
+     * Dipakai halaman Cari Barang supaya ukuran/varian tampil berurutan.
      */
-    public function cari(string $kataKunci, int $batas = 10, bool $termasukDiscontinue = false): array
+    public function cari(string $kataKunci, int $batas = 10, bool $termasukDiscontinue = false, bool $urutNama = false): array
     {
         $batas = max(1, min($batas, 100));
         $hasil = self::nilai($this->indeks(), $kataKunci);
@@ -112,7 +116,7 @@ class PencarianBarang
             $b['laku'] = (float) $segar[$b['id']]->total_transaction;
             $barang[]  = $b;
         }
-        usort($barang, [self::class, 'bandingkan']);
+        usort($barang, $urutNama ? [self::class, 'bandingkanNama'] : [self::class, 'bandingkan']);
 
         $hasil['barang'] = array_map(
             fn ($b) => ['id' => $b['id'], 'cocok' => $b['cocok'], 'skor' => $b['skor']],
@@ -387,6 +391,7 @@ class PencarianBarang
                 'lengkap' => $lengkap,
                 'stok'    => $indeks['info'][$id][0] ?? 0,
                 'laku'    => $indeks['info'][$id][1] ?? 0,
+                'nama'    => trim($indeks['mentah'][$id] ?? ''),
             ];
         }
 
@@ -466,5 +471,15 @@ class PencarianBarang
 
         return [$urutan[$a['cocok']], -$a['skor'], $a['stok'] > 0 ? 0 : 1, -$a['laku'], $a['id']]
            <=> [$urutan[$b['cocok']], -$b['skor'], $b['stok'] > 0 ? 0 : 1, -$b['laku'], $b['id']];
+    }
+
+    /** Urutan hasil: tingkat kecocokan, skor, lalu nama secara alami ("sp 9" sebelum "sp 14"). */
+    private static function bandingkanNama(array $a, array $b): int
+    {
+        static $urutan = [self::TEPAT => 0, self::MIRIP => 1, self::SEBAGIAN => 2];
+
+        return [$urutan[$a['cocok']], -$a['skor']] <=> [$urutan[$b['cocok']], -$b['skor']]
+            ?: strnatcmp($a['nama'] ?? '', $b['nama'] ?? '')
+            ?: $a['id'] <=> $b['id'];
     }
 }

@@ -2,7 +2,7 @@
 // SEBELUM dikirim ke server, jadi kasir tidak pernah menunggu internet.
 
 const DB_NAME = 'kasirhp';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2: tambah store 'absen'
 
 let dbp = null;
 
@@ -36,6 +36,12 @@ export function openDb() {
         s.createIndex('status', 'status');
         s.createIndex('sold_at', 'sold_at');
         s.createIndex('day', 'day');
+      }
+      // Absen pegawai (menu Absen): catatan yang belum/sudah terkirim.
+      if (!db.objectStoreNames.contains('absen')) {
+        const a = db.createObjectStore('absen', { keyPath: 'client_uuid' });
+        a.createIndex('status', 'status');
+        a.createIndex('day', 'day');
       }
     };
     r.onsuccess = () => resolve(r.result);

@@ -422,3 +422,14 @@ body.scanning #app, body.scanning .overlay, body.scanning #toast { display: none
 .scan-bottom > * + * { margin-left: 12px; }
 .si-row > * + *, .si-pad-btns > * + * { margin-left: 8px; }
 .sheet-head > * + * { margin-left: 8px; }
+
+/* ---- Absen (menu Absen, HP pribadi pegawai) ---- */
+.absen-card { text-align: center; padding: 18px 14px; }
+.absen-hello { font-size: 18px; }
+.absen-status { margin: 14px 0; font-size: 16px; }
+.absen-main { min-height: 120px; font-size: 26px; font-weight: 700; border-radius: 18px; margin-bottom: 12px; }
+.absen-main:disabled { opacity: 0.6; }
+.btn-istirahat { background: #d97706; border-color: #d97706; color: #fff; }
+.btn-istirahat:active { background: #b45309; }
+.absen-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.absen-row:last-child { border-bottom: 0; }

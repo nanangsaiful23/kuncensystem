@@ -85,6 +85,7 @@ class PurchaseEfficiencyController extends Controller
         }
 
         @set_time_limit(300);
+        \App\Services\BatasWaktuDatabase::longgarkan(240);   // pencatatan bulanan memang berat
         $mulai = microtime(true);
         $hasil = CatatanStokBulanan::catat($period);
 

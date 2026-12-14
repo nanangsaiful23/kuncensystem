@@ -10,6 +10,8 @@ import * as db from './db.js';
 import { bus } from './bus.js';
 import { loadCatalog, loadMembers, findByCode } from './catalog.js';
 import { mergeServerSale } from './edits.js';
+import { hasMenu } from './menu.js';
+import { send as sendAbsen, pullToday as pullAbsenToday, absenInfo, refreshPending as refreshAbsen } from './absen.js';
 
 export const SLOW_MS = 2000; // ping lebih lama dari ini = "Lambat"
 export const MAX_AGE_DAYS = 7; // server menolak transaksi lebih lama dari ini
@@ -185,13 +187,15 @@ async function doSync({ catalog = 'auto' } = {}) {
       await refreshCounts();
     }
 
-    if (catalog === 'force' || catalog === 'full' || Date.now() - (db.kv('cancelAt') || 0) > CANCEL_EVERY_MS) {
+    // Perangkat tanpa menu Kasir (mis. HP pribadi untuk absen) tidak mengunduh data toko.
+    if (!hasMenu('kasir')) catalog = 'skip';
+    if (catalog !== 'skip' && (catalog === 'force' || catalog === 'full' || Date.now() - (db.kv('cancelAt') || 0) > CANCEL_EVERY_MS)) {
       result.removed += (await pullCancelled()).length;
       result.edited += (await pullEdited()).length;
       result.contacted = true;
     }
 
-    if (catalog !== 'none') {
+    if (catalog !== 'none' && catalog !== 'skip') {
       const due = Date.now() - (db.kv('catalogAt') || 0) > CATALOG_EVERY_MS;
       if (catalog === 'force' || catalog === 'full' || due) {
         await pullData(catalog === 'full');
@@ -342,10 +346,25 @@ export async function pullData(full = false, onProgress = () => {}) {
 let started = false;
 let timer = null;
 
+const ABSEN_PULL_EVERY_MS = 2 * 60 * 1000;
+
 async function tick() {
   const r = await ping();
   if (!r.ok) return;
+  if (hasMenu('absen')) {
+    await refreshAbsen();
+    if (absenInfo.pending > 0) sendAbsen();
+    if (Date.now() - (db.kv('absenPullAt') || 0) > ABSEN_PULL_EVERY_MS) {
+      await db.setKv('absenPullAt', Date.now());
+      pullAbsenToday();
+    }
+  }
   await refreshCounts();
+  if (!hasMenu('kasir')) {
+    // Transaksi yang tertinggal sebelum menu Kasir dimatikan tetap dikirim.
+    if (syncInfo.pending > 0) syncNow({ catalog: 'none' });
+    return;
+  }
   const catalogDue = Date.now() - (db.kv('catalogAt') || 0) > CATALOG_EVERY_MS;
   const cancelDue = Date.now() - (db.kv('cancelAt') || 0) > CANCEL_EVERY_MS;
   if (syncInfo.pending > 0 || catalogDue || cancelDue) syncNow({ catalog: 'auto' });

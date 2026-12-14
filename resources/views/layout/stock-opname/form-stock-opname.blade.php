@@ -481,11 +481,16 @@
           }
 
         function ajaxFunction()
-        {   
+        {
+            // pencarian masih berjalan: Enter berulang tidak menambah request berat ke server
+            if (window._cariJalan) return;
+            window._cariJalan = true;
+   
             $('#modal_search').modal('show');   
 
               $.ajax({
                 url: "{!! url($role . '/good/searchByKeyword/') !!}/" + $("#search_good").val(),
+                complete: function(){ window._cariJalan = false; },
                 success: function(result){
                     htmlResult = '';
 

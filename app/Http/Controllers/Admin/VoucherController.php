@@ -23,7 +23,7 @@ class VoucherController extends Controller
         [$default['type'], $default['color'], $default['data']] = alert();
 
         $default['page_name'] = 'Daftar Voucher';
-        $default['page'] = 'Voucher';
+        $default['page'] = 'voucher';
         $default['section'] = 'all';
 
         [$vouchers, $used] = $this->indexVoucherBase($pagination);
@@ -36,7 +36,7 @@ class VoucherController extends Controller
         [$default['type'], $default['color'], $default['data']] = alert();
 
         $default['page_name'] = 'Tambah Voucher';
-        $default['page'] = 'Voucher';
+        $default['page'] = 'voucher';
         $default['section'] = 'create';
 
         return view('admin.layout.page', compact('default'));
@@ -61,7 +61,7 @@ class VoucherController extends Controller
         [$default['type'], $default['color'], $default['data']] = alert();
 
         $default['page_name'] = 'Detail Voucher';
-        $default['page'] = 'Voucher';
+        $default['page'] = 'voucher';
         $default['section'] = 'detail';
 
         [$voucher, $usedTotal, $usedNominal, $recent] = $this->detailVoucherBase($voucher_id);
@@ -74,7 +74,7 @@ class VoucherController extends Controller
         [$default['type'], $default['color'], $default['data']] = alert();
 
         $default['page_name'] = 'Ubah Voucher';
-        $default['page'] = 'Voucher';
+        $default['page'] = 'voucher';
         $default['section'] = 'edit';
 
         $voucher = Voucher::findOrFail($voucher_id);

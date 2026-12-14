@@ -174,34 +174,60 @@ trait GoodControllerBase
         return $good;
     }
 
+    /**
+     * Pencarian halaman Daftar Barang, form Transfer dan form Stock Opname.
+     *
+     * Dulu tanpa batas dan ±13 query per barang (getLastBuy dipanggil sampai
+     * 3x, base_unit 2x, distributor, merek, jenis...): kata pendek = ribuan
+     * barang = puluhan ribu query, request melewati 30 detik, proses PHP
+     * menumpuk dan server hosting 503. Sekarang maksimal 100 barang,
+     * relasi dimuat sekaligus, dan tiap data per barang diambil sekali.
+     */
     public function searchByKeywordGoodBase($query)
     {
-        // $query = '%' . $query . '%';
-        $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->denganStokToko()
-                     // ->whereRaw("goods.code like ? OR goods.name like ? OR types.name like ? ", ['%'. $query . '%', '%'. $query . '%', '%'. $query . '%'])
-                     ->where('goods.code', 'like', '%'. $query . '%')
-                     ->orWhere('goods.name', 'like', '%'. $query . '%')
-                     ->orWhere('types.name', 'like', '%'. $query . '%')
-                     ->where('goods.deleted_at', '=', null)
-                     ->orderBy('goods.name')
-                     ->with(['category', 'good_units.hargaPerToko'])
-                     // ->with('brand')
-                     ->get();
+        $goods = $this->goodsByPencarian($query, ['category', 'brand', 'type', 'good_units.unit']);
+
+        // Satuan dasar diambil dari good_units yang sudah dimuat (tanpa query lagi).
+        foreach ($goods as $good) {
+            $base = $good->base_unit_id ? $good->good_units->firstWhere('id', $good->base_unit_id) : null;
+            $good->prefetchedBaseUnit = $base ?: $good->base_unit();
+        }
+
+        $distributors = Distributor::whereIntegerInRaw('id', $goods->pluck('last_distributor_id')->filter()->unique()->values()->all())
+                                   ->get()->keyBy('id');
+        $lainnya = null;
 
         $outflows = \App\Services\StockOutflow::forDisplay($goods);
 
+        // Pembelian terakhir: 1 query per barang, nota & distributornya dimuat sekaligus.
+        $last_buys = [];
+        foreach ($goods as $good)
+            $last_buys[$good->id] = $good->getLastBuy();
+        (new \Illuminate\Database\Eloquent\Collection(array_values(array_filter($last_buys))))
+            ->load('good_loading.distributor');
+
         foreach($goods as $good)
         {
-            $good->outflow_text = \App\Services\StockOutflow::summary($outflows[$good->id] ?? [], $good->base_unit()->unit->code);
+            $base_unit = $good->prefetchedBaseUnit;
+            $last_buy  = $last_buys[$good->id];
+
+            if ($good->last_distributor_id != null)
+                $distributor = $distributors[$good->last_distributor_id] ?? null;
+            elseif ($last_buy != null)
+                $distributor = $last_buy->good_loading->distributor ?? null;
+            else
+                $distributor = $lainnya ??= Distributor::where('name', 'Lainnya')->first();
+            $distributor_name = $distributor->name ?? '-';
+
+            $good->outflow_text = \App\Services\StockOutflow::summary($outflows[$good->id] ?? [], $base_unit->unit->code);
             $good->last_loading_date = displayDate($good->last_loading);
             $good->last_transaction_date = displayDate($good->last_transaction);
             $good->brand_name = $good->brand == null ? "" : $good->brand->name;
-            $good->last_loading = $good->getLastBuy() == null ? $good->getDistributor()->name : $good->getDistributor()->name . ' (' . $good->getLastBuy()->good_loading->note . ')';
+            $good->last_loading = $last_buy == null ? $distributor_name : $distributor_name . ' (' . optional($last_buy->good_loading)->note . ')';
             $good->stock = $good->last_stock;
             $good->transaction = $good->total_transaction;
             $good->loading = $good->total_loading;
-            $good->unit = $good->base_unit()->unit->code;
+            $good->unit = $base_unit->unit->code;
             $good->good_type = $good->getType();
             $good->short_name = $good->name;
             $good->name = $good->getFullName();
@@ -220,24 +246,79 @@ trait GoodControllerBase
         return $goods;
     }
 
+    /**
+     * Pencarian ringan untuk form loading: hanya id, nama lengkap, barcode.
+     * searchByKeyword (halaman Daftar Barang) mengambil SEMUA barang yang cocok
+     * dan ±15 query per barang (stok keluar, distributor, beli terakhir, satuan):
+     * kata pendek seperti "a" = ribuan barang = ratusan ribu query, dan tiap jeda
+     * mengetik memicu satu pencarian lagi -> proses server penuh.
+     * Di sini: tiap kata harus cocok (nama / barcode / jenis), maksimal 50 hasil,
+     * 1 query + 1 query jenis.
+     */
+    public function searchForLoadingGoodBase($query)
+    {
+        $words = array_values(array_filter(preg_split('/\s+/', trim((string) $query))));
+        if (!count($words))
+            return [];
+
+        $q = Good::leftjoin('types', 'goods.type_id', 'types.id')
+                 ->select('goods.id', 'goods.name', 'goods.code', 'goods.type_id');
+        foreach ($words as $word)
+        {
+            $like = '%' . addcslashes($word, '%_\\') . '%';
+            $q->where(function ($w) use ($like) {
+                $w->where('goods.code', 'like', $like)
+                  ->orWhere('goods.name', 'like', $like)
+                  ->orWhere('types.name', 'like', $like);
+            });
+        }
+
+        return $q->with('type')
+                 ->orderByRaw('goods.code = ? desc', [trim((string) $query)])   // barcode persis di atas
+                 ->orderBy('goods.name')
+                 ->limit(50)
+                 ->get()
+                 ->map(fn ($good) => [
+                     'id'   => $good->id,
+                     'name' => $good->getFullName(),
+                     'code' => $good->code,
+                 ])
+                 ->values();
+    }
+
+    /**
+     * Barang hasil PencarianBarang (sama dengan halaman Cari Barang): tiap kata
+     * dicari di jenis/nama/merek dengan urutan bebas ("wajan sp" menemukan jenis
+     * Wajan bernama "SP 14"), barcode persis di atas, lalu urut nama alami
+     * (SP 14, 16, 26). Barang discontinue tetap ikut seperti pencarian lama.
+     */
+    private function goodsByPencarian($query, array $with)
+    {
+        $ids = array_column(
+            app(\App\Services\PencarianBarang::class)->cari((string) $query, 100, true, true)['barang'],
+            'id'
+        );
+        if (!$ids)
+            return new \Illuminate\Database\Eloquent\Collection();
+
+        $urutan = array_flip($ids);
+
+        // Stok (last_stock, last_loading, ...) dan harga satuan mengikuti toko aktif.
+        return Good::denganStokToko()
+                   ->whereIntegerInRaw('goods.id', $ids)
+                   ->with(array_merge($with, ['good_units.hargaPerToko']))
+                   ->get()
+                   ->sortBy(fn ($good) => $urutan[$good->id])
+                   ->values();
+    }
+
     public function searchByKeywordGoodUnitGoodBase($query)
     {
         // Dibatasi dan relasinya dimuat sekaligus: sebelumnya kata umum (mis. "air")
         // mengambil semua barang yang cocok lalu menjalankan query tambahan per
         // barang dan per satuan (ratusan-ribuan query) dan mengirim JSON besar
         // lewat internet toko yang lambat.
-        $like  = '%' . $query . '%';
-        $goods = Good::leftjoin('types', 'goods.type_id', 'types.id')
-                     ->denganStokToko()
-                     ->where(function ($q) use ($like) {
-                         $q->where('goods.code', 'like', $like)
-                           ->orWhere('goods.name', 'like', $like)
-                           ->orWhere('types.name', 'like', $like);
-                     })
-                     ->with(['type', 'good_units.unit', 'good_units.hargaPerToko'])
-                     ->orderBy('goods.name')
-                     ->limit(100)
-                     ->get();
+        $goods = $this->goodsByPencarian($query, ['type', 'good_units.unit']);
 
         $units = [];
         foreach($goods as $good)
@@ -919,12 +1000,6 @@ trait GoodControllerBase
                                   ->groupBy('good_units.id')
                                   ->take($limit)
                                   ->get();
-
-        return $goods;
-    }
-
-    public function resumeGoodBase($sort, $order, $pagination)
-    {
 
         return $goods;
     }

@@ -54,6 +54,7 @@ Route::prefix('chatbot')->group(function () {
 | Kasir HP (APK Android), lihat docs/rancangan-kasir-hp-tahap1.md.
 | Semua endpoint kecuali /pair butuh header "Authorization: Bearer <token perangkat>".
 */
+use App\Http\Controllers\Api\Pos\AttendanceController as PosAttendanceController;
 use App\Http\Controllers\Api\Pos\CatalogController as PosCatalogController;
 use App\Http\Controllers\Api\Pos\DeviceController as PosDeviceController;
 use App\Http\Controllers\Api\Pos\TransactionSyncController as PosTransactionSyncController;
@@ -70,5 +71,9 @@ Route::prefix('pos/v1')->group(function () {
         Route::post('transactions', [PosTransactionSyncController::class, 'store']);
         Route::get('transactions/cancelled', [PosTransactionSyncController::class, 'cancelled']);
         Route::get('transactions/changed', [PosTransactionSyncController::class, 'changed']);
+
+        // Absen pegawai dari HP pribadi (menu Absen; pegawai = pemilik HP).
+        Route::post('attendance', [PosAttendanceController::class, 'store'])->middleware(['pos.menu:absen', 'throttle:30,1']);
+        Route::get('attendance/today', [PosAttendanceController::class, 'today'])->middleware('pos.menu:absen');
     });
 });

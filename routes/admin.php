@@ -125,11 +125,11 @@ Route::group(['prefix' => 'good'], function () {
 	Route::post('/printBarcode', 'GoodController@printBarcode')->name('print-barcode');
 	Route::get('/printBarcode/loadings', 'GoodController@barcodeLoadings');
 	Route::get('/printBarcode/loading/{good_loading_id}', 'GoodController@barcodeLoadingItems')->whereNumber('good_loading_id');
-    Route::get('/resume/{sort}/{order}/{pagination}', 'GoodController@resume');
     Route::get('/searchByBarcode/{barcode}', 'GoodController@searchByBarcode');
     Route::get('/searchById/{good_id}', 'GoodController@searchById');
     Route::get('/searchByGoodUnit/{good_unit_id}', 'GoodController@searchByGoodUnit');
 	Route::get('/searchByKeyword/{query}', 'GoodController@searchByKeyword');
+	Route::get('/searchForLoading/{query}', 'GoodController@searchForLoading');
 	Route::get('/searchByKeywordGoodUnit/{query}', 'GoodController@searchByKeywordGoodUnit');
 	Route::get('/wholesalePrice', 'GoodController@wholesalePrice');
 	Route::get('/transfer', 'GoodController@transfer');
@@ -276,6 +276,9 @@ Route::group(['prefix' => 'penataan-kategori'], function () {
 	Route::post('/terapkan', 'PenataanKategoriController@terapkan')->name('penataan-kategori.terapkan')
 		->withoutMiddleware(\App\Http\Middleware\AtomicRequest::class);
 	Route::post('/pulihkan', 'PenataanKategoriController@pulihkan')->name('penataan-kategori.pulihkan');
+	// Kategori barang ikut kategori induk jenisnya (backup harian dibuat dulu)
+	Route::post('/samakan-kategori', 'PenataanKategoriController@samakanKategori')->name('penataan-kategori.samakan-kategori')
+		->withoutMiddleware(\App\Http\Middleware\AtomicRequest::class);
 	// Petakan jenis dengan klik (tanpa CSV); backup harian dibuat otomatis
 	Route::get('/klik', 'PenataanKategoriController@klik')->name('penataan-kategori.klik');
 	Route::post('/klik', 'PenataanKategoriController@simpanKlik')->name('penataan-kategori.klik.simpan')
@@ -314,6 +317,12 @@ Route::post('stok-toko/isi', 'StokTokoController@isi')->name('stok-toko.isi');
 // Harga Toko (superadmin): salin harga NTN (toko 1) ke toko lain.
 Route::get('harga-toko', 'HargaTokoController@index')->name('harga-toko.index');
 Route::post('harga-toko/salin', 'HargaTokoController@salin')->name('harga-toko.salin');
+// Absensi pegawai (superadmin): rekap kerja & istirahat, koreksi, lokasi toko.
+Route::get('absensi', 'AbsensiController@index')->name('absensi.index');
+Route::post('absensi/catatan', 'AbsensiController@storeLog')->name('absensi.log.store');
+Route::post('absensi/catatan/{log}/hapus', 'AbsensiController@destroyLog')->name('absensi.log.destroy');
+Route::post('absensi/lokasi', 'AbsensiController@storePlace')->name('absensi.place.store');
+Route::post('absensi/lokasi/{place}/hapus', 'AbsensiController@destroyPlace')->name('absensi.place.destroy');
 
 Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::get('/', 'StockInspectionController@index')->name('sidak.index');

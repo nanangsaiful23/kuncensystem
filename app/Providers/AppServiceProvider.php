@@ -26,5 +26,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Indeks pencarian barang dibuang saat nama barang/jenis/merek/kategori berubah.
         \App\Services\PencarianBarang::pantauPerubahan();
+
+        // Batas waktu query & tunggu kunci tabel tiap koneksi web (cegah 503 karena proses menumpuk).
+        \Illuminate\Support\Facades\Event::listen(
+            \Illuminate\Database\Events\ConnectionEstablished::class,
+            fn ($event) => \App\Services\BatasWaktuDatabase::pasang($event->connection)
+        );
     }
 }

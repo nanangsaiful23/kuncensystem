@@ -9,6 +9,7 @@ import { restoreDraft } from '../cart.js';
 import { conn } from '../sync.js';
 import { connBadgeHtml } from '../status.js';
 import { bus } from '../bus.js';
+import { hasMenu } from '../menu.js';
 
 const MAX_FAIL = 5;
 const LOCK_SECONDS = 60;
@@ -166,6 +167,7 @@ export function lockView(root) {
         <div id="list" class="cashier-list"></div>
         <button type="button" class="btn btn-block" data-a="add">+ Tambah kasir / lupa PIN (perlu internet)</button>
       </div>
+      ${hasMenu('absen') ? '<button type="button" class="btn btn-block big" data-a="absen">🕒 Absen</button>' : ''}
     </div>
   </div>`;
 
@@ -184,6 +186,7 @@ export function lockView(root) {
     const a = e.target.closest('[data-a]');
     if (a && a.dataset.a === 'add') return go('addCashier', { canCancel: true });
     if (a && a.dataset.a === 'settings') return go('pengaturan');
+    if (a && a.dataset.a === 'absen') return go('absen');
     const c = e.target.closest('.cashier');
     if (c) openPin(Number(c.dataset.id));
   });

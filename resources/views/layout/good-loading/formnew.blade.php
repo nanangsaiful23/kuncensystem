@@ -17,7 +17,7 @@
         <div class="sg">
             <label for="all_search">Cari Barang</label>
             <div class="iw">
-                <input type="text" id="all_search" autocomplete="off" placeholder="Scan barcode atau ketik nama barang..."
+                <input type="text" id="all_search" autocomplete="off" placeholder="Scan barcode, atau ketik nama barang lalu Enter..."
                        oninput="onSearchInput()" onkeydown="onSearchKeydown(event)">
                 <span class="si" onclick="focusSearch()" title="Fokus ke pencarian (F2)"><i class="fa fa-barcode"></i></span>
             </div>
@@ -484,10 +484,17 @@ function deleteGroup(anyRowIdx) {
    - Jumlah barang yang baru ditambahkan = 0, harus diisi manual (menghindari salah loading).
    ═══════════════════════════════════════════════════════════════════════ */
 var URL_BARCODE = "{!! url($role.'/good/searchByBarcode/') !!}/";
-var URL_KEYWORD = "{!! url($role.'/good/searchByKeyword/') !!}/";
+var URL_KEYWORD = "{!! url($role.'/good/searchForLoading/') !!}/";   /* ringan: id, nama, barcode, maks. 50 */
 var URL_BYID    = "{!! url($role.'/good/searchById/') !!}/";
 
-var sr = { timer:null, seq:0, items:[], active:-1, open:false, query:'', adding:false, queue:[] };
+var sr = { timer:null, seq:0, items:[], active:-1, open:false, query:'', adding:false, queue:[], xhr:null };
+
+/* satu pencarian saja yang berjalan: pencarian lama dibatalkan saat mengetik lagi */
+function searchAjax(url, handlers){
+    if (sr.xhr && sr.xhr.readyState !== 4) sr.xhr.abort();
+    sr.xhr = $.ajax($.extend({ url:url }, handlers));
+    return sr.xhr;
+}
 
 function focusSearch(){ $('#all_search').focus().select(); }
 function isBarcodeLike(v){ return /^\d{6,}$/.test(v); }
@@ -501,16 +508,21 @@ function notify(msg, type){
 function onSearchInput(){
     clearTimeout(sr.timer);
     var v = $.trim($('#all_search').val());
-    if (!v) { sr.seq++; closeResults(); return; }
-    sr.timer = setTimeout(function(){ runSearch(v, false); }, isBarcodeLike(v) ? 150 : 300);
+    sr.seq++; if (sr.xhr) sr.xhr.abort();
+    if (!v || isBarcodeLike(v)) { closeResults(); return; }    /* barcode: tunggu Enter dari scanner */
+    /* Pencarian ke server HANYA saat Enter (atau panah bawah), bukan tiap huruf */
+    showPanel();
+    sr.items = []; sr.active = -1; sr.query = '';
+    $('#sr-info').text('');
+    $('#sr-list').html('<div class="sr-state">Tekan Enter untuk mencari "' + esc(v) + '"</div>');
+    updateSrFoot();
 }
 
 function runSearch(v, viaEnter){
     clearTimeout(sr.timer);
     var seq = ++sr.seq;
     if (isBarcodeLike(v)) {
-        $.ajax({
-            url: URL_BARCODE + encodeURIComponent(v),
+        searchAjax(URL_BARCODE + encodeURIComponent(v), {
             success: function(r){
                 if (seq !== sr.seq) return;
                 if (r && r.good && r.good.id) addGoods([String(r.good.id)], { focusQty:false });
@@ -527,8 +539,7 @@ function keywordSearch(v, seq, viaEnter){
     showPanel();
     $('#sr-info').text('');
     $('#sr-list').html('<div class="sr-state"><i class="fa fa-spinner fa-spin"></i> Mencari...</div>');
-    $.ajax({
-        url: URL_KEYWORD + encodeURIComponent(v),
+    searchAjax(URL_KEYWORD + encodeURIComponent(v), {
         success: function(res){ if (seq === sr.seq) renderResults(res.goods || [], v, viaEnter); },
         error: function(){
             if (seq !== sr.seq) return;
@@ -578,7 +589,7 @@ function paintResults(){
            + '</div>';
     }
     $('#sr-list').html(h).scrollTop(scroll);
-    $('#sr-info').text(sr.items.length + ' hasil');
+    $('#sr-info').text(sr.items.length >= 50 ? '50+ hasil, ketik lebih spesifik' : sr.items.length + ' hasil');
     updateSrFoot();
 
     var el = $('#sr-list .sr-item.active')[0];
@@ -672,6 +683,12 @@ function onSearchKeydown(e){
                 else focusFirstRow();             // kosong -> turun ke tabel
             }
         } else if (k === 27) { $('#all_search').val(''); }
+        return;
+    }
+
+    if (k === 40 && !sr.items.length && val && !sr.adding) {   // panel petunjuk: panah bawah = cari
+        e.preventDefault();
+        if (!e.repeat) runSearch(val, false);
         return;
     }
 
@@ -867,6 +884,19 @@ function handleTableKey(e, t, type, idx){
 
     if (e.repeat && (k === 13 || (k >= 37 && k <= 40))) { e.preventDefault(); return; }         // tombol ditahan: 1 langkah saja
 
+    if (k === 13 && type === 'quantity' && isBarcodeLike($.trim(t.value))) {
+        /* barcode ter-scan saat kursor masih di kolom Jumlah: jangan jadi qty jutaan,
+           kembalikan jumlah lama dan cari barcodenya */
+        e.preventDefault(); e.stopPropagation();
+        var code = $.trim(t.value);
+        t.value = (t._prev !== undefined) ? t._prev : 0;
+        editPrice(idx);
+        notify('Barcode ' + code + ' ter-scan di kolom Jumlah: dipindah ke kolom cari.', 'warning');
+        $('#all_search').val(code).focus();
+        runSearch(code, true);
+        return;
+    }
+
     if (k === 13) { e.preventDefault(); e.stopPropagation(); moveFlow(idx, type, e.shiftKey ? -1 : 1); return; }
 
     if (t.tagName === 'SELECT') return;                                                         // panah di dropdown = pilih opsi
@@ -919,6 +949,7 @@ $(document).ready(function(){
     $(document).on('focus', '#table-transaction input.fc', function(){
         if (/^exp-/.test(this.id)) return;
         var el = this;
+        el._prev = el.value;      /* untuk dikembalikan kalau barcode ter-scan ke kolom Jumlah */
         el._sel = true;
         el.select();
         setTimeout(function(){ el.select(); }, 0);
@@ -1255,6 +1286,24 @@ function addNewGood(){
     });
 }
 
+/* baris dengan jumlah >= 10.000: hampir pasti salah ketik / barcode ter-scan */
+var QTY_WARN = 10000;
+function bigQtyRows(){
+    var out=[];
+    $('#table-transaction tr').each(function(){
+        var m=/^row-data-(\d+)$/.exec(this.id);
+        if(!m) return;
+        var idx=parseInt(m[1],10), gid=row_group[idx];
+        if(!gid) return;
+        var q=numParse($('#quantity-'+idx).val())||0;
+        if(q>=QTY_WARN){
+            var unit=$.trim($('#unit-'+idx+' option:selected').text());
+            out.push('- '+group_map[gid].name+(unit?' ('+unit+')':'')+': '+numFmt(q));
+        }
+    });
+    return out;
+}
+
 /* ═══════ SUBMIT ═════════════════════════════════════════════════════════ */
 function submitForm(){
     var ok=true;
@@ -1266,6 +1315,10 @@ function submitForm(){
     if(ok && $('#discount').length){
         var disc=numParse($('#discount').val())||0, tot=numParse($('#total_item_price').val())||0;
         if(disc<0 || (disc>0 && disc>=tot)){ ok=false; alert('Potongan nota harus lebih kecil dari jumlah harga barang (Rp '+numFmt(tot)+')'); $('#discount').focus(); }
+    }
+    if(ok && !window._submitting){
+        var big=bigQtyRows();
+        if(big.length && !confirm('Jumlah sangat besar (mungkin barcode ter-scan ke kolom Jumlah):\n\n'+big.join('\n')+'\n\nTetap simpan?')) ok=false;
     }
     if(ok && !window._submitting && !confirmPrices(loadingPriceChecks())) ok=false;
     if(ok){
