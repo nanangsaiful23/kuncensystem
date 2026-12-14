@@ -60,6 +60,7 @@ trait TabelMultiToko
             '2026_12_14_000001_add_store_changed_at_to_pos_devices.php',
             '2026_12_15_000001_multi_toko_tahap_3e.php',
             '2026_12_16_000001_multi_toko_tahap_3f.php',
+            '2026_12_17_000001_transfer_stok_antar_toko.php',
         ] as $file) {
             (require database_path('migrations/' . $file))->up();
         }

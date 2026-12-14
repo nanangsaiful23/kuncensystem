@@ -81,7 +81,7 @@ Unik `(store_id, account_id)`. Akun yang sama (misal Kas di Tangan) punya saldo 
 
 Migrasi `2026_12_15_000001_multi_toko_tahap_3e.php` (baris toko 1 diisi dari kolom lama). Kolom lama `distributors.total_*` tetap diisi angka toko 1 sampai tahap 3f.
 
-### `stock_transfers` (pengganti fitur transfer lama, tahap 4, belum dibuat)
+### `stock_transfers` (pengganti fitur transfer lama, tahap 4, **dibuat 15 Des** dengan bentuk sedikit berbeda: lihat migrasi `2026_12_17_000001` dan rencana-multi-toko.md "Tahap 4 selesai")
 | kolom | tipe | catatan |
 |---|---|---|
 | id | bigint | |

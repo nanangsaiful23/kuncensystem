@@ -132,8 +132,8 @@ Route::group(['prefix' => 'good'], function () {
 	Route::get('/searchForLoading/{query}', 'GoodController@searchForLoading');
 	Route::get('/searchByKeywordGoodUnit/{query}', 'GoodController@searchByKeywordGoodUnit');
 	Route::get('/wholesalePrice', 'GoodController@wholesalePrice');
-	Route::get('/transfer', 'GoodController@transfer');
-	Route::post('/transfer', 'GoodController@storeTransfer')->name('good.transfer');
+	// Fitur "Transfer Barang" lama (tidak pernah jalan) diganti Transfer Stok (multi-toko tahap 4).
+	Route::redirect('/transfer', '/admin/transfer-stok');
 	Route::get('/changeNameImport', 'GoodController@changeName');
 	Route::post('/changeNameImport', 'GoodController@changeNameImport')->name('good.changeNameImport');
 	Route::get('/zeroStock/{main_category_id}/{category_id}/{location}/{distributor_id}/{stock}', 'GoodController@zeroStock');
@@ -317,6 +317,15 @@ Route::post('stok-toko/isi', 'StokTokoController@isi')->name('stok-toko.isi');
 // Harga Toko (superadmin): salin harga NTN (toko 1) ke toko lain.
 Route::get('harga-toko', 'HargaTokoController@index')->name('harga-toko.index');
 Route::post('harga-toko/salin', 'HargaTokoController@salin')->name('harga-toko.salin');
+
+// Transfer Stok antar toko (multi-toko tahap 4): kirim dari toko asal, terima di toko tujuan.
+Route::get('transfer-stok', 'TransferStokController@index')->name('transfer-stok.index');
+Route::get('transfer-stok/kirim', 'TransferStokController@create')->name('transfer-stok.create');
+Route::post('transfer-stok/kirim', 'TransferStokController@store')->name('transfer-stok.store');
+Route::post('transfer-stok/wakil', 'TransferStokController@wakil')->name('transfer-stok.wakil');
+Route::get('transfer-stok/{id}', 'TransferStokController@show')->name('transfer-stok.show')->whereNumber('id');
+Route::post('transfer-stok/{id}/terima', 'TransferStokController@terima')->name('transfer-stok.terima')->whereNumber('id');
+Route::post('transfer-stok/{id}/batal', 'TransferStokController@batal')->name('transfer-stok.batal')->whereNumber('id');
 // Absensi pegawai (superadmin): rekap kerja & istirahat, koreksi, lokasi toko.
 Route::get('absensi', 'AbsensiController@index')->name('absensi.index');
 Route::post('absensi/catatan', 'AbsensiController@storeLog')->name('absensi.log.store');

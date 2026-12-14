@@ -59,13 +59,13 @@ Satuan dikonversi lewat isi per satuan; satuan yang tidak jelas tidak dicocokkan
    d. ~~API Kasir HP/PC: katalog dan transaksi mengikuti toko perangkat~~ (selesai 14 Des, termasuk login kasir per toko dan katalog penuh saat toko perangkat diganti).
    e. ~~Laporan, jurnal, Tutup Kasir, stok opname, sidak, retur, piutang disaring per toko~~ (selesai 15 Des, lihat "Langkah berikutnya").
    f. ~~Hapus kolom lama dan nilai bawaan `store_id = 1`~~ (selesai 15 Des, lihat "Langkah berikutnya"; harga `good_units` dan `accounts.balance` masih ditunda).
-3. **Transfer stok antar toko** di DB yang sama (pengganti fitur lama).
+3. ~~**Transfer stok antar toko** di DB yang sama (pengganti fitur lama)~~ (selesai 15 Des, "Tahap 4 selesai" di Langkah berikutnya).
 4. **Alat pencocokan barang**: baca DB jadigrosir (diimpor ke DB lokal terpisah), hasilkan daftar cocok otomatis / usulan / tidak cocok, halaman admin untuk setuju/tolak usulan.
 5. **Alat pemindahan**: dari hasil pencocokan, tulis stok awal toko 2 (satu loading "Stok awal dari Jadigrosir"), salin harga NTN ke toko 2, gabungkan member, bawa sisa piutang sebagai saldo awal piutang toko 2, buat akun kasir/perangkat toko 2. Setiap baris yang dipindah dicatat di tabel log pemindahan (lihat "Cara memastikan pemindahan benar").
    Ditambah halaman **saldo awal akun per toko** (`account_balances`) untuk diisi sendiri oleh pemilik.
 6. **Uji penuh dan uji beban** di lokal.
 7. **Gladi** dengan ekspor asli kedua toko, dicatat lamanya tiap langkah.
-8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → migrasi multi-toko (`2026_12_07_000001`, `2026_12_14_000001`, `2026_12_15_000001`, lalu `2026_12_16_000001`) → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
+8. **Hari H** (±2–4 jam setelah toko tutup): antrean Kasir HP/PC kosong → ekspor kedua DB → impor ke hosting baru → migrasi multi-toko (`2026_12_07_000001`, `2026_12_14_000001`, `2026_12_15_000001`, `2026_12_16_000001`, lalu `2026_12_17_000001`) → jalankan pemindahan → admin cek usulan nama mirip → baca laporan pemeriksaan → isi saldo awal akun toko 2 → pairing ulang perangkat Kasir HP/PC kedua toko ke alamat baru → satu transaksi uji per toko.
 
 Perkiraan total sebelum gladi: 2–4 minggu.
 
@@ -235,4 +235,21 @@ Prinsipnya: tidak ada yang dipindah diam-diam. Semua bisa dilihat sebelum, dicek
   - **Masih ditunda:**
     - `good_units.buy_price / selling_price / clearance_normal_price`: harga toko 1, yang masih dibaca langsung oleh kasir dan loading. Dikerjakan sesudah uji kecepatan kasir & loading toko 1. Ingat perangkap `SkemaCekObral::hargaObralAda()`.
     - `accounts.balance`: dikerjakan bersama halaman saldo awal per toko (tahap 5).
+- **Tahap 4 selesai (15 Des): transfer stok antar toko.** Menu Barang > **Transfer Stok** (`/admin/transfer-stok`, hak akses `barang.transfer`, bawaan supervisor ke atas; tampil kalau toko aktif lebih dari satu). Menggantikan "Transfer Barang" lama yang berhenti di `dd()`; `/admin/good/transfer` sekarang dialihkan ke menu baru.
+  - **Alur (keputusan user): kirim lalu terima.** Toko asal memilih toko tujuan dan barang (scan barcode / cari nama, pilih satuan). Begitu disimpan, stok asal berkurang. Stok tujuan baru bertambah setelah toko tujuan membuka transfer itu dan menekan **Terima**. Admin semua toko harus memilih toko tujuan di header dulu.
+  - **Jumlah datang beda:** penerima mengubah kolom Diterima. Transaksi dan jurnal toko asal ikut disamakan dengan jumlah datang. Barang yang tidak datang dianggap tidak jadi dikirim (stoknya kembali ke toko asal). Kalau benar-benar hilang, selisihnya akan muncul di stok opname toko asal. Jumlah kiriman semula tetap tersimpan di `stock_transfer_details.quantity_sent`.
+  - **Pembukuan = kebiasaan lama (Utang Dagang), keputusan user.** Data NTN menunjukkan kiriman antar toko selama ini dicatat sebagai loading kredit 2101 dari distributor "Toko Kuncen" dan transaksi internal 2101 ("hutang dagang <distributor>"). Transfer memakai pola yang sama:
+    - toko asal: transaksi internal type `2101` + jurnal `hutang dagang <distributor toko tujuan>` D 2101 / K 1141 (Detail Distributor > pembayaran internal);
+    - toko tujuan: loading `type = transfer`, `payment = 2101`, distributor = toko asal, jurnal `good_loading` D 1141 / K 2101 (Detail Distributor > utang dagang).
+    - Nilainya harga beli toko asal. Kalau laporan kedua toko digabung, 2101-nya saling hapus.
+  - **Distributor wakil toko:** `stores.distributor_id`. Kosong = otomatis distributor "Toko <nama>" (dibuat saat transfer pertama). Superadmin bisa memilih distributor lain di bawah daftar transfer.
+    - **Toko Kuncen = Jadigrosir** (info user 15 Des). Migrasi `2026_12_17_000001` otomatis mengisi wakil Jadigrosir (code JG) dengan distributor "Toko Kuncen" kalau ada, jadi utang dagang NTN ↔ Toko Kuncen yang lama menyambung di pembukuan NTN. NTN memakai "Toko NTN" (otomatis).
+    - Riwayat pembukuan Jadigrosir lama diarsip, jadi sisa utang Jadigrosir ke NTN di server lama tidak ikut terbawa ke toko 2. Kalau perlu, sisa itu dimasukkan lewat saldo awal akun toko 2 (tahap 6).
+  - **Harga (keputusan user: harga beli harus sama):** saat diterima, harga beli satuan itu di toko tujuan disamakan dengan toko asal. Stok lama toko tujuan dinilai ulang dengan aturan loading (naik: D 1141 / K 5215; turun: D 5215 / K 1141), dan perubahan dicatat di riwayat harga toko tujuan. Harga jual toko tujuan tidak diubah. Kalau toko tujuan masih "mengikuti NTN", harganya sudah sama, jadi tidak ada yang ditulis.
+  - **Batal:** hanya dari toko asal selama belum diterima. Transaksi dan jurnalnya dihapus, stok kembali, status `batal`.
+  - **Kunci:** transaksi dan loading hasil transfer tidak bisa diubah, dihapus, atau dibatalkan dari menu Transaksi/Loading (`TransferStok::tolakTransaksi/tolakLoading`, dipanggil dari `StockOpnameService::tolak*` yang sudah ada di semua jalur edit/hapus).
+  - Kode: `App\Services\TransferStok`, model `StockTransfer` / `StockTransferDetail`, `Admin\TransferStokController`, view `admin/transfer-stok/*`. Migrasi `2026_12_17_000001_transfer_stok_antar_toko.php` (aman diulang, punya `down()`), sudah dijalankan di DB lokal `kuncen_multitoko`.
+  - Tes: `TransferStokTest.php` (9 tes, termasuk alur lewat halaman admin). Seluruh suite: 352 tes, 3 gagal yang memang sudah gagal sebelumnya (PenataanKategori ×2, ChatbotPencarian cari barang).
+  - **Deploy:** jalankan migrasi `--path` di atas. Kalau server memakai cache config (`bootstrap/cache/config.php`), jalankan `php artisan config:clear` supaya menu `barang.transfer` dikenal.
+  - **Belum:** transfer dari Kasir HP/PC atau halaman kasir (hanya admin); cetak surat jalan.
 - Menunggu ekspor SQL database NTN dan jadigrosir dari phpMyAdmin (disiapkan user). Jangan login ke halaman admin produksi.

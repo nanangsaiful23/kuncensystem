@@ -312,19 +312,26 @@ class StockOpnameService
             && optional(Distributor::find($loading->distributor_id))->name === self::DISTRIBUTOR;
     }
 
-    /** Tolak edit/hapus transaksi hasil stock opname. */
+    /**
+     * Tolak edit/hapus transaksi hasil stock opname. Transaksi hasil Transfer
+     * Stok juga ditolak di sini (semua tempat edit/hapus sudah memanggil ini).
+     */
     public static function tolakTransaksi($transactionId): void
     {
         if (self::transaksiDariOpname(Transaction::find($transactionId))) {
             throw ValidationException::withMessages(['stock_opname' => str_replace(':apa', 'Transaksi', self::PESAN_TERKUNCI)]);
         }
+
+        TransferStok::tolakTransaksi($transactionId);
     }
 
-    /** Tolak edit/hapus loading hasil stock opname. */
+    /** Tolak edit/hapus loading hasil stock opname (dan hasil Transfer Stok). */
     public static function tolakLoading($goodLoadingId): void
     {
         if (self::loadingDariOpname(GoodLoading::find($goodLoadingId))) {
             throw ValidationException::withMessages(['stock_opname' => str_replace(':apa', 'Loading', self::PESAN_TERKUNCI)]);
         }
+
+        TransferStok::tolakLoading($goodLoadingId);
     }
 }

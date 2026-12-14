@@ -119,6 +119,11 @@ return [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Ganti Nama Barang',
                 'bawaan' => $supervisor, 'paths' => ['good/changeNameImport'],
             ],
+            'barang.transfer' => [
+                'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Transfer Stok Antar Toko',
+                'bawaan' => $supervisor, 'paths' => ['transfer-stok', 'transfer-stok/*', 'good/transfer'],
+                'catatan' => 'kirim barang ke toko lain dan terima kiriman dari toko lain',
+            ],
             'sidak' => [
                 'grup' => 'Barang', 'label' => 'Sidak Stok Toko',
                 'bawaan' => $supervisor, 'paths' => ['sidak-stok', 'sidak-stok/*'],

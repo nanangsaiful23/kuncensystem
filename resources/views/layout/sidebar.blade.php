@@ -61,8 +61,11 @@
             @if(canMenu('barang.daftar'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) != 'printDisplay' && Request::segment(3) != 'printBarcode' && Request::segment(3) != 'labelTest' && Request::segment(3) != 'zeroStock' && Request::segment(3) != 'exp' && Request::segment(3) != 'transfer' && Request::segment(3) != 'wholesalePrice' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/all/all/all/goods.id/desc/20') }}"><i class="fa fa-circle-o"></i> Daftar Barang</a></li>
             @endif
-            @if(isSupervisor())
-              <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'transfer'  ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/transfer') }}"><i class="fa fa-circle-o"></i> Transfer Barang</a></li>
+            @if($role == 'admin' && canMenu('barang.transfer') && \App\Models\Store::aktif()->count() > 1)
+              @php $transferMenunggu = \App\Models\StockTransfer::menungguDiterima(); @endphp
+              <li class="{{ Request::is('admin/transfer-stok*') ? 'active' : '' }}"><a href="{{ route('admin.transfer-stok.index') }}"><i class="fa fa-circle-o"></i> Transfer Stok
+                @if($transferMenunggu)<span class="pull-right-container"><span class="label label-warning pull-right" title="Kiriman menunggu diterima">{{ $transferMenunggu }}</span></span>@endif
+              </a></li>
             @endif
             @if(canMenu('barang.expired'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'exp' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/exp') }}"><i class="fa fa-circle-o"></i> Daftar Barang Expired</a></li>
