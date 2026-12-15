@@ -11,6 +11,9 @@ use App\Exports\ZeroStockExport;
 use App\Http\Controllers\Base\GoodControllerBase;
 
 use App\Models\Good;
+use App\Services\SemuaToko;
+use App\Services\TokoAktif;
+use Illuminate\Support\Facades\DB;
 
 class GoodController extends Controller
 {
@@ -33,7 +36,14 @@ class GoodController extends Controller
 
         $goods = $this->indexGoodBase($category_id, $type_id, $distributor_id, $sort, $order, $pagination);
 
-        return view('admin.layout.page', compact('default', 'goods', 'category_id', 'type_id', 'distributor_id', 'sort', 'order', 'pagination'));
+        // Admin semua toko: stok & harga semua toko tampil berdampingan.
+        $semua = null;
+        if (SemuaToko::tampil()) {
+            $ids   = $goods->pluck('id'); // paginator meneruskan pluck ke koleksinya
+            $semua = ['stok' => SemuaToko::stok($ids), 'harga' => SemuaToko::harga($ids)];
+        }
+
+        return view('admin.layout.page', compact('default', 'goods', 'category_id', 'type_id', 'distributor_id', 'sort', 'order', 'pagination', 'semua'));
     }
 
     public function searchByBarcode($barcode)
@@ -127,7 +137,13 @@ class GoodController extends Controller
 
         $good = Good::find($good_id);
 
-        return view('admin.layout.page', compact('default', 'good'));
+        // Admin semua toko: tabel stok & harga di tiap toko.
+        $semua = null;
+        if ($good && SemuaToko::tampil()) {
+            $semua = ['stok' => SemuaToko::stok([$good->id])[$good->id] ?? [], 'harga' => SemuaToko::harga([$good->id])];
+        }
+
+        return view('admin.layout.page', compact('default', 'good', 'semua'));
     }
 
     public function loading($good_id, $start_date, $end_date, $pagination)
@@ -278,16 +294,62 @@ class GoodController extends Controller
 
         $good = Good::find($good_id);
 
-        return view('admin.layout.page', compact('default', 'good'));
+        // Admin semua toko: harga baru bisa disimpan untuk beberapa toko sekaligus.
+        // Toko yang harganya sekarang sama dengan toko aktif dicentang dari awal.
+        $semua = null;
+        if ($good && SemuaToko::tampil()) {
+            $harga = SemuaToko::harga([$good->id]);
+            $sama  = [];
+            foreach (SemuaToko::toko() as $toko) {
+                $sama[(int) $toko->id] = collect($harga)->every(fn ($perToko) => ! collect(SemuaToko::bedaDari($perToko, tokoAktif()))
+                    ->contains(fn ($b) => (int) $b['toko']->id === (int) $toko->id));
+            }
+            $semua = ['harga' => $harga, 'sama' => $sama];
+        }
+
+        return view('admin.layout.page', compact('default', 'good', 'semua'));
     }
 
     public function updatePrice($good_id, Request $request)
     {
+        if ($request->boolean('semua_toko') && SemuaToko::tampil()) {
+            return $this->updatePriceSemuaToko($good_id, $request);
+        }
+
         $good = $this->updatePriceGoodBase('admin', \Auth::user()->id, $good_id, $request);
 
         session(['alert' => 'edit', 'data' => 'Harga barang']);
 
         return redirect('/admin/good/' . $good->id . '/detail');
+    }
+
+    /**
+     * Simpan harga baru yang sama untuk toko-toko yang dicentang. Tiap toko
+     * dijalankan sebagai toko aktif (TokoAktif::pakai), jadi riwayat harga,
+     * jurnal laba/penyusutan harga beli (dari stok toko itu), dan harganya
+     * milik toko itu, persis seperti mengubah harga dari toko itu sendiri.
+     */
+    private function updatePriceSemuaToko($good_id, Request $request)
+    {
+        $valid = SemuaToko::toko()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $request->validate([
+            'toko_ids'   => ['required', 'array', 'min:1'],
+            'toko_ids.*' => ['integer', \Illuminate\Validation\Rule::in($valid)],
+        ], ['toko_ids.required' => 'Pilih minimal satu toko untuk harga baru.']);
+
+        $tokoIds = array_values(array_unique(array_map('intval', $request->input('toko_ids'))));
+        $adminId = \Auth::user()->id;
+
+        DB::transaction(function () use ($tokoIds, $good_id, $request, $adminId) {
+            foreach ($tokoIds as $id) {
+                TokoAktif::pakai($id, fn () => $this->updatePriceGoodBase('admin', $adminId, $good_id, $request));
+            }
+        });
+
+        $nama = SemuaToko::toko()->whereIn('id', $tokoIds)->pluck('name')->implode(', ');
+        session(['alert' => 'edit', 'data' => 'Harga barang di ' . $nama]);
+
+        return redirect('/admin/good/' . $good_id . '/detail');
     }
 
     public function deletePrice($good_id, $good_unit_id)

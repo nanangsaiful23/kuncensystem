@@ -114,6 +114,9 @@
                         </div>
                     </div>
                 </div>
+                @if(!empty($semua))
+                    @include('layout.good.detail-semua-toko')
+                @endif
                     <div class="col-sm-12" style="margin-top: 10px">
                       <a href="{{ url($role . '/good/' . $good->id . '/edit') }}" class="btn btn-info btn-flat col-sm-3" target="_blank()">Ubah Data Barang</a>
                       <a href="{{ url($role . '/good/' . $good->id . '/transaction/2018-01-01/' . date('Y-m-d') . '/10') }}" class="btn btn-flat col-sm-3" target="_blank()">Lihat Riwayat Penjualan Barang</a>

@@ -279,7 +279,7 @@
         </li>
       @endif
       @php
-        $kunciLaporanToko = ['laporan.pemilik', 'laporan.penjualan', 'laporan.perputaran', 'laporan.reorder', 'laporan.efisiensi_belanja', 'laporan.sering_hilang'];
+        $kunciLaporanToko = ['laporan.pemilik', 'laporan.perbandingan_toko', 'laporan.penjualan', 'laporan.perputaran', 'laporan.reorder', 'laporan.efisiensi_belanja', 'laporan.sering_hilang'];
         $adaLaporanToko = collect($kunciLaporanToko)->contains(fn ($k) => canMenu($k));
         $adaLaporan = $adaLaporanToko || collect(['Laporan Financial', 'Akun', 'Grafik Penjualan'])->contains(fn ($i) => canInduk($i));
       @endphp
@@ -287,7 +287,7 @@
         <li class="header">LAPORAN</li>
       @endif
       @if($adaLaporanToko)
-        <li class="treeview {{ Request::is('admin/reports/owner*', 'admin/reports/sales*', 'admin/reports/movement*', 'admin/reports/reorder*', 'admin/reports/purchase-efficiency*', 'admin/reports/lost-goods*') ? 'active' : '' }}">
+        <li class="treeview {{ Request::is('admin/reports/owner*', 'admin/reports/perbandingan-toko*', 'admin/reports/sales*', 'admin/reports/movement*', 'admin/reports/reorder*', 'admin/reports/purchase-efficiency*', 'admin/reports/lost-goods*') ? 'active' : '' }}">
           <a href="#">
             <i class="fa fa-dashboard"></i><span> Laporan Toko</span>
             <span class="pull-right-container">
@@ -297,6 +297,9 @@
           <ul class="treeview-menu">
           @if(canMenu('laporan.pemilik'))
               <li class="{{ Request::is('admin/reports/owner*') ? 'active' : '' }}"><a href="{{ route('admin.reports.owner') }}"><i class="fa fa-dashboard"></i> Ringkasan Pemilik</a></li>
+          @endif
+          @if(canMenu('laporan.perbandingan_toko') && \App\Services\SemuaToko::tampil())
+              <li class="{{ Request::is('admin/reports/perbandingan-toko*') ? 'active' : '' }}"><a href="{{ route('admin.reports.perbandingan-toko') }}"><i class="fa fa-columns"></i> Perbandingan Toko</a></li>
           @endif
           @if(canMenu('laporan.penjualan'))
               <li class="{{ Request::is('admin/reports/sales*') ? 'active' : '' }}"><a href="{{ route('admin.reports.sales') }}"><i class="fa fa-shopping-cart"></i> Laporan Penjualan</a></li>

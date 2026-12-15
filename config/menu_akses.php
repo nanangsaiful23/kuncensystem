@@ -278,6 +278,11 @@ return [
                 'grup' => 'Laporan', 'label' => 'Ringkasan Pemilik',
                 'bawaan' => $superadmin, 'paths' => ['reports/owner', 'reports/owner/*'],
             ],
+            'laporan.perbandingan_toko' => [
+                'grup' => 'Laporan', 'label' => 'Perbandingan Toko',
+                'catatan' => 'penjualan, laba, kas, belanja, dan stok semua toko berdampingan; hanya untuk akun admin semua toko',
+                'bawaan' => $superadmin, 'paths' => ['reports/perbandingan-toko', 'reports/perbandingan-toko/*'],
+            ],
             'laporan.penjualan' => [
                 'grup' => 'Laporan', 'label' => 'Laporan Penjualan',
                 'bawaan' => $superadmin, 'paths' => ['reports/sales', 'reports/sales/*'],

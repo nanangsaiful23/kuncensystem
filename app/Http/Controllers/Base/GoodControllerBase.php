@@ -243,7 +243,41 @@ trait GoodControllerBase
             }
         }
 
+        $this->tambahDataSemuaToko($goods);
+
         return $goods;
+    }
+
+    /**
+     * Admin semua toko: tambahkan stok tiap toko (stok_semua_toko) dan harga toko
+     * lain yang beda (good_units[].harga_toko) ke hasil pencarian JSON.
+     */
+    private function tambahDataSemuaToko($goods): void
+    {
+        if (! \App\Services\SemuaToko::tampil() || count($goods) === 0) {
+            return;
+        }
+
+        $ids   = collect($goods)->pluck('id');
+        $stok  = \App\Services\SemuaToko::stok($ids);
+        $harga = \App\Services\SemuaToko::harga($ids);
+        $beli  = canMenu('info.laba');
+        $aktif = tokoAktif();
+        $toko  = fn ($t) => ['kode' => $t->code ?: $t->name, 'nama' => $t->name, 'warna' => $t->warna()];
+
+        foreach ($goods as $good) {
+            $good->stok_semua_toko = \App\Services\SemuaToko::toko()->map(fn ($t) => $toko($t) + [
+                'stok'  => (float) ($stok[$good->id][$t->id]->last_stock ?? 0),
+                'aktif' => (int) $t->id === $aktif,
+            ])->values()->all();
+
+            foreach ($good->good_units as $unit) {
+                $unit->harga_toko = collect(\App\Services\SemuaToko::bedaDari($harga[$unit->id] ?? [], $aktif))
+                    ->filter(fn ($b) => $beli || $b['beda_jual'])
+                    ->map(fn ($b) => $toko($b['toko']) + ['jual' => showRupiah($b['jual']), 'beli' => $beli ? showRupiah($b['beli']) : null])
+                    ->values()->all();
+            }
+        }
     }
 
     /**

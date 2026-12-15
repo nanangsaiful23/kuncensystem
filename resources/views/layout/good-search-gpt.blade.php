@@ -607,6 +607,9 @@
                     <span class="price-unit">{{ $unit->unit->name }}</span>
                     <span class="price-val">{{ showRupiah($unit->selling_price) }}</span>
                   </div>
+                  @if(!empty($semua))
+                    @include('layout.good.harga-semua-toko', ['harga' => $semua['harga'][$unit->id] ?? [], 'beli' => false])
+                  @endif
                 @else
                   {{ $unit }}
                 @endif
@@ -657,6 +660,9 @@
               </span>
               <div class="stock-bar"><div class="stock-fill {{ $cls }}" style="width:{{ $pct }}%"></div></div>
             </div>
+            @if(!empty($semua))
+              @include('layout.good.stok-semua-toko', ['stok' => $semua['stok'][$good->id] ?? [], 'satuan' => $waPcs->unit->code ?? null])
+            @endif
           </div>
         </div>
         <?php $i++ ?>

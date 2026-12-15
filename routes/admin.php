@@ -19,6 +19,7 @@ Route::post('reconciliation/{id}/recheck', 'ReconciliationController@recheck')->
 Route::post('reconciliation/{id}/sync-stock', 'ReconciliationController@syncStock')->name('reconciliation.sync-stock')->whereNumber('id');
 Route::get('/reports/sales', 'SalesReportController@index')->name('reports.sales');
 Route::get('/reports/owner', 'OwnerSummaryController@index')->name('reports.owner');
+Route::get('/reports/perbandingan-toko', 'PerbandinganTokoController@index')->name('reports.perbandingan-toko');
 Route::get('/reports/movement', 'GoodMovementController@index')->name('reports.movement');
 Route::get('/reports/reorder', 'ReorderController@index')->name('reports.reorder');
 Route::get('/reports/reorder/export', 'ReorderController@export')->name('reports.reorder.export');

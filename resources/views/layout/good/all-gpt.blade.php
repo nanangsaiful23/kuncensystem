@@ -795,6 +795,14 @@
           </div>
         </div>
 
+        @if(!empty($semua))
+          {{-- Admin semua toko: stok & harga semua toko di tiap barang, tanpa pindah toko --}}
+          @include('layout.good.semua-toko-css')
+          <div style="font-size:12.5px;color:#555;margin:0 0 8px;">
+            Stok di semua toko tampil di bawah stok
+            <b>{{ \App\Services\TokoAktif::nama() }}</b> (toko aktif, berbingkai). Harga toko lain hanya tampil kalau beda.
+          </div>
+        @endif
         <!-- PRODUCT LIST -->
         <div class="product-list" id="productList">
 
@@ -839,11 +847,17 @@
                 </div>
                 {{-- T (total keluar) dirinci per penyebab --}}
                 @include('layout.good.outflow', ['row' => $outflows[$good->id] ?? [], 'unit' => $good->base_unit()->unit->code])
+                @if(!empty($semua))
+                  @include('layout.good.stok-semua-toko', ['stok' => $semua['stok'][$good->id] ?? []])
+                @endif
               </div>
               <div class="price-col">
                 <!-- <div class="price-label">HARGA JUAL</div> -->
                 @foreach($good->good_units as $unit)
                   <div class="price-sell">{{ showRupiah($unit->selling_price) . ' / ' . $unit->unit->name }}</div>
+                  @if(!empty($semua))
+                    @include('layout.good.harga-semua-toko', ['harga' => $semua['harga'][$unit->id] ?? [], 'beli' => canMenu('info.laba')])
+                  @endif
                   @if(canMenu('info.laba'))
                     <div class="price-buy">Beli: {{ showRupiah($unit->buy_price) }}</div>
                     <div class="profit-badge">
@@ -995,10 +1009,11 @@
             else
               htmlResult += 'in';
             
-            htmlResult += '">' + r[i].stock + '</div><div class="stock-unit">' + r[i].unit + '</div><div class="stock-breakdown"><a href=\"' + window.location.origin + "/" + role + "/good/" + r[i].id + "/loading/2023-01-01/" + "{{ date('Y-m-d') }}" + "/10\" target=\"_blank()\"><span class=\"stock-pill\" data-tip=\"Loading\">L: " + r[i].loading + '</span></a><a href=\"' + window.location.origin + "/" + role + "/good/" + r[i].id + "/transaction/2023-01-01/" + "{{ date('Y-m-d') }}" + "/10\" target=\"_blank()\"><span class=\"stock-pill\" data-tip=\"Transaksi\">T: " + r[i].transaction + '</span></a></div><div style="font-size:12px;line-height:1.5;margin-top:4px;">' + (r[i].outflow_text || '') + '</div></div><div class="price-col">';
+            htmlResult += '">' + r[i].stock + '</div><div class="stock-unit">' + r[i].unit + '</div><div class="stock-breakdown"><a href=\"' + window.location.origin + "/" + role + "/good/" + r[i].id + "/loading/2023-01-01/" + "{{ date('Y-m-d') }}" + "/10\" target=\"_blank()\"><span class=\"stock-pill\" data-tip=\"Loading\">L: " + r[i].loading + '</span></a><a href=\"' + window.location.origin + "/" + role + "/good/" + r[i].id + "/transaction/2023-01-01/" + "{{ date('Y-m-d') }}" + "/10\" target=\"_blank()\"><span class=\"stock-pill\" data-tip=\"Transaksi\">T: " + r[i].transaction + '</span></a></div><div style="font-size:12px;line-height:1.5;margin-top:4px;">' + (r[i].outflow_text || '') + '</div>' + chipStokToko(r[i]) + '</div><div class="price-col">';
 
             for (var j = 0; j < r[i].good_units.length; j++) {
               htmlResult += '<div class="price-sell">' + r[i].good_units[j].price + " /" + r[i].good_units[j].unit_name + '</div>';
+              htmlResult += hargaTokoLain(r[i].good_units[j]);
 
               if(username == 'admin')
               {
@@ -1049,6 +1064,34 @@
           console.log('error');
       }
     });
+  }
+
+  // Admin semua toko: stok tiap toko & harga toko lain yang beda (dari stok_semua_toko / harga_toko di JSON).
+  function escTeks(t)
+  {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+  }
+
+  function chipStokToko(g)
+  {
+    if (!g.stok_semua_toko || !g.stok_semua_toko.length) return '';
+    var h = '<div class="stok-semua-toko" title="Stok di semua toko">';
+    for (var k = 0; k < g.stok_semua_toko.length; k++) {
+      var t = g.stok_semua_toko[k];
+      h += '<span class="sst-chip' + (t.aktif ? ' aktif' : '') + (t.stok < 0 ? ' minus' : (t.stok == 0 ? ' habis' : '')) + '" style="--sst: ' + escTeks(t.warna) + '" title="Stok di ' + escTeks(t.nama) + '"><i></i>' + escTeks(t.kode) + ' <b>' + t.stok + '</b></span>';
+    }
+    return h + '</div>';
+  }
+
+  function hargaTokoLain(u)
+  {
+    if (!u.harga_toko || !u.harga_toko.length) return '';
+    var h = '';
+    for (var k = 0; k < u.harga_toko.length; k++) {
+      var t = u.harga_toko[k];
+      h += '<div class="sst-harga" style="--sst: ' + escTeks(t.warna) + '" title="Harga di ' + escTeks(t.nama) + '"><i></i>' + escTeks(t.kode) + ': ' + escTeks(t.jual) + (t.beli ? ' &middot; beli ' + escTeks(t.beli) : '') + '</div>';
+    }
+    return h;
   }
 
   function advanceSearch(key_sort = null)

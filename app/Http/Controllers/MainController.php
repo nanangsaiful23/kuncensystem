@@ -37,7 +37,14 @@ class MainController extends Controller
                   ->values()
             : collect();
 
-        return view('layout.good-search-gpt', compact('default', 'goods', 'query', 'cocok', 'kataDiabaikan'));
+        // Admin semua toko yang sedang login: stok & harga semua toko di tiap barang.
+        $semua = null;
+        if (\App\Services\SemuaToko::tampil() && $goods->isNotEmpty()) {
+            $ids   = $goods->pluck('id');
+            $semua = ['stok' => \App\Services\SemuaToko::stok($ids), 'harga' => \App\Services\SemuaToko::harga($ids)];
+        }
+
+        return view('layout.good-search-gpt', compact('default', 'goods', 'query', 'cocok', 'kataDiabaikan', 'semua'));
     }
 
     public function getImage($directory, $url)
