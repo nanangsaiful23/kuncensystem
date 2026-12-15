@@ -23,6 +23,17 @@ class RedirectIfNotAdmin
 	    if (!Auth::guard($guard)->check()) {
 	        return redirect('admin/login');
 	    }
+
+	    // Akun yang dinonaktifkan saat masih login langsung keluar di halaman berikutnya.
+	    $admin = Auth::guard($guard)->user();
+	    if ($admin instanceof \App\Admin && ! $admin->bolehLogin()) {
+	        Auth::guard($guard)->logout();
+	        $request->session()->invalidate();
+	        $request->session()->regenerateToken();
+
+	        return redirect('admin/login')->withErrors(['email' => \App\Admin::PESAN_NONAKTIF]);
+	    }
+
 	    $agent = new \Detection\MobileDetect();
 	    $agent->setUserAgent((string) $request->userAgent());
 

@@ -307,8 +307,11 @@ Route::post('pegawai', 'PegawaiController@store')->name('pegawai.store');
 Route::post('pegawai/{pegawai}/ubah', 'PegawaiController@update')->name('pegawai.update');
 Route::post('pegawai/{pegawai}/aktif', 'PegawaiController@toggle')->name('pegawai.toggle');
 
-// Akun Admin (superadmin): toko tiap akun admin (kosong = semua toko).
+// Akun Admin (superadmin): buat & ubah akun admin, toko tiap akun (kosong = semua toko).
 Route::get('akun-admin', 'AkunAdminController@index')->name('akun-admin.index');
+Route::post('akun-admin', 'AkunAdminController@store')->name('akun-admin.store');
+Route::post('akun-admin/{admin}/ubah', 'AkunAdminController@ubah')->name('akun-admin.ubah');
+Route::post('akun-admin/{admin}/aktif', 'AkunAdminController@toggle')->name('akun-admin.toggle');
 Route::post('akun-admin/{admin}/toko', 'AkunAdminController@update')->name('akun-admin.update');
 
 // Stok Toko (superadmin): isi awal baris stok (good_stocks) per toko.

@@ -12,6 +12,16 @@ class Admin extends Authenticatable
 
     use Notifiable;
 
+    /** Ditambahkan ke password sebelum di-hash dan saat login (lihat Admin\Auth\LoginController). */
+    public const PASSWORD_SUFFIX = '<4d[M!n}';
+
+    /** Role akun admin yang bisa dipilih di Pengaturan > Akun Admin. */
+    public const ROLES = [
+        'superadmin' => 'Superadmin (owner)',
+        'supervisor' => 'Supervisor',
+        'admin'      => 'Admin',
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -36,6 +46,15 @@ class Admin extends Authenticatable
      * @param  string  $token
      * @return void
      */
+    /** Pesan untuk akun yang dinonaktifkan di Pengaturan > Akun Admin. */
+    public const PESAN_NONAKTIF = 'Akun ini dinonaktifkan. Hubungi owner untuk mengaktifkannya lagi.';
+
+    /** Akun nonaktif tidak bisa login; superadmin selalu bisa (agar tidak terkunci semua). */
+    public function bolehLogin(): bool
+    {
+        return (bool) $this->is_active || $this->role === 'superadmin';
+    }
+
     public function sendPasswordResetNotification($token)
     {
         $this->notify(new AdminResetPassword($token));

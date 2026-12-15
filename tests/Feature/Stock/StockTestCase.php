@@ -167,7 +167,7 @@ abstract class StockTestCase extends TestCase
 
     protected function admin(string $role = 'admin'): Admin
     {
-        $id = DB::table('admins')->insertGetId(['name' => 'Admin Test', 'email' => 'admin_test_' . uniqid(), 'password' => 'x', 'role' => $role]);
+        $id = DB::table('admins')->insertGetId(['name' => 'Admin Test', 'email' => 'admin_test_' . uniqid(), 'password' => 'x', 'role' => $role, 'is_active' => 1]);
 
         return Admin::find($id);
     }

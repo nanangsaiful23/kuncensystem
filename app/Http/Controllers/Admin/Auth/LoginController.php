@@ -23,7 +23,7 @@ class LoginController extends Controller
     |
     */
 
-    use AuthenticatesUsers;
+    use AuthenticatesUsers { attemptLogin as protected attemptLoginBawaan; }
 
     /**
      * Where to redirect users after login / registration.
@@ -76,10 +76,25 @@ class LoginController extends Controller
         return redirect($this->redirectAfterLogout);
     }
 
+    /**
+     * Akun nonaktif ditolak. Pesannya hanya muncul bila password benar,
+     * supaya tidak membocorkan akun mana yang ada.
+     */
+    protected function attemptLogin(Request $request)
+    {
+        $admin = \App\Admin::where('email', (string) $request->input('email'))->first();
+        if ($admin && ! $admin->bolehLogin()
+            && \Illuminate\Support\Facades\Hash::check((string) $request->input('password') . \App\Admin::PASSWORD_SUFFIX, $admin->password)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['email' => \App\Admin::PESAN_NONAKTIF]);
+        }
+
+        return $this->attemptLoginBawaan($request);
+    }
+
     protected function credentials(Request $request)
     {
         $data = $request->only('email', 'password');
-        $data['password'] = $data['password'] . '<4d[M!n}';
+        $data['password'] = $data['password'] . \App\Admin::PASSWORD_SUFFIX;
         
         return $data;
     }

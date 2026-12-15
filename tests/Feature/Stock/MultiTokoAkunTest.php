@@ -171,4 +171,104 @@ class MultiTokoAkunTest extends StockTestCase
             ->assertSessionHasNoErrors();
         $this->assertNull($spv->fresh()->store_id);
     }
+
+    public function test_superadmin_membuat_dan_mengubah_akun_admin(): void
+    {
+        $super = $this->admin('superadmin');
+        $spv   = $this->admin('supervisor');
+        $login = 'spv_jg_' . uniqid();
+
+        // Supervisor tidak boleh membuat akun.
+        $this->actingAs($spv, 'admin')->post('/admin/akun-admin', [
+            'name' => 'X', 'email' => 'x_' . uniqid(), 'role' => 'admin', 'password' => 'rahasia1',
+        ])->assertForbidden();
+
+        $this->actingAs($super, 'admin')->get('/admin/akun-admin')->assertOk()->assertSee('Buat akun admin');
+
+        // Akun baru wajib password.
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin', [
+            '_akun' => 'baru', 'name' => 'SPV Jadigrosir', 'email' => $login, 'role' => 'supervisor', 'store_id' => 2,
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin', [
+            '_akun' => 'baru', 'name' => 'SPV Jadigrosir', 'email' => $login, 'role' => 'supervisor', 'store_id' => 2, 'password' => 'rahasia1',
+        ])->assertSessionHasNoErrors()->assertSessionHas('akun_admin_ok');
+
+        $baru = \App\Admin::where('email', $login)->firstOrFail();
+        $this->assertSame('supervisor', $baru->role);
+        $this->assertSame(2, (int) $baru->store_id);
+        $this->assertSame(1, (int) $baru->is_active);
+
+        // Login yang sama tidak boleh dipakai dua kali.
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin', [
+            'name' => 'Dobel', 'email' => $login, 'role' => 'admin', 'password' => 'rahasia1',
+        ])->assertSessionHasErrors('email');
+
+        // Akun baru bisa login dengan password itu.
+        Auth::guard('admin')->logout();
+        $this->post('/admin/login', ['email' => $login, 'password' => 'rahasia1']);
+        $this->assertSame($baru->id, Auth::guard('admin')->id());
+        Auth::guard('admin')->logout();
+
+        // Ubah tanpa password: password lama tetap.
+        $hashLama = $baru->password;
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin/' . $baru->id . '/ubah', [
+            'name' => 'Supervisor JG', 'email' => $login, 'role' => 'admin', 'store_id' => '',
+        ])->assertSessionHasNoErrors();
+        $baru->refresh();
+        $this->assertSame('Supervisor JG', $baru->name);
+        $this->assertSame('admin', $baru->role);
+        $this->assertNull($baru->store_id);
+        $this->assertSame($hashLama, $baru->password);
+
+        // Superadmin tidak bisa menurunkan role-nya sendiri.
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin/' . $super->id . '/ubah', [
+            'name' => 'Owner', 'email' => $super->email, 'role' => 'supervisor',
+        ])->assertSessionHasErrors('role');
+        $this->assertSame('superadmin', $super->fresh()->role);
+    }
+
+    public function test_akun_admin_nonaktif_tidak_bisa_login(): void
+    {
+        $super = $this->admin('superadmin');
+        $login = 'spv_off_' . uniqid();
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin', [
+            'name' => 'SPV Off', 'email' => $login, 'role' => 'supervisor', 'password' => 'rahasia1',
+        ])->assertSessionHasNoErrors();
+        $spv = \App\Admin::where('email', $login)->firstOrFail();
+
+        // Superadmin tidak bisa dinonaktifkan.
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin/' . $super->id . '/aktif')->assertStatus(422);
+
+        // Supervisor sedang login, lalu dinonaktifkan: halaman berikutnya keluar.
+        $this->actingAs($spv, 'admin')->get('/admin/akun-admin')->assertForbidden();
+        $this->actingAs($super, 'admin')->post('/admin/akun-admin/' . $spv->id . '/aktif')
+            ->assertSessionHas('akun_admin_ok', fn ($pesan) => str_contains($pesan, 'dinonaktifkan'));
+        $this->assertSame(0, (int) $spv->fresh()->is_active);
+
+        $this->actingAs($spv->fresh(), 'admin')->get('/admin/pegawai')
+            ->assertRedirect('admin/login')->assertSessionHasErrors('email');
+        $this->assertNull(Auth::guard('admin')->id());
+
+        // Login dengan password benar ditolak dengan pesan nonaktif.
+        $this->post('/admin/login', ['email' => $login, 'password' => 'rahasia1'])
+            ->assertSessionHasErrors(['email' => \App\Admin::PESAN_NONAKTIF]);
+        $this->assertNull(Auth::guard('admin')->id());
+
+        // Password salah: pesan biasa, tidak membocorkan status akun.
+        $this->post('/admin/login', ['email' => $login, 'password' => 'salah123'])
+            ->assertSessionHasErrors('email');
+        $this->assertNotSame(\App\Admin::PESAN_NONAKTIF, session('errors')->first('email'));
+
+        // Superadmin dengan is_active 0 tetap bisa membuka halaman.
+        DB::table('admins')->where('id', $super->id)->update(['is_active' => 0]);
+        $this->actingAs($super->fresh(), 'admin')->get('/admin/akun-admin')->assertOk();
+
+        // Diaktifkan lagi: bisa login.
+        $this->actingAs($super->fresh(), 'admin')->post('/admin/akun-admin/' . $spv->id . '/aktif')
+            ->assertSessionHas('akun_admin_ok', fn ($pesan) => str_contains($pesan, 'diaktifkan'));
+        Auth::guard('admin')->logout();
+        $this->post('/admin/login', ['email' => $login, 'password' => 'rahasia1']);
+        $this->assertSame($spv->id, Auth::guard('admin')->id());
+    }
 }

@@ -71,7 +71,7 @@ class MenuAksesTest extends TestCase
 
     private function login(?string $role): void
     {
-        $admin = new Admin(['name' => 'tes', 'email' => 'tes@example.com', 'role' => $role]);
+        $admin = new Admin(['name' => 'tes', 'email' => 'tes@example.com', 'role' => $role, 'is_active' => 1]);
         $admin->id = 1;
         $this->actingAs($admin, 'admin');
     }
