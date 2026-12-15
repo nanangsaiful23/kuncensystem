@@ -71,7 +71,7 @@
         </div>
 
         <div class="form-group">
-            {!! Form::label('balance', 'Saldo Awal', array('class' => 'col-sm-12')) !!}
+            {!! Form::label('balance', 'Saldo Awal (' . \App\Services\TokoAktif::nama() . ')', array('class' => 'col-sm-12')) !!}
             <div class="col-sm-5">
                 @if($SubmitButtonText == 'View')
                     {!! Form::text('balance', null, array('class' => 'form-control', 'readonly' => 'readonly')) !!}

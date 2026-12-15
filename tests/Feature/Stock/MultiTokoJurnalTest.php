@@ -138,6 +138,33 @@ class MultiTokoJurnalTest extends StockTestCase
         $this->assertSame(500.0, $kas()->masuk);
     }
 
+    public function test_ubah_saldo_awal_akun_di_toko_lain_masuk_neraca_toko_itu(): void
+    {
+        DB::table('accounts')->where('id', $this->acc['1111'])->update(['balance' => '1000', 'type' => 'Debet']);
+        Account::lupakanSaldoAwal();
+        $akun = DB::table('accounts')->where('id', $this->acc['1111'])->first();
+        $form = ['code' => $akun->code, 'name' => $akun->name, 'type' => 'Debet', 'group' => 'Neraca', 'activa' => 'Aktiva'];
+
+        $this->actingAs($this->admin('superadmin'), 'admin')->withSession([TokoAktif::SESSION => 2])
+            ->put('/admin/account/' . $akun->id . '/edit', $form + ['balance' => '750'])->assertRedirect();
+
+        $this->assertSame('1000', (string) DB::table('accounts')->where('id', $akun->id)->value('balance'), 'saldo awal toko 1 tetap');
+        $this->assertSame(750.0, (float) DB::table('account_balances')->where('store_id', 2)->where('account_id', $akun->id)->value('balance'));
+
+        Account::lupakanSaldoAwal();
+        $neraca = TokoAktif::pakai(2, fn () => (new FinancialReportRepository())->getMonthlyBalanceSheet((int) date('Y')));
+        $kas = collect($neraca['sections']['aktiva'])->firstWhere('kode', $akun->code);
+        $this->assertSame(750.0, (float) $kas->values[(int) date('n')]);
+
+        $this->withSession([TokoAktif::SESSION => 2])->get('/admin/account/' . $akun->id . '/edit')->assertSee('value="750"', false);
+
+        // Di toko 1 form tetap menulis kolom accounts.balance.
+        $this->withSession([TokoAktif::SESSION => 1])
+            ->put('/admin/account/' . $akun->id . '/edit', $form + ['balance' => '1200'])->assertRedirect();
+        $this->assertSame('1200', (string) DB::table('accounts')->where('id', $akun->id)->value('balance'));
+        $this->assertSame(750.0, (float) DB::table('account_balances')->where('store_id', 2)->where('account_id', $akun->id)->value('balance'));
+    }
+
     public function test_tutup_buku_dan_kunci_periode_per_toko(): void
     {
         $last = (int) date('Y') - 1;

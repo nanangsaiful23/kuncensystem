@@ -59,7 +59,7 @@ class AccountController extends Controller
         $default['page'] = 'account';
         $default['section'] = 'detail';
 
-        $account = Account::find($account_id);
+        $account = $this->tampilkanSaldoAwalToko(Account::find($account_id));
 
         return view('admin.layout.page', compact('default', 'account'));
     }
@@ -72,7 +72,7 @@ class AccountController extends Controller
         $default['page'] = 'account';
         $default['section'] = 'edit';
 
-        $account = Account::find($account_id);
+        $account = $this->tampilkanSaldoAwalToko(Account::find($account_id));
 
         return view('admin.layout.page', compact('default', 'account'));
     }
