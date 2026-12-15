@@ -125,6 +125,25 @@ class MultiTokoIdentitasTest extends StockTestCase
         $this->selesai();
     }
 
+    public function test_jurnal_dari_halaman_admin_masuk_toko_admin_walau_kasir_toko_lain_login(): void
+    {
+        $owner = $this->adminToko(null);
+        $kasir = $this->kasirToko(2);
+        [$debit, $kredit] = DB::table('accounts')->orderBy('id')->limit(2)->pluck('id')->all();
+
+        foreach ([1, 2] as $pilihan) {
+            $nama = 'Jurnal uji toko ' . $pilihan;
+            $this->actingAs($kasir, 'cashier')->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => $pilihan])
+                ->post('/admin/journal/store', [
+                    'type' => 'journal', 'journal_date' => date('Y-m-d'), 'name' => $nama,
+                    'debit_account_id' => $debit, 'credit_account_id' => $kredit, 'debit' => '1,000',
+                ])->assertSessionHasNoErrors()->assertRedirect();
+            $this->selesai();
+
+            $this->assertSame($pilihan, (int) DB::table('journals')->where('name', $nama)->value('store_id'));
+        }
+    }
+
     public function test_admin_terikat_toko_tetap_terkunci_walau_kasir_toko_lain_login(): void
     {
         $spv   = $this->adminToko(2, 'supervisor');
