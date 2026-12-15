@@ -324,6 +324,8 @@ Route::post('harga-toko/salin', 'HargaTokoController@salin')->name('harga-toko.s
 
 // Warna & Logo Toko (superadmin): warna dashboard dan logo per toko, supaya toko tidak tertukar.
 Route::get('warna-toko', 'WarnaTokoController@index')->name('warna-toko.index');
+Route::post('warna-toko/tambah', 'WarnaTokoController@tambah')->name('warna-toko.tambah');
+Route::post('warna-toko/{store}/data', 'WarnaTokoController@identitas')->name('warna-toko.identitas')->whereNumber('store');
 Route::post('warna-toko/{store}', 'WarnaTokoController@update')->name('warna-toko.update')->whereNumber('store');
 Route::post('warna-toko/{store}/logo', 'WarnaTokoController@logo')->name('warna-toko.logo')->whereNumber('store');
 Route::post('warna-toko/{store}/logo/hapus', 'WarnaTokoController@hapusLogo')->name('warna-toko.logo.hapus')->whereNumber('store');

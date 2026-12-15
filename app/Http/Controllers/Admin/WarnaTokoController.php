@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Store;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 /**
- * Pengaturan > Warna & Logo Toko (superadmin): warna dashboard dan logo tiap
+ * Pengaturan > Data Toko (superadmin): identitas toko (nama, alamat, telepon,
+ * kaki struk), tambah toko baru, serta warna dashboard dan logo tiap
  * toko, supaya admin yang berpindah toko langsung tahu sedang bekerja di toko
  * mana. Dua toko tidak boleh memakai warna yang sama. Logo disimpan di
  * public/assets/toko (tidak ikut git), jadi tidak butuh storage:link.
@@ -18,7 +20,7 @@ class WarnaTokoController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
-            abort_unless(isSuperadmin(), 403, 'Warna Toko hanya untuk superadmin.');
+            abort_unless(isSuperadmin(), 403, 'Data Toko hanya untuk superadmin.');
 
             return $next($request);
         });
@@ -35,6 +37,64 @@ class WarnaTokoController extends Controller
             'siap'    => Schema::hasColumn('stores', 'color'),
             'siapLogo' => Schema::hasColumn('stores', 'logo'),
         ]);
+    }
+
+    /** Identitas cetak toko: nama, alamat, telepon, kaki struk (lihat Store::identitas). */
+    public function identitas(Request $request, Store $store)
+    {
+        $data = $this->validasiIdentitas($request, $store);
+        $store->fill($data)->save();
+
+        return redirect()->route('admin.warna-toko.index')->with('warna_toko_ok', "Data {$store->name} disimpan.");
+    }
+
+    /**
+     * Toko baru. Harga ikut NTN sampai diatur di Harga Toko, stok mulai kosong
+     * (Stok Toko > Isi stok awal), warna = warna pilihan pertama yang belum dipakai.
+     */
+    public function tambah(Request $request)
+    {
+        $data = $this->validasiIdentitas($request, null);
+
+        $toko = new Store($data);
+        $toko->code = strtoupper(trim($request->input('code')));
+        $toko->is_active = true;
+        if (Schema::hasColumn('stores', 'color')) {
+            $dipakai = Store::orderBy('id')->get()->map(fn ($s) => $s->warna())->all();
+            $toko->color = collect(array_keys(Store::WARNA_PILIHAN))->first(fn ($w) => ! in_array($w, $dipakai, true));
+        }
+        $toko->save();
+
+        return redirect()->route('admin.warna-toko.index')->with('warna_toko_ok',
+            "Toko {$toko->name} ({$toko->code}) dibuat. Harganya ikut NTN sampai diatur di Harga Toko. Stoknya masih kosong: isi lewat Stok Toko > Isi stok awal atau Transfer Stok. Lalu buat akun kasir dan perangkat untuk toko ini.");
+    }
+
+    private function validasiIdentitas(Request $request, ?Store $store): array
+    {
+        $aturan = [
+            'name'           => ['required', 'string', 'max:100', Rule::unique('stores', 'name')->ignore($store?->id)],
+            'address'        => ['nullable', 'string', 'max:255'],
+            'phone'          => ['nullable', 'string', 'max:30'],
+            'receipt_footer' => ['nullable', 'string', 'max:255'],
+        ];
+        if (! $store) {
+            $aturan['code'] = ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9]+$/', function ($attr, $nilai, $gagal) {
+                if (Store::whereRaw('UPPER(code) = ?', [strtoupper(trim($nilai))])->exists()) {
+                    $gagal('Kode toko itu sudah dipakai.');
+                }
+            }];
+        }
+
+        $data = $request->validate($aturan, [
+            'name.required' => 'Nama toko wajib diisi.',
+            'name.unique'   => 'Nama toko itu sudah dipakai toko lain.',
+            'code.required' => 'Kode toko wajib diisi.',
+            'code.regex'    => 'Kode toko hanya huruf dan angka, tanpa spasi.',
+            'code.max'      => 'Kode toko paling panjang 10 karakter.',
+        ]);
+        unset($data['code']);
+
+        return array_map(fn ($v) => trim((string) $v) === '' ? null : trim((string) $v), $data);
     }
 
     public function update(Request $request, Store $store)

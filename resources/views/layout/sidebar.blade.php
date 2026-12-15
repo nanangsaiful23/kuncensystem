@@ -490,7 +490,7 @@
         <li class="{{ Request::is('admin/hak-akses*') ? 'active' : '' }}"><a href="{{ route('admin.menu-akses.index') }}"><i class="fa fa-lock"></i> Hak Akses Menu</a></li>
         <li class="{{ Request::is('admin/kasir-hp*') ? 'active' : '' }}"><a href="{{ route('admin.kasir-hp.index') }}"><i class="fa fa-mobile"></i> Kasir HP</a></li>
         <li class="{{ Request::is('admin/pengaturan-ai*') ? 'active' : '' }}"><a href="{{ route('admin.pengaturan-ai.index') }}"><i class="fa fa-magic"></i> Pengaturan AI</a></li>
-        <li class="{{ Request::is('admin/warna-toko*') ? 'active' : '' }}"><a href="{{ route('admin.warna-toko.index') }}"><i class="fa fa-paint-brush"></i> Warna &amp; Logo Toko</a></li>
+        <li class="{{ Request::is('admin/warna-toko*') ? 'active' : '' }}"><a href="{{ route('admin.warna-toko.index') }}"><i class="fa fa-building"></i> Data Toko</a></li>
       @endif
 
       {{-- Alat yang dipakai sekali saat migrasi / penataan awal. Disembunyikan dalam satu grup tertutup. --}}

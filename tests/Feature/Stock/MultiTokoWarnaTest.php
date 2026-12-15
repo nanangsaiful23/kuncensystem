@@ -150,4 +150,51 @@ class MultiTokoWarnaTest extends StockTestCase
         $this->assertSame(2, TokoAktif::idSesi());
         $this->assertSame([1, 2], TokoAktif::pakai(1, fn () => [TokoAktif::id(), TokoAktif::idSesi()]));
     }
+
+    public function test_data_toko_mengubah_identitas_cetak(): void
+    {
+        $super = $this->admin('superadmin');
+
+        $this->actingAs($super, 'admin')->get('/admin/warna-toko')
+            ->assertOk()->assertSee('Simpan data Jadigrosir')->assertSee('Tambah toko');
+
+        $this->actingAs($super, 'admin')->post('/admin/warna-toko/2/data', [
+            'name' => ' Jadigrosir ', 'address' => 'Jl. Kuncen 1', 'phone' => '0812', 'receipt_footer' => '  ',
+        ])->assertRedirect(route('admin.warna-toko.index'))->assertSessionHasNoErrors();
+
+        $toko = Store::find(2)->identitas();
+        $this->assertSame('Jadigrosir', $toko->nama);
+        $this->assertSame('Jl. Kuncen 1', $toko->alamat);
+        $this->assertSame('0812', $toko->telepon);
+        $this->assertNull($toko->kaki);
+        $this->assertNull(DB::table('stores')->where('id', 2)->value('receipt_footer'));
+
+        // Nama kembar ditolak, admin biasa tidak boleh.
+        $this->actingAs($super, 'admin')->post('/admin/warna-toko/2/data', ['name' => 'NTN'])->assertSessionHasErrors('name');
+        $this->actingAs($this->admin('admin'), 'admin')->post('/admin/warna-toko/2/data', ['name' => 'X'])->assertForbidden();
+    }
+
+    public function test_tambah_toko_baru(): void
+    {
+        $super = $this->admin('superadmin');
+
+        // Kode kembar (tanpa beda huruf besar/kecil) dan kode berspasi ditolak.
+        $this->actingAs($super, 'admin')->post('/admin/warna-toko/tambah', ['code' => 'jg', 'name' => 'Toko C'])->assertSessionHasErrors('code');
+        $this->actingAs($super, 'admin')->post('/admin/warna-toko/tambah', ['code' => 'T C', 'name' => 'Toko C'])->assertSessionHasErrors('code');
+        $this->assertSame(2, Store::count());
+
+        $this->actingAs($super, 'admin')->post('/admin/warna-toko/tambah', [
+            'code' => 'tc', 'name' => 'Toko C', 'address' => 'Salatiga', 'phone' => '', 'receipt_footer' => 'Terima kasih',
+        ])->assertRedirect(route('admin.warna-toko.index'))->assertSessionHasNoErrors();
+
+        $baru = Store::where('code', 'TC')->firstOrFail();
+        $this->assertTrue($baru->is_active);
+        $this->assertNull($baru->phone);
+        $this->assertSame('Terima kasih', $baru->identitas()->kaki);
+        $this->assertContains($baru->id, Store::aktif()->pluck('id')->all());
+        // Warna otomatis: pilihan pertama yang belum dipakai NTN (biru) dan Jadigrosir (hijau).
+        $this->assertSame('#EA580C', $baru->warna());
+
+        $this->actingAs($this->admin('admin'), 'admin')->post('/admin/warna-toko/tambah', ['code' => 'TD', 'name' => 'Toko D'])->assertForbidden();
+    }
 }

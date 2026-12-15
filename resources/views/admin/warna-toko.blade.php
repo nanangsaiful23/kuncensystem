@@ -1,4 +1,4 @@
-@extends('layout.user', ['role' => 'admin', 'title' => 'Warna & Logo Toko', 'default' => ['page_name' => 'Warna & Logo Toko']])
+@extends('layout.user', ['role' => 'admin', 'title' => 'Data Toko', 'default' => ['page_name' => 'Data Toko']])
 
 @section('content')
 <style>
@@ -43,11 +43,19 @@
   .wt-logo-atur form { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .wt-logo-atur input[type=file] { max-width: 230px; font-size: 13px; }
   .wt-logo-catatan { font-size: 12px; color: #777; width: 100%; margin: 0; }
+
+  .wt-data { border-bottom: 1px solid #eee; margin-bottom: 14px; padding-bottom: 12px; }
+  .wt-data .wt-baris { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 8px; }
+  .wt-data label { display: block; font-size: 12px; font-weight: 600; color: #555; margin: 0 0 2px; }
+  .wt-data .wt-lebar { grid-column: 1 / -1; }
+  .wt-data .wt-ket { font-size: 12px; color: #777; margin: 0 0 8px; }
+  @media (max-width: 600px) { .wt-data .wt-baris { grid-template-columns: 1fr; } }
 </style>
 
 <div class="content-wrapper">
 <div class="wt-wrap">
-  <h3 style="margin-top:0">Warna &amp; Logo Toko</h3>
+  <h3 style="margin-top:0">Data Toko</h3>
+  <p>Nama, alamat, telepon, dan kaki struk tiap toko dipakai di struk dan label harga. Alamat atau telepon yang kosong tidak dicetak.</p>
   <p>Tiap toko punya warna sendiri di dashboard: bar atas, nama toko di logo, label dan garis tepi sidebar. Semua akun yang sedang bekerja di toko itu (admin, supervisor, kasir web)
      melihat warna yang sama, dan saat admin berganti toko warnanya ikut berganti. Judul tab browser juga diawali kode toko, mis.
      <b>{{ $toko->first()?->code ?? 'NTN' }} · Laporan Penjualan</b>.</p>
@@ -79,6 +87,22 @@
         <b>{{ $s->name }}</b> <span class="wt-kode">{{ $s->code }}</span>
         @unless($s->is_active) <span class="wt-nonaktif">nonaktif</span> @endunless
       </div>
+
+      @php $f = 'data-' . $s->id; $o = fn ($k) => old('_form') === $f ? old($k) : $s->$k; @endphp
+      <form method="POST" action="{{ route('admin.warna-toko.identitas', $s->id) }}" class="wt-data">
+        {{ csrf_field() }}
+        <input type="hidden" name="_form" value="{{ $f }}">
+        @if((int) $s->id === \App\Services\TokoAktif::BAWAAN)
+          <p class="wt-ket">Struk dan label web {{ $s->name }} masih memakai teks lama dari pengaturan server ({{ config('app.name') }}). Alamat, telepon, dan kaki struk di sini dikirim ke Kasir HP.</p>
+        @endif
+        <div class="wt-baris">
+          <div><label for="nama-{{ $s->id }}">Nama toko</label><input id="nama-{{ $s->id }}" name="name" class="form-control input-sm" maxlength="100" required value="{{ $o('name') }}"></div>
+          <div><label for="telp-{{ $s->id }}">Telepon</label><input id="telp-{{ $s->id }}" name="phone" class="form-control input-sm" maxlength="30" value="{{ $o('phone') }}"></div>
+          <div class="wt-lebar"><label for="alamat-{{ $s->id }}">Alamat</label><input id="alamat-{{ $s->id }}" name="address" class="form-control input-sm" maxlength="255" value="{{ $o('address') }}"></div>
+          <div class="wt-lebar"><label for="kaki-{{ $s->id }}">Kaki struk <span style="font-weight:400">(baris tambahan di bawah struk, mis. "Barang yang sudah dibeli tidak dapat ditukar")</span></label><input id="kaki-{{ $s->id }}" name="receipt_footer" class="form-control input-sm" maxlength="255" value="{{ $o('receipt_footer') }}"></div>
+        </div>
+        <button class="btn btn-sm btn-primary">Simpan data {{ $s->name }}</button>
+      </form>
 
       <div class="wt-header" aria-hidden="true">
         <div class="wt-logo" id="wt-logo-{{ $s->id }}" style="color: {{ $warna }}; border-left: 5px solid {{ $warna }};"><img src="{{ $s->logoUrl() }}" alt="">{{ $s->name }}</div>
@@ -137,6 +161,26 @@
       </div>
     </div>
   @endforeach
+
+  @php $baru = old('_form') === 'tambah'; @endphp
+  <div class="wt-card" id="tambah-toko">
+    <div class="wt-judul"><b>Tambah toko</b></div>
+    <p class="wt-ket" style="font-size:13px;color:#555">Toko baru langsung bisa dipilih di header. Harganya ikut NTN sampai diatur di <a href="{{ route('admin.harga-toko.index') }}">Harga Toko</a>,
+       stoknya mulai kosong (isi lewat <a href="{{ route('admin.stok-toko.index') }}">Stok Toko</a> atau Transfer Stok). Kode toko tidak bisa diubah sesudah dibuat.</p>
+    <form method="POST" action="{{ route('admin.warna-toko.tambah') }}" class="wt-data" style="border:0;margin:0;padding:0">
+      {{ csrf_field() }}
+      <input type="hidden" name="_form" value="tambah">
+      <div class="wt-baris">
+        <div><label for="kode-baru">Kode toko <span style="font-weight:400">(singkat, mis. JG)</span></label><input id="kode-baru" name="code" class="form-control input-sm" maxlength="10" pattern="[A-Za-z0-9]+" required value="{{ $baru ? old('code') : '' }}" style="text-transform:uppercase"></div>
+        <div><label for="nama-baru">Nama toko</label><input id="nama-baru" name="name" class="form-control input-sm" maxlength="100" required value="{{ $baru ? old('name') : '' }}"></div>
+        <div class="wt-lebar"><label for="alamat-baru">Alamat</label><input id="alamat-baru" name="address" class="form-control input-sm" maxlength="255" value="{{ $baru ? old('address') : '' }}"></div>
+        <div><label for="telp-baru">Telepon</label><input id="telp-baru" name="phone" class="form-control input-sm" maxlength="30" value="{{ $baru ? old('phone') : '' }}"></div>
+        <div><label for="kaki-baru">Kaki struk</label><input id="kaki-baru" name="receipt_footer" class="form-control input-sm" maxlength="255" value="{{ $baru ? old('receipt_footer') : '' }}"></div>
+      </div>
+      <button class="btn btn-sm btn-primary"
+              onclick="return !this.form.checkValidity() || confirm('Buat toko baru? Toko tidak bisa dihapus dari halaman ini.')"><i class="fa fa-plus"></i> Buat toko</button>
+    </form>
+  </div>
 </div>
 </div>
 @endsection
