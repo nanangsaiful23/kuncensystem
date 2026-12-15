@@ -30,6 +30,11 @@
     top: 0;
     bottom: 0;
   }
+
+  /* Warna toko (Pengaturan > Warna Toko): label bagian, garis tepi kiri, menu aktif */
+  .sidebar-menu > li.header { background-color: {{ $warnaToko ?? '#DDDDDD' }}; color: {{ $teksToko ?? '#000' }} !important; }
+  .main-sidebar { border-left: 5px solid {{ $warnaToko ?? '#DDDDDD' }} !important; }
+  .sidebar-menu > li.active > a, .treeview-menu .active a { background-color: {{ $mudaToko ?? '#89CFFD' }}; }
 </style>
 
 {{-- Akses menu per role: config/menu_akses.php + halaman Hak Akses Menu (canMenu). --}}

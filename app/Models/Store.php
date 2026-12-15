@@ -47,6 +47,15 @@ class Store extends Model
         return self::teksUntuk($this->warna());
     }
 
+    /** Warna toko versi muda (dicampur putih), untuk latar menu aktif di sidebar. */
+    public function warnaMuda(float $putih = 0.8): string
+    {
+        return '#' . implode('', array_map(
+            fn ($c) => sprintf('%02X', (int) round(hexdec($c) + (255 - hexdec($c)) * $putih)),
+            str_split(ltrim($this->warna(), '#'), 2)
+        ));
+    }
+
     public static function teksUntuk(string $hex): string
     {
         [$r, $g, $b] = array_map(function ($c) {

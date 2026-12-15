@@ -11,7 +11,7 @@
 
   /* contoh header, sama susunannya dengan header dashboard */
   .wt-header { display: flex; height: 46px; border: 1px solid #ddd; border-radius: 4px; overflow: hidden; margin-bottom: 14px; }
-  .wt-header .wt-logo { width: 130px; flex: none; background: #fff; display: flex; align-items: center; padding: 0 12px; border-right: 1px solid #eee; font-size: 13px; }
+  .wt-header .wt-logo { width: 130px; flex: none; background: #fff; display: flex; align-items: center; padding: 0 12px; border-right: 1px solid #eee; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; }
   .wt-header .wt-bar { flex: 1; display: flex; align-items: center; gap: 14px; padding: 0 14px; transition: background-color .15s; }
   .wt-header .wt-bar span, .wt-header .wt-bar i { color: inherit !important; }
   .wt-header .wt-spasi { flex: 1; }
@@ -40,7 +40,7 @@
 <div class="content-wrapper">
 <div class="wt-wrap">
   <h3 style="margin-top:0">Warna Toko</h3>
-  <p>Tiap toko punya warna sendiri di bagian atas dashboard. Semua akun yang sedang bekerja di toko itu (admin, supervisor, kasir web)
+  <p>Tiap toko punya warna sendiri di dashboard: bar atas, nama toko di logo, label dan garis tepi sidebar. Semua akun yang sedang bekerja di toko itu (admin, supervisor, kasir web)
      melihat warna yang sama, dan saat admin berganti toko warnanya ikut berganti. Judul tab browser juga diawali kode toko, mis.
      <b>{{ $toko->first()?->code ?? 'NTN' }} · Laporan Penjualan</b>.</p>
   <p>Pilih warna yang jelas berbeda antartoko. Satu warna tidak bisa dipakai dua toko.</p>
@@ -67,7 +67,7 @@
       </div>
 
       <div class="wt-header" aria-hidden="true">
-        <div class="wt-logo">{{ config('app.name') }}</div>
+        <div class="wt-logo" id="wt-logo-{{ $s->id }}" style="color: {{ $warna }}; border-left: 5px solid {{ $warna }};">{{ $s->name }}</div>
         <div class="wt-bar" id="wt-bar-{{ $s->id }}" style="background-color: {{ $warna }}; color: {{ $s->warnaTeks() }};">
           <i class="fa fa-bars"></i>
           <span class="wt-spasi"></span>
@@ -139,6 +139,7 @@
       var id = +form.dataset.toko;
       var bar = document.getElementById('wt-bar-' + id);
       var pilih = document.getElementById('wt-pilih-' + id);
+      var logo = document.getElementById('wt-logo-' + id);
       var peringatan = form.querySelector('.wt-peringatan');
       var tombol = form.querySelector('button');
       var radioLain = form.querySelector('.wt-radio-lain');
@@ -152,6 +153,8 @@
         bar.style.backgroundColor = hex;
         bar.style.color = teksUntuk(hex);
         pilih.style.setProperty('color', hex, 'important');
+        logo.style.color = hex;
+        logo.style.borderLeftColor = hex;
 
         var sama = null, mirip = null;
         toko.forEach(function (t) {

@@ -11,6 +11,7 @@
           $tokoHalaman = \App\Services\TokoAktif::toko();
           $warnaToko   = $tokoHalaman?->warna() ?? '#1E6FD9';
           $teksToko    = $tokoHalaman?->warnaTeks() ?? '#FFFFFF';
+          $mudaToko    = $tokoHalaman?->warnaMuda() ?? '#D2E2F7';
           // Toko pilihan di session (hanya admin semua toko), untuk penjaga "toko berganti di tab lain".
           $tokoSesi    = ($role ?? null) === 'admin' ? \App\Services\TokoAktif::idSesi() : null;
         @endphp
@@ -146,6 +147,8 @@
         background: #fff !important; color: {{ $warnaToko }} !important; font-weight: bold;
       }
       .main-header .navbar .toko-aktif select { border: 1px solid #fff; border-radius: 4px; padding: 4px 6px; }
+      .main-header .logo .logo-toko { color: {{ $warnaToko }} !important; font-weight: 600; font-family: dosis !important; }
+      .main-header .logo .logo-lg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .main-header .navbar .navbar-custom-menu > .nav > li.toko-aktif > a.toko-nama { margin: 10px 12px 0; padding: 5px 10px; border-radius: 4px; cursor: default; }
     </style>
 
@@ -159,7 +162,7 @@
               <header class="main-header" style="background-color: white !important;border-bottom: 0.5px; border: solid #DDDDDD;width: 100%;">
                   <a href="{{ url('/admin/' ) }}" class="logo">
                   <span class="logo-mini"><img src="{{asset('assets/icon/education.png')}}" class="user-image" alt="User Image" style="width: 80%"></span>
-                  <span class="logo-lg" style="font-family: dosis !important;"><img src="{{asset('assets/icon/education.png')}}" class="user-image" alt="User Image" style="width: 15%;"> {{ config('app.name') }}</span>
+                  <span class="logo-lg" style="font-family: dosis !important;"><img src="{{asset('assets/icon/education.png')}}" class="user-image" alt="User Image" style="width: 15%;"> <span class="logo-toko">{{ $tokoHalaman?->name ?? config('app.name') }}</span></span>
                 </a>
                 
                 <nav class="navbar navbar-static-top">

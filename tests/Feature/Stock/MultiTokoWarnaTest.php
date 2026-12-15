@@ -74,6 +74,11 @@ class MultiTokoWarnaTest extends StockTestCase
         $this->assertMatchesRegularExpression('/<title>JG ·\s+Pegawai/', $html);
         $this->assertStringContainsString('id="toko-berganti"', $html);
         $this->assertStringContainsString('"nama":"Jadigrosir"', $html);
+        // Sidebar dan logo ikut warna dan nama toko.
+        $this->assertStringContainsString('.sidebar-menu > li.header { background-color: #15803D; color: #FFFFFF !important; }', $html);
+        $this->assertStringContainsString('.main-sidebar { border-left: 5px solid #15803D !important; }', $html);
+        $this->assertStringContainsString('<span class="logo-toko">Jadigrosir</span>', $html);
+        $this->assertSame('#D0E6D8', Store::find(2)->warnaMuda());
 
         // Supervisor terikat toko: warna tokonya, tanpa penjaga tab (tidak bisa berganti toko).
         TokoAktif::reset();
