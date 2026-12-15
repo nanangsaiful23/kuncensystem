@@ -325,7 +325,7 @@ class StockOpnameService
         TransferStok::tolakTransaksi($transactionId);
     }
 
-    /** Tolak edit/hapus loading hasil stock opname (dan hasil Transfer Stok). */
+    /** Tolak edit/hapus loading hasil stock opname (dan hasil Transfer Stok / Pemindahan Toko). */
     public static function tolakLoading($goodLoadingId): void
     {
         if (self::loadingDariOpname(GoodLoading::find($goodLoadingId))) {
@@ -333,5 +333,6 @@ class StockOpnameService
         }
 
         TransferStok::tolakLoading($goodLoadingId);
+        PemindahanBarang::tolakLoading($goodLoadingId);
     }
 }

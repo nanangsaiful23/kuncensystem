@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
  * 2026_12_15_000001 (tahap 3e: distributor_totals, stock_snapshots per toko) dan
  * 2026_12_16_000001 (tahap 3f: kolom lama goods/transactions/distributors, DEFAULT 1
  * store_id, dan indeks idx_td_stock/idx_gld_stock dihapus), 2026_12_17_000001 (transfer
- * stok), 2026_12_18_000001 (pencocokan barang) dan 2026_12_19_000001 (warna toko).
+ * stok), 2026_12_18_000001 (pencocokan barang), 2026_12_19_000001 (warna toko) dan
+ * 2026_12_19_000002 (pemindahan barang).
  * Semua migrasinya aman dijalankan ulang.
  *
  * Dipanggil StockTestCase::setUp() sekali per kelas tes, sesudah kelas itu
@@ -64,6 +65,7 @@ trait TabelMultiToko
             '2026_12_17_000001_transfer_stok_antar_toko.php',
             '2026_12_18_000001_pencocokan_barang.php',
             '2026_12_19_000001_add_color_to_stores.php',
+            '2026_12_19_000002_pemindahan_barang.php',
         ] as $file) {
             (require database_path('migrations/' . $file))->up();
         }

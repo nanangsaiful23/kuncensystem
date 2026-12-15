@@ -469,6 +469,7 @@
         <li class="{{ Request::is('admin/harga-toko*') ? 'active' : '' }}"><a href="{{ route('admin.harga-toko.index') }}"><i class="fa fa-tags"></i> Harga Toko</a></li>
         <li class="{{ Request::is('admin/warna-toko*') ? 'active' : '' }}"><a href="{{ route('admin.warna-toko.index') }}"><i class="fa fa-paint-brush"></i> Warna Toko</a></li>
         <li class="{{ Request::is('admin/pencocokan-barang*') ? 'active' : '' }}"><a href="{{ route('admin.pencocokan-barang.index') }}"><i class="fa fa-random"></i> Pencocokan Barang</a></li>
+        <li class="{{ Request::is('admin/pemindahan-toko*') ? 'active' : '' }}"><a href="{{ route('admin.pemindahan-toko.index') }}"><i class="fa fa-truck"></i> Pemindahan Toko</a></li>
         <li class="{{ Request::is('admin/absensi*') ? 'active' : '' }}"><a href="{{ route('admin.absensi.index') }}"><i class="fa fa-clock-o"></i> Absensi Pegawai</a></li>
         <li class="{{ Request::is('admin/kasir-hp*') ? 'active' : '' }}"><a href="{{ route('admin.kasir-hp.index') }}"><i class="fa fa-mobile"></i> Kasir HP</a></li>
         <li class="{{ Request::is('admin/pengaturan-ai*') ? 'active' : '' }}"><a href="{{ route('admin.pengaturan-ai.index') }}"><i class="fa fa-magic"></i> Pengaturan AI</a></li>
