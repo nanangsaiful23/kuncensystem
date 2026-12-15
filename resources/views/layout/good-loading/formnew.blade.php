@@ -208,6 +208,36 @@
                  @if($SubmitButtonText == 'Edit')
                 {!! Form::submit('Edit', ['class'=>'btn-submit edit']) !!}
             @elseif($SubmitButtonText == 'Tambah')
+                @if($role == 'admin' && \App\Services\SemuaToko::tampil())
+                {{-- Admin semua toko: harga baru dari loading ini juga disimpan di toko yang dicentang (stoknya tidak berubah). --}}
+                <div class="field-row" id="harga-toko-lain" style="border:1px solid #bce8f1; background:#f4fbfd; border-radius:6px; padding:10px 12px;">
+                    <label style="margin-bottom:4px;">Terapkan harga baru juga ke toko:</label>
+                    <div style="display:flex; flex-wrap:wrap; gap:14px;">
+                        @foreach(\App\Services\SemuaToko::toko() as $tokoHarga)
+                            @continue((int) $tokoHarga->id === tokoAktif())
+                            <label style="font-weight:normal; margin:0; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                                <input type="checkbox" name="harga_toko_ids[]" value="{{ $tokoHarga->id }}" class="harga-toko-lain"> {{ $tokoHarga->name }}
+                            </label>
+                        @endforeach
+                    </div>
+                    <small style="color:var(--clr-muted);">Harga beli &amp; jual tiap barang di loading ini ikut disimpan di toko yang dicentang, seperti Ubah Harga. Stok toko itu tidak berubah. Pilihan diingat di perangkat ini.</small>
+                </div>
+                <script>
+                  (function () {
+                    var key = 'loadingHargaTokoLain';
+                    var simpan = [];
+                    try { simpan = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
+                    document.querySelectorAll('.harga-toko-lain').forEach(function (cb) {
+                      cb.checked = simpan.indexOf(cb.value) !== -1;
+                      cb.addEventListener('change', function () {
+                        var v = [];
+                        document.querySelectorAll('.harga-toko-lain:checked').forEach(function (c) { v.push(c.value); });
+                        try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {}
+                      });
+                    });
+                  })();
+                </script>
+                @endif
                 <button type="button" class="btn-submit tambah" onclick="event.preventDefault(); submitForm();">
                     <i class="fa fa-check-circle"></i> {{ $default['page_name'] }}
                 </button>

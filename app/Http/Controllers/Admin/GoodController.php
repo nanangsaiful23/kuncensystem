@@ -210,8 +210,31 @@ class GoodController extends Controller
         return redirect('/admin/good/' . $good->id . '/detail');
     }
 
+    /**
+     * Barang (dan satuannya) satu untuk semua toko, jadi menghapus barang
+     * berlaku di semua toko sekaligus. Ditolak kalau masih ada stok di salah
+     * satu toko, supaya stok toko lain tidak ikut hilang dari daftar.
+     *
+     * @return list<string> "Nama toko (stok)" yang stoknya belum 0
+     */
+    private function tokoMasihBerstok(int $goodId): array
+    {
+        $nama = \App\Models\Store::aktif()->pluck('name', 'id');
+
+        return DB::table('good_stocks')->where('good_id', $goodId)->where('last_stock', '!=', 0)
+            ->get(['store_id', 'last_stock'])
+            ->map(fn ($r) => ($nama[$r->store_id] ?? 'Toko ' . $r->store_id) . ' (' . (float) $r->last_stock . ')')
+            ->all();
+    }
+
     public function delete($good_id)
     {
+        if ($toko = $this->tokoMasihBerstok((int) $good_id)) {
+            session(['alert' => 'error', 'data' => 'Barang tidak dihapus: masih ada stok di ' . implode(', ', $toko) . '. Barang dihapus untuk semua toko, jadi stok semua toko harus 0 dulu.']);
+
+            return redirect()->back();
+        }
+
         $this->deleteGoodBase($good_id);
 
         session(['alert' => 'delete', 'data' => 'Barang']);
@@ -250,10 +273,22 @@ class GoodController extends Controller
     public function deleteExport(Request $request)
     {
         // dd($request);die;
+        $ditolak = [];
         foreach($request->deletes as $delete)
         {
             $good = Good::find($delete);
+            if (! $good) continue;
+            if ($toko = $this->tokoMasihBerstok((int) $good->id)) {
+                $ditolak[] = $good->getFullName() . ': ' . implode(', ', $toko);
+                continue;
+            }
             $good->delete();
+        }
+
+        if ($ditolak) {
+            session(['alert' => 'error', 'data' => count($ditolak) . ' barang tidak dihapus karena masih ada stok di toko lain (' . implode('; ', array_slice($ditolak, 0, 5)) . (count($ditolak) > 5 ? '; ...' : '') . ')']);
+
+            return redirect('/admin/good/zeroStock/all/all/1/10');
         }
 
         session(['alert' => 'delete', 'data' => 'Barang']);

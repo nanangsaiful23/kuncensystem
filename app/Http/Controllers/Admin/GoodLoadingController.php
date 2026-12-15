@@ -207,7 +207,29 @@ public function createnew($type)
 
     public function store($type, Request $request)
     {
-        $good_loading = $this->storeGoodLoadingBase('admin', \Auth::user()->id, $type, $request);
+        // Admin semua toko: harga baru dari loading ini boleh diterapkan juga ke toko lain.
+        $tokoLain = [];
+        if (\App\Services\SemuaToko::tampil() && $request->filled('harga_toko_ids')) {
+            $valid = \App\Services\SemuaToko::toko()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $request->validate([
+                'harga_toko_ids'   => ['array'],
+                'harga_toko_ids.*' => ['integer', \Illuminate\Validation\Rule::in($valid)],
+            ]);
+            $tokoLain = array_values(array_diff(array_map('intval', $request->input('harga_toko_ids')), [tokoAktif()]));
+        }
+
+        $diubah = [];
+        if ($tokoLain) {
+            // Loading dan harga toko lain tersimpan bersama, atau tidak sama sekali.
+            $good_loading = DB::transaction(function () use ($type, $request, $tokoLain, &$diubah) {
+                $good_loading = $this->storeGoodLoadingBase('admin', \Auth::user()->id, $type, $request);
+                $diubah = \App\Services\HargaLoadingTokoLain::terapkan($good_loading, $tokoLain, 'admin', \Auth::user()->id);
+
+                return $good_loading;
+            });
+        } else {
+            $good_loading = $this->storeGoodLoadingBase('admin', \Auth::user()->id, $type, $request);
+        }
 
         // Baris yang diisi dari foto nota (window.ntnLoading.fill) membawa nama nota:
         // pasangan nama nota → barang dicatat sebagai alias distributor. Langkah
@@ -218,7 +240,7 @@ public function createnew($type)
             report($e);
         }
 
-        session(['alert' => 'add', 'data' => 'loading barang']);
+        session(['alert' => 'add', 'data' => 'loading barang' . ($diubah ? ' (harga juga diubah di ' . implode(', ', $diubah) . ')' : '')]);
 
         return redirect('/admin/good-loading/' . $good_loading->id . '/detail');
     }

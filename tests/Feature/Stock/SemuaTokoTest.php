@@ -189,6 +189,98 @@ class SemuaTokoTest extends StockTestCase
         $this->assertEquals(1800, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
     }
 
+    private function formLoading(int $good, int $pcs, string $beli, string $jual, string $note, array $extra = []): array
+    {
+        $kasir = $this->cashier();
+        DB::table('cashiers')->where('id', $kasir->id)->update(['store_id' => 1]);
+
+        return $extra + ['distributor_name' => null, 'distributor_id' => 1, 'loading_date' => date('Y-m-d'), 'payment' => '1111',
+            'checker' => 'test', 'note' => $note, 'total_item_price' => '2.400', 'cash_drawer' => 'cashier:' . $kasir->id,
+            'names' => [$good], 'name_temps' => ['Sabun'], 'barcodes' => ['T-Sabun'],
+            'units' => [(int) DB::table('good_units')->where('id', $pcs)->value('unit_id')], 'quantities' => ['2'],
+            'prices' => [$beli], 'sell_prices' => [$jual], 'old_stocks' => [10], 'exp_dates' => [null]];
+    }
+
+    public function test_harga_loading_diterapkan_juga_ke_toko_yang_dicentang(): void
+    {
+        [$good, $pcs] = $this->makeGood('Sabun', 1000, 1500);
+        $this->loadingToko(1, $pcs, 10);
+        $this->loadingToko(2, $pcs, 4);
+        $this->hargaToko(2, $pcs, 1000, 1500);
+        $owner = $this->adminToko(null);
+
+        // Form loading menampilkan pilihan toko lain (bukan toko aktif).
+        $form = $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->get('/admin/good-loading/normal/createnew')->assertOk()->assertSee('Terapkan harga baru juga ke toko')->getContent();
+        $this->assertStringContainsString('name="harga_toko_ids[]" value="2"', $form);
+        $this->assertStringNotContainsString('name="harga_toko_ids[]" value="1"', $form);
+        $this->selesai();
+
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->post('/admin/good-loading/normal/store', $this->formLoading($good, $pcs, '1.200', '1.800', 'naik', ['harga_toko_ids' => [2]]))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->selesai();
+
+        // Toko 1 (loading) dan toko 2 (dicentang) berharga baru.
+        $this->assertEquals(1200, DB::table('good_units')->where('id', $pcs)->value('buy_price'));
+        $this->assertEquals(1800, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
+        $this->assertEquals(1200, DB::table('good_unit_prices')->where(['store_id' => 2, 'good_unit_id' => $pcs])->value('buy_price'));
+        $this->assertEquals(1800, DB::table('good_unit_prices')->where(['store_id' => 2, 'good_unit_id' => $pcs])->value('selling_price'));
+
+        // Riwayat harga dan jurnal laba kenaikan harga beli per toko, dari stok toko itu.
+        $this->assertSame([1, 2], DB::table('good_prices')->orderBy('store_id')->pluck('store_id')->map(fn ($v) => (int) $v)->all());
+        $laba = DB::table('journals')->where('name', 'like', 'Laba kenaikan harga barang%')->orderBy('store_id')->get(['store_id', 'debit']);
+        $this->assertSame([1, 2], $laba->pluck('store_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertEquals([2000.0, 800.0], $laba->pluck('debit')->map(fn ($v) => (float) $v)->all()); // 10 x 200, 4 x 200
+
+        // Stok toko 2 tidak berubah; loading hanya milik toko 1.
+        $this->assertEquals(4, TokoAktif::pakai(2, fn () => \App\Models\Good::find($good)->getStock()));
+        $this->assertEquals(12, TokoAktif::pakai(1, fn () => \App\Models\Good::find($good)->getStock()));
+
+        // Tanpa centang: hanya toko loading yang berubah.
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->post('/admin/good-loading/normal/store', $this->formLoading($good, $pcs, '1.200', '2.000', 'tanpa centang'))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->selesai();
+        $this->assertEquals(2000, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
+        $this->assertEquals(1800, DB::table('good_unit_prices')->where(['store_id' => 2, 'good_unit_id' => $pcs])->value('selling_price'));
+    }
+
+    public function test_admin_terikat_toko_tidak_bisa_menerapkan_harga_loading_ke_toko_lain(): void
+    {
+        [$good, $pcs] = $this->makeGood('Sabun', 1000, 1500);
+        $this->loadingToko(1, $pcs, 10);
+        $this->hargaToko(2, $pcs, 1000, 1500);
+        $admin = $this->adminToko(1, 'superadmin');
+
+        $this->actingAs($admin, 'admin')->post('/admin/good-loading/normal/store',
+            $this->formLoading($good, $pcs, '1.000', '1.800', 'terikat', ['harga_toko_ids' => [2]]))->assertRedirect();
+
+        $this->assertEquals(1800, DB::table('good_units')->where('id', $pcs)->value('selling_price'));
+        $this->assertEquals(1500, DB::table('good_unit_prices')->where(['store_id' => 2, 'good_unit_id' => $pcs])->value('selling_price'));
+    }
+
+    public function test_hapus_barang_berlaku_semua_toko_dan_ditolak_bila_toko_lain_masih_berstok(): void
+    {
+        [$good, $pcs] = $this->makeGood('Sabun', 1000, 1500);
+        $this->loadingToko(2, $pcs, 4);
+        $owner = $this->adminToko(null);
+
+        // Stok toko 1 = 0, tapi toko 2 masih 4: ditolak.
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->delete('/admin/good/' . $good . '/delete')->assertRedirect();
+        $this->selesai();
+        $this->assertNull(DB::table('goods')->where('id', $good)->value('deleted_at'));
+
+        // Stok semua toko 0: terhapus untuk semua toko sekaligus.
+        DB::table('good_stocks')->where('good_id', $good)->update(['last_stock' => 0]);
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->delete('/admin/good/' . $good . '/delete')->assertRedirect();
+        $this->selesai();
+        $this->assertNotNull(DB::table('goods')->where('id', $good)->value('deleted_at'));
+        $this->assertNull(TokoAktif::pakai(2, fn () => \App\Models\Good::find($good)));
+    }
+
     public function test_admin_terikat_toko_tetap_hanya_mengubah_tokonya(): void
     {
         [$good, $pcs] = $this->makeGood('Sabun', 1000, 1500);
