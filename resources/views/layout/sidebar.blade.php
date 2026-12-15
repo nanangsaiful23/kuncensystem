@@ -472,7 +472,7 @@
         <li class="{{ Request::is('admin/akun-admin*') ? 'active' : '' }}"><a href="{{ route('admin.akun-admin.index') }}"><i class="fa fa-user-secret"></i> Akun Admin</a></li>
         <li class="{{ Request::is('admin/stok-toko*') ? 'active' : '' }}"><a href="{{ route('admin.stok-toko.index') }}"><i class="fa fa-cubes"></i> Stok Toko</a></li>
         <li class="{{ Request::is('admin/harga-toko*') ? 'active' : '' }}"><a href="{{ route('admin.harga-toko.index') }}"><i class="fa fa-tags"></i> Harga Toko</a></li>
-        <li class="{{ Request::is('admin/warna-toko*') ? 'active' : '' }}"><a href="{{ route('admin.warna-toko.index') }}"><i class="fa fa-paint-brush"></i> Warna Toko</a></li>
+        <li class="{{ Request::is('admin/warna-toko*') ? 'active' : '' }}"><a href="{{ route('admin.warna-toko.index') }}"><i class="fa fa-paint-brush"></i> Warna & Logo Toko</a></li>
         <li class="{{ Request::is('admin/pencocokan-barang*') ? 'active' : '' }}"><a href="{{ route('admin.pencocokan-barang.index') }}"><i class="fa fa-random"></i> Pencocokan Barang</a></li>
         <li class="{{ Request::is('admin/pemindahan-toko*') ? 'active' : '' }}"><a href="{{ route('admin.pemindahan-toko.index') }}"><i class="fa fa-truck"></i> Pemindahan Toko</a></li>
         <li class="{{ Request::is('admin/absensi*') ? 'active' : '' }}"><a href="{{ route('admin.absensi.index') }}"><i class="fa fa-clock-o"></i> Absensi Pegawai</a></li>

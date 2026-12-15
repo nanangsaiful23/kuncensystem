@@ -10,7 +10,13 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Store extends Model
 {
-    protected $fillable = ['code', 'name', 'color', 'address', 'phone', 'receipt_footer', 'is_active'];
+    /** Logo bawaan bila toko belum punya logo sendiri. */
+    public const LOGO_BAWAAN = 'assets/icon/education.png';
+
+    /** Folder logo toko di public/ (tidak ikut git). */
+    public const FOLDER_LOGO = 'assets/toko';
+
+    protected $fillable = ['code', 'name', 'color', 'logo', 'address', 'phone', 'receipt_footer', 'is_active'];
 
     protected $casts = ['is_active' => 'boolean'];
 
@@ -45,6 +51,20 @@ class Store extends Model
     public function warnaTeks(): string
     {
         return self::teksUntuk($this->warna());
+    }
+
+    /** Toko punya logo sendiri yang berkasnya ada. */
+    public function punyaLogo(): bool
+    {
+        $logo = (string) $this->getAttribute('logo');
+
+        return $logo !== '' && str_starts_with($logo, self::FOLDER_LOGO . '/') && is_file(public_path($logo));
+    }
+
+    /** Alamat logo toko untuk <img>; logo bawaan bila belum ada. */
+    public function logoUrl(): string
+    {
+        return $this->punyaLogo() ? asset($this->getAttribute('logo')) : asset(self::LOGO_BAWAAN);
     }
 
     /** Warna toko versi muda (dicampur putih), untuk latar menu aktif di sidebar. */

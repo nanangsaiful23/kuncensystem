@@ -4,7 +4,6 @@
         <meta charset="utf-8">
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
 
-        <link rel="icon" type="image/gif" href="{{asset('assets/icon/education.png')}}" />
         @php
           // Warna toko (Pengaturan > Warna Toko). Toko halaman ini: toko aktif, atau
           // toko pemilik dokumen di halaman dokumen toko lain (middleware toko.dokumen).
@@ -12,11 +11,13 @@
           $warnaToko   = $tokoHalaman?->warna() ?? '#1E6FD9';
           $teksToko    = $tokoHalaman?->warnaTeks() ?? '#FFFFFF';
           $mudaToko    = $tokoHalaman?->warnaMuda() ?? '#D2E2F7';
+          $logoToko    = $tokoHalaman?->logoUrl() ?? asset(\App\Models\Store::LOGO_BAWAAN);
           // Toko pilihan di session (hanya admin semua toko), untuk penjaga "toko berganti di tab lain".
           $tokoSesi    = ($role ?? null) === 'admin' ? \App\Services\TokoAktif::idSesi() : null;
         @endphp
         <title>@if($tokoHalaman){{ $tokoHalaman->code }} · @endif @if(isset($default['page_name'])){{ $default['page_name'] }}@endif</title>
         <meta name="theme-color" content="{{ $warnaToko }}">
+        <link rel="icon" href="{{ $logoToko }}" />
         <!-- Tell the browser to be responsive to screen width -->
         <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
         <!-- Bootstrap 3.3.7 -->
@@ -149,6 +150,8 @@
       .main-header .navbar .toko-aktif select { border: 1px solid #fff; border-radius: 4px; padding: 4px 6px; }
       .main-header .logo .logo-toko { color: {{ $warnaToko }} !important; font-weight: 600; font-family: dosis !important; }
       .main-header .logo .logo-lg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .main-header .logo img.logo-gambar { max-height: 34px; max-width: 46px; width: auto; height: auto; object-fit: contain; vertical-align: middle; border-radius: 0; float: none; margin: 0; }
+      .main-header .logo .logo-mini img.logo-gambar { max-width: 40px; }
       .main-header .navbar .navbar-custom-menu > .nav > li.toko-aktif > a.toko-nama { margin: 10px 12px 0; padding: 5px 10px; border-radius: 4px; cursor: default; }
     </style>
 
@@ -161,8 +164,8 @@
               <div>
               <header class="main-header" style="background-color: white !important;border-bottom: 0.5px; border: solid #DDDDDD;width: 100%;">
                   <a href="{{ url('/admin/' ) }}" class="logo">
-                  <span class="logo-mini"><img src="{{asset('assets/icon/education.png')}}" class="user-image" alt="User Image" style="width: 80%"></span>
-                  <span class="logo-lg" style="font-family: dosis !important;"><img src="{{asset('assets/icon/education.png')}}" class="user-image" alt="User Image" style="width: 15%;"> <span class="logo-toko">{{ $tokoHalaman?->name ?? config('app.name') }}</span></span>
+                  <span class="logo-mini"><img src="{{ $logoToko }}" class="user-image logo-gambar" alt="Logo {{ $tokoHalaman?->name }}"></span>
+                  <span class="logo-lg" style="font-family: dosis !important;"><img src="{{ $logoToko }}" class="user-image logo-gambar" alt="Logo {{ $tokoHalaman?->name }}"> <span class="logo-toko">{{ $tokoHalaman?->name ?? config('app.name') }}</span></span>
                 </a>
                 
                 <nav class="navbar navbar-static-top">

@@ -89,6 +89,58 @@ class MultiTokoWarnaTest extends StockTestCase
         $this->assertStringNotContainsString('id="toko-berganti"', $html);
     }
 
+    public function test_unggah_ganti_dan_hapus_logo_toko(): void
+    {
+        $super = $this->admin('superadmin');
+        $berkas = [];
+
+        try {
+            // Belum ada logo: logo bawaan.
+            $this->assertStringEndsWith(Store::LOGO_BAWAAN, Store::find(2)->logoUrl());
+
+            $this->actingAs($super, 'admin')
+                ->post('/admin/warna-toko/2/logo', ['logo' => \Illuminate\Http\UploadedFile::fake()->image('jg.png', 200, 200)])
+                ->assertRedirect(route('admin.warna-toko.index'))
+                ->assertSessionHasNoErrors();
+            $logo1 = DB::table('stores')->where('id', 2)->value('logo');
+            $berkas[] = $logo1;
+            $this->assertStringStartsWith('assets/toko/logo-2-', $logo1);
+            $this->assertFileExists(public_path($logo1));
+
+            // Logo tampil di header dan sebagai ikon tab saat bekerja di toko 2.
+            $html = $this->actingAs($super, 'admin')->withSession([TokoAktif::SESSION => 2])->get('/admin/pegawai')->getContent();
+            $this->assertStringContainsString('<link rel="icon" href="' . asset($logo1) . '"', $html);
+
+            // Ganti logo: berkas lama dihapus.
+            sleep(1); // nama berkas memakai detik
+            $this->actingAs($super, 'admin')
+                ->post('/admin/warna-toko/2/logo', ['logo' => \Illuminate\Http\UploadedFile::fake()->image('baru.jpg', 120, 120)])
+                ->assertSessionHasNoErrors();
+            $logo2 = DB::table('stores')->where('id', 2)->value('logo');
+            $berkas[] = $logo2;
+            $this->assertNotSame($logo1, $logo2);
+            $this->assertFileDoesNotExist(public_path($logo1));
+
+            // Bukan gambar (mis. SVG) ditolak.
+            $this->actingAs($super, 'admin')
+                ->post('/admin/warna-toko/2/logo', ['logo' => \Illuminate\Http\UploadedFile::fake()->create('logo.svg', 5, 'image/svg+xml')])
+                ->assertSessionHasErrors('logo');
+
+            // Hapus logo: kembali ke bawaan.
+            $this->actingAs($super, 'admin')->post('/admin/warna-toko/2/logo/hapus')->assertSessionHasNoErrors();
+            $this->assertNull(DB::table('stores')->where('id', 2)->value('logo'));
+            $this->assertFileDoesNotExist(public_path($logo2));
+
+            $this->actingAs($this->admin('admin'), 'admin')
+                ->post('/admin/warna-toko/2/logo', ['logo' => \Illuminate\Http\UploadedFile::fake()->image('x.png')])
+                ->assertForbidden();
+        } finally {
+            foreach (array_filter($berkas) as $p) {
+                @unlink(public_path($p));
+            }
+        }
+    }
+
     public function test_id_sesi_mengabaikan_toko_dokumen(): void
     {
         $super = $this->admin('superadmin');

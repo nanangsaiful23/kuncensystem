@@ -1,4 +1,4 @@
-@extends('layout.user', ['role' => 'admin', 'title' => 'Warna Toko', 'default' => ['page_name' => 'Warna Toko']])
+@extends('layout.user', ['role' => 'admin', 'title' => 'Warna & Logo Toko', 'default' => ['page_name' => 'Warna & Logo Toko']])
 
 @section('content')
 <style>
@@ -35,11 +35,19 @@
   .wt-peringatan { font-size: 13px; }
   .wt-peringatan.mirip { color: #8a6d3b; }
   .wt-peringatan.sama { color: #a94442; font-weight: 600; }
+
+  .wt-header .wt-logo img { max-height: 30px; max-width: 40px; object-fit: contain; margin-right: 6px; flex: none; }
+  .wt-logo-atur { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-top: 1px solid #eee; margin-top: 14px; padding-top: 12px; }
+  .wt-logo-atur .wt-logo-kini { width: 64px; height: 64px; border: 1px solid #ddd; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: #fafafa; flex: none; }
+  .wt-logo-atur .wt-logo-kini img { max-width: 56px; max-height: 56px; object-fit: contain; }
+  .wt-logo-atur form { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .wt-logo-atur input[type=file] { max-width: 230px; font-size: 13px; }
+  .wt-logo-catatan { font-size: 12px; color: #777; width: 100%; margin: 0; }
 </style>
 
 <div class="content-wrapper">
 <div class="wt-wrap">
-  <h3 style="margin-top:0">Warna Toko</h3>
+  <h3 style="margin-top:0">Warna &amp; Logo Toko</h3>
   <p>Tiap toko punya warna sendiri di dashboard: bar atas, nama toko di logo, label dan garis tepi sidebar. Semua akun yang sedang bekerja di toko itu (admin, supervisor, kasir web)
      melihat warna yang sama, dan saat admin berganti toko warnanya ikut berganti. Judul tab browser juga diawali kode toko, mis.
      <b>{{ $toko->first()?->code ?? 'NTN' }} · Laporan Penjualan</b>.</p>
@@ -57,6 +65,12 @@
       <code>php artisan migrate --path=database/migrations/2026_12_19_000001_add_color_to_stores.php</code>
     </div>
   @endunless
+  @if($siap && ! $siapLogo)
+    <div class="alert alert-warning">
+      Kolom logo belum ada di database, jadi logo belum bisa diunggah. Jalankan dulu:<br>
+      <code>php artisan migrate --path=database/migrations/2026_12_20_000001_add_logo_to_stores.php</code>
+    </div>
+  @endif
 
   @foreach($toko as $s)
     @php $warna = $dipakai[$s->id]; @endphp
@@ -67,7 +81,7 @@
       </div>
 
       <div class="wt-header" aria-hidden="true">
-        <div class="wt-logo" id="wt-logo-{{ $s->id }}" style="color: {{ $warna }}; border-left: 5px solid {{ $warna }};">{{ $s->name }}</div>
+        <div class="wt-logo" id="wt-logo-{{ $s->id }}" style="color: {{ $warna }}; border-left: 5px solid {{ $warna }};"><img src="{{ $s->logoUrl() }}" alt="">{{ $s->name }}</div>
         <div class="wt-bar" id="wt-bar-{{ $s->id }}" style="background-color: {{ $warna }}; color: {{ $s->warnaTeks() }};">
           <i class="fa fa-bars"></i>
           <span class="wt-spasi"></span>
@@ -103,6 +117,24 @@
           <span class="wt-peringatan" aria-live="polite"></span>
         </div>
       </form>
+
+      <div class="wt-logo-atur">
+        <div class="wt-logo-kini"><img src="{{ $s->logoUrl() }}" alt="Logo {{ $s->name }}" id="wt-logo-kini-{{ $s->id }}"></div>
+        <form method="POST" action="{{ route('admin.warna-toko.logo', $s->id) }}" enctype="multipart/form-data">
+          {{ csrf_field() }}
+          <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required aria-label="Berkas logo {{ $s->name }}"
+                 onchange="if (this.files[0]) { var u = URL.createObjectURL(this.files[0]); document.getElementById('wt-logo-kini-{{ $s->id }}').src = u; document.querySelector('#wt-logo-{{ $s->id }} img').src = u; }">
+          <button class="btn btn-sm" @disabled(! $siapLogo)><i class="fa fa-upload"></i> Unggah logo {{ $s->name }}</button>
+        </form>
+        @if($s->punyaLogo())
+          <form method="POST" action="{{ route('admin.warna-toko.logo.hapus', $s->id) }}"
+                onsubmit="return confirm({{ \Illuminate\Support\Js::from('Hapus logo ' . $s->name . ' dan kembali ke logo bawaan?') }})">
+            {{ csrf_field() }}
+            <button class="btn btn-sm">Hapus logo</button>
+          </form>
+        @endif
+        <p class="wt-logo-catatan">{{ $s->punyaLogo() ? 'Logo sendiri.' : 'Masih logo bawaan.' }} PNG, JPG, atau WEBP, paling besar 1 MB. Sebaiknya bentuk kotak dengan latar transparan atau putih. Logo tampil di pojok kiri atas dashboard dan sebagai ikon tab browser.</p>
+      </div>
     </div>
   @endforeach
 </div>
