@@ -22,7 +22,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:api')->get('/user', function (Request $request) {
     return $request->user();
 });
-Route::prefix('chatbot')->group(function () {
+// Chatbot tanpa login. Toko dipilih lewat alamat (lihat App\Http\Middleware\ChatbotToko):
+//   /api/chatbot/...                 toko 1 (NTN), atau ?toko=<id/kode>
+//   /api/chatbot/toko/{toko}/...     toko lain, mis. /api/chatbot/toko/JG/search?q=gula
+$chatbot = function () {
 
     // Pencarian barang
     Route::get('search',      [ChatbotController::class, 'search']);
@@ -48,7 +51,9 @@ Route::prefix('chatbot')->group(function () {
     // Daftar semua kategori
     Route::get('categories',  [ChatbotController::class, 'categories']);
 
-});
+};
+Route::prefix('chatbot')->middleware(\App\Http\Middleware\ChatbotToko::class)->group($chatbot);
+Route::prefix('chatbot/toko/{toko}')->middleware(\App\Http\Middleware\ChatbotToko::class)->group($chatbot);
 
 /*
 | Kasir HP (APK Android), lihat docs/rancangan-kasir-hp-tahap1.md.

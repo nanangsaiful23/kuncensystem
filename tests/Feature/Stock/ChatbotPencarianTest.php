@@ -131,4 +131,58 @@ class ChatbotPencarianTest extends StockTestCase
         $this->assertSame([$id], array_column($res->json('barang'), 'id'));
         $this->assertSame(['zzqx'], $res->json('kata_diabaikan'));
     }
+    public function test_chatbot_memakai_stok_toko_yang_dipilih(): void
+    {
+        $id = $this->barangJerigen('20 L', 3);              // NTN: 3
+        $this->aturStokTercatat($id, ['last_stock' => 0], 2); // Jadigrosir: habis
+
+        $stok = fn ($url) => $this->getJson($url)->assertOk()->json('barang.0');
+
+        // Tanpa toko: NTN, seperti sebelum multi-toko.
+        $this->assertEquals(3, $stok('/api/chatbot/stock?q=jerigen')['stok']);
+
+        // Toko lewat alamat (id atau kode, huruf kecil boleh) atau ?toko=.
+        foreach (['/api/chatbot/toko/2/stock?q=jerigen', '/api/chatbot/toko/jg/stock?q=jerigen', '/api/chatbot/stock?q=jerigen&toko=JG'] as $url) {
+            $b = $stok($url);
+            $this->assertEquals(0, $b['stok'], $url);
+            $this->assertSame('habis', $b['status_stok'], $url);
+        }
+
+        // Detail lewat alamat toko: parameter {toko} tidak tertukar dengan id barang.
+        $detail = $this->getJson('/api/chatbot/toko/JG/detail/' . $id)->assertOk()->json('barang');
+        $this->assertSame($id, $detail['id']);
+        $this->assertEquals(0, $detail['stok']);
+
+        $this->getJson('/api/chatbot/toko/zzz/search?q=jerigen')->assertNotFound();
+    }
+
+    public function test_indeks_pencarian_memakai_stok_toko_aktif(): void
+    {
+        $id = $this->barangJerigen('20 L', 3);
+        $this->aturStokTercatat($id, ['last_stock' => 7], 2);
+
+        $stokIndeks = fn (int $toko) => \App\Services\TokoAktif::pakai($toko, fn () => app(\App\Services\PencarianBarang::class)->indeks()['info'][$id][0]);
+
+        $this->assertEquals(3, $stokIndeks(1));
+        $this->assertEquals(7, $stokIndeks(2));
+    }
+
+    public function test_cari_barang_menyebut_toko_pemilik_stok(): void
+    {
+        $id = $this->barangJerigen('20 L', 3);
+        $this->aturStokTercatat($id, ['last_stock' => 7], 2);
+
+        // Tamu: NTN.
+        $this->get('/search/jerigen')->assertOk()
+            ->assertSee('Harga &amp; stok: NTN', false)
+            ->assertSee('Stok NTN');
+
+        // Kasir Jadigrosir: stok Jadigrosir, berlabel JG.
+        $kasir = $this->cashier();
+        DB::table('cashiers')->where('id', $kasir->id)->update(['store_id' => 2]);
+        $this->actingAs($kasir->fresh(), 'cashier')->get('/search/jerigen')->assertOk()
+            ->assertSee('Harga &amp; stok: Jadigrosir', false)
+            ->assertSee('Stok JG')
+            ->assertSee('7 ', false);
+    }
 }

@@ -29,8 +29,10 @@ use Illuminate\Support\Facades\DB;
  * yang cocok; hanya dikirim kalau tidak ada yang TEPAT/MIRIP).
  *
  * Daftar kata semua barang (indeks) disimpan di cache dan dibuang setiap ada
- * barang/jenis/merek/kategori yang berubah (lihat pantauPerubahan). Stok dan
- * status discontinue selalu dibaca langsung dari database.
+ * barang/jenis/merek/kategori yang berubah (lihat pantauPerubahan). Indeks
+ * dibuat per toko: stok & jumlah laku di dalamnya (untuk memilih kandidat)
+ * milik toko aktif. Stok dan status discontinue tetap dibaca ulang dari
+ * database saat mencari.
  *
  *   app(PencarianBarang::class)->cari('jerigen 5 liter');
  */
@@ -41,7 +43,8 @@ class PencarianBarang
     public const SEBAGIAN = 'sebagian';
 
     // Naikkan versinya setiap bentuk indeks berubah, supaya indeks lama di cache tidak terpakai.
-    private const CACHE_KEY   = 'pencarian-barang:indeks:v2';
+    // Kunci lengkapnya ditambah ":<id toko>" (lihat kunciCache).
+    private const CACHE_KEY   = 'pencarian-barang:indeks:v3';
     private const CACHE_DETIK = 1800;
 
     /** Bobot kata menurut asalnya. Kategori luas ("Makanan & Minuman"), jadi lebih rendah. */
@@ -132,17 +135,25 @@ class PencarianBarang
         return array_column($this->cari($kataKunci, $batas, $termasukDiscontinue)['barang'], 'id');
     }
 
-    /** Indeks dari cache (dibuat kalau belum ada). Sengaja tidak disimpan di objek: controller bisa dipakai ulang antar-request. */
+    /** Kunci cache indeks satu toko. */
+    private static function kunciCache(int $tokoId): string
+    {
+        return self::CACHE_KEY . ':' . $tokoId;
+    }
+
+    /** Indeks toko aktif dari cache (dibuat kalau belum ada). Sengaja tidak disimpan di objek: controller bisa dipakai ulang antar-request. */
     public function indeks(): array
     {
-        return Cache::remember(self::CACHE_KEY, self::CACHE_DETIK, fn () => self::bangunIndeks(
+        $toko = tokoAktif();
+
+        return Cache::remember(self::kunciCache($toko), self::CACHE_DETIK, fn () => self::bangunIndeks(
             DB::table('goods')
                 ->leftJoin('types', 'types.id', '=', 'goods.type_id')
                 ->leftJoin('brands', 'brands.id', '=', 'goods.brand_id')
                 ->leftJoin('categories', 'categories.id', '=', 'goods.category_id')
-                // Indeks dipakai semua toko: stok & laku awal dari toko 1 (toko induk);
-                // cari() mengurutkan ulang dengan stok toko aktif.
-                ->tap(fn ($q) => \App\Models\Good::joinStokToko($q, \App\Services\TokoAktif::BAWAAN))
+                // Stok & laku toko aktif: menentukan kandidat mana yang masuk
+                // MAKS_KANDIDAT; cari() mengurutkan ulang dengan stok terbaru.
+                ->tap(fn ($q) => \App\Models\Good::joinStokToko($q, $toko))
                 ->whereNull('goods.deleted_at')
                 ->select(
                     'goods.id', 'goods.code as kode', 'goods.name as nama', 'types.name as jenis',
@@ -153,10 +164,14 @@ class PencarianBarang
         ));
     }
 
-    /** Buang indeks di cache; dibuat ulang saat pencarian berikutnya. */
+    /** Buang indeks semua toko di cache; dibuat ulang saat pencarian berikutnya. */
     public static function lupakan(): void
     {
-        DB::afterCommit(fn () => Cache::forget(self::CACHE_KEY));
+        DB::afterCommit(function () {
+            foreach (DB::table('stores')->pluck('id') as $toko) {
+                Cache::forget(self::kunciCache((int) $toko));
+            }
+        });
     }
 
     /** Dipanggil dari AppServiceProvider: indeks dibuang saat nama barang/jenis/merek/kategori berubah. */

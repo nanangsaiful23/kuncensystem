@@ -386,6 +386,26 @@
     color: var(--text-primary);
     font-weight: 600;
   }
+  /* Label stok berwarna toko aktif: jelas stok toko mana yang tampil. */
+  .stock-label.toko {
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: var(--toko);
+    color: var(--toko-teks);
+    letter-spacing: .04em;
+  }
+  .toko-aktif {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    padding: 2px 9px;
+    border-radius: 20px;
+    background: var(--toko);
+    color: var(--toko-teks);
+    font-size: 11px;
+    font-weight: 700;
+  }
   .stock-val {
     font-size: 16px;
     font-weight: 700;
@@ -491,7 +511,8 @@
   }
 </style>
 </head>
-<body>
+@php $tokoCari = \App\Services\TokoAktif::toko(); @endphp
+<body style="--toko: {{ $tokoCari?->warna() ?? '#555555' }}; --toko-teks: {{ $tokoCari?->warnaTeks() ?? '#FFFFFF' }};">
 
 <header>
   <div class="header-top">
@@ -502,6 +523,7 @@
     <div class="logo-text">
       <h1>{{ config('app.name') }}</h1>
       <span>Katalog Produk</span>
+      <div class="toko-aktif" title="Harga dan stok di halaman ini milik toko ini">Harga &amp; stok: {{ \App\Services\TokoAktif::nama() }}</div>
     </div>
   </div>
 
@@ -624,7 +646,7 @@
           </div>
           <div>
             <div class="stock-badge">
-              <span class="stock-label">Stok</span>
+              <span class="stock-label toko" title="Stok di {{ \App\Services\TokoAktif::nama() }}">Stok {{ $tokoCari?->code ?: \App\Services\TokoAktif::nama() }}</span>
               <?php
                 if($waPcs != null)
                 {
