@@ -85,6 +85,23 @@ class TokoAktif
         return ! Auth::guard('admin')->user()->store_id;
     }
 
+    /**
+     * Toko pilihan di session untuk admin semua toko, tanpa memandang pakai()
+     * (halaman dokumen toko lain); null untuk akun yang terikat satu toko.
+     * Dipakai penjaga "toko berganti di tab lain" di layout.
+     */
+    public static function idSesi(): ?int
+    {
+        $lama        = self::$paksa;
+        self::$paksa = null;
+
+        try {
+            return self::bisaPilih() ? self::id() : null;
+        } finally {
+            self::$paksa = $lama;
+        }
+    }
+
     /** Simpan pilihan toko admin di session. */
     public static function pilih(int $id): void
     {

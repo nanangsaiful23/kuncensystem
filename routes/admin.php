@@ -318,6 +318,10 @@ Route::post('stok-toko/isi', 'StokTokoController@isi')->name('stok-toko.isi');
 Route::get('harga-toko', 'HargaTokoController@index')->name('harga-toko.index');
 Route::post('harga-toko/salin', 'HargaTokoController@salin')->name('harga-toko.salin');
 
+// Warna Toko (superadmin): warna header dashboard per toko, supaya toko tidak tertukar.
+Route::get('warna-toko', 'WarnaTokoController@index')->name('warna-toko.index');
+Route::post('warna-toko/{store}', 'WarnaTokoController@update')->name('warna-toko.update')->whereNumber('store');
+
 // Pencocokan Barang (superadmin, multi-toko tahap 5): barang Jadigrosir lama -> barang NTN.
 Route::get('pencocokan-barang', 'PencocokanBarangController@index')->name('pencocokan-barang.index');
 Route::get('pencocokan-barang/unduh', 'PencocokanBarangController@unduh')->name('pencocokan-barang.unduh');
