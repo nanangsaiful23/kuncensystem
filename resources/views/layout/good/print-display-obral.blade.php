@@ -173,7 +173,7 @@
 
 							<div class="foot">
 								<span class="limit">SELAMA STOK ADA</span>
-								<span class="brand">ntnmart</span>
+								<span class="brand">{{ $merekToko ??= \App\Models\Store::identitasAktif()->merek }}</span>
 								<span>{{ date('d-m-Y') }}</span>
 							</div>
 						</td>

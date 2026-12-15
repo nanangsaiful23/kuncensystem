@@ -23,7 +23,7 @@
 	<script src="https://code.jquery.com/jquery-1.9.1.min.js"></script>
 	<body style="font-size: 10px;">
 		<div style="text-align: center;">
-			{{ config('app.name') }}<br>
+			{{ \App\Models\Store::identitasAktif()->nama }}<br>
 			{{ displayDateTime($transaction->created_at) }}<br>
 			Kasir: {{ getActor($transaction->role, $transaction->role_id)->name }}<br>
 			<hr class="new2">

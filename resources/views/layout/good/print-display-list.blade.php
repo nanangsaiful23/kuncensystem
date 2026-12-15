@@ -177,7 +177,7 @@
 				<td colspan="2">
 					<div class="head">
 						<span class="title">DAFTAR HARGA</span>
-						<span class="brand">ntnmart<span>{{ date('d-m-Y') }}</span></span>
+						<span class="brand">{{ $merekToko ??= \App\Models\Store::identitasAktif()->merek }}<span>{{ date('d-m-Y') }}</span></span>
 					</div>
 				</td>
 			</tr>
@@ -217,7 +217,7 @@
 			@endfor
 		</tbody>
 	</table>
-	<div class="foot">ntnmart {{ date('d-m-Y') }}</div>
+	<div class="foot">{{ $merekToko ??= \App\Models\Store::identitasAktif()->merek }} {{ date('d-m-Y') }}</div>
 
 	<script type="text/javascript">
 		// Perkecil font nama sampai muat di kotaknya (maks. 2 baris) agar nama tidak terpotong

@@ -23,10 +23,11 @@
 	</style>
 	<body style="font-size: 10px;">
 		<div style="text-align: center;">
-			{{ config('app.name') }}<br>
-			{{ config('app.offline_address') }}<br>
+			@php($toko = \App\Models\Store::identitasAktif())
+			{{ $toko->nama }}<br>
+			@if($toko->alamat){{ $toko->alamat }}<br>@endif
 			Menerima pesanan<br>
-			wa/telp {{ config('app.phone_number') }}
+			@if($toko->telepon)wa/telp {{ $toko->telepon }}@endif
 			<hr class="new2">
 			{{ displayDateTime($transaction->created_at) }}<br>
 			Kasir: {{ getActor($transaction->role, $transaction->role_id)->name }}<br>
@@ -123,6 +124,7 @@
 			Anda telah hemat sejumlah {{ showRupiah(checkNull($transaction->details->sum('discount_price')) + checkNull($transaction->total_discount_price)) }}<br>
 			<b>Barang yang telah dibeli tidak dapat ditukar/dikembalikan<br></b>
 			Keberkahan di setiap transaksi
+			@if($toko->kaki)<br>{{ $toko->kaki }}@endif
 		</div>
 	</body>
 

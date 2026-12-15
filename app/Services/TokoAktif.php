@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\Auth;
  *   4. admin yang terikat toko (admins.store_id diisi, mis. supervisor): toko itu
  *   5. admin semua toko (admins.store_id kosong): pilihan di header, disimpan di session
  *   6. selain itu: toko 1 (NTN)
+ *
+ * Akun kasir dan admin bisa login bersamaan di satu browser. Akun yang dipakai
+ * mengikuti alamat permintaan (lihat guard()): /admin/* hanya akun admin,
+ * /cashier/* hanya akun kasir, alamat bersama (/search, /image) kasir lalu admin.
  */
 class TokoAktif
 {
@@ -40,11 +44,13 @@ class TokoAktif
             return (int) $device->store_id;
         }
 
-        if (Auth::guard('cashier')->check()) {
+        $guard = self::guard();
+
+        if ($guard === 'cashier') {
             return (int) (Auth::guard('cashier')->user()->store_id ?: self::BAWAAN);
         }
 
-        if (Auth::guard('admin')->check()) {
+        if ($guard === 'admin') {
             $admin = Auth::guard('admin')->user();
             if ($admin->store_id) {
                 return (int) $admin->store_id;
@@ -57,6 +63,31 @@ class TokoAktif
         }
 
         return self::BAWAAN;
+    }
+
+    /**
+     * Akun yang dipakai permintaan ini: 'admin', 'cashier', atau null (tamu).
+     * Halaman admin tidak pernah memakai akun kasir dan sebaliknya, supaya
+     * owner yang juga login kasir toko lain di browser yang sama tetap
+     * bekerja di toko pilihannya di halaman admin.
+     */
+    public static function guard(): ?string
+    {
+        $request = app()->bound('request') ? request() : null;
+
+        $urutan = match (true) {
+            (bool) $request?->is('admin', 'admin/*')     => ['admin'],
+            (bool) $request?->is('cashier', 'cashier/*') => ['cashier'],
+            default                                      => ['cashier', 'admin'],
+        };
+
+        foreach ($urutan as $guard) {
+            if (Auth::guard($guard)->check()) {
+                return $guard;
+            }
+        }
+
+        return null;
     }
 
     public static function toko(?int $id = null): ?Store
@@ -78,7 +109,7 @@ class TokoAktif
     /** Admin tanpa toko tetap (owner, admin barang) boleh berpindah toko. */
     public static function bisaPilih(): bool
     {
-        if (self::$paksa !== null || ! Auth::guard('admin')->check()) {
+        if (self::$paksa !== null || self::guard() !== 'admin') {
             return false;
         }
 

@@ -34,6 +34,53 @@ class Store extends Model
         '#334155' => 'Abu tua',
     ];
 
+    /**
+     * Identitas toko untuk cetakan (struk, label harga). Toko 1 (NTN) tetap
+     * memakai teks lama (config app.name/offline_address/phone_number, merek
+     * "ntnmart") karena stores.name toko 1 hanya "NTN". Toko lain: nama,
+     * alamat, telepon, dan kaki struk dari tabel stores; alamat/telepon kosong
+     * = null (barisnya disembunyikan, tidak memakai data NTN). Merek label =
+     * nama toko huruf kecil tanpa spasi, mis. "jadigrosir".
+     *
+     * @return object{utama: bool, nama: string, alamat: ?string, telepon: ?string, kaki: ?string, merek: string}
+     */
+    public function identitas(): object
+    {
+        if ((int) $this->id === \App\Services\TokoAktif::BAWAAN) {
+            return (object) [
+                'utama'   => true,
+                'nama'    => (string) config('app.name'),
+                'alamat'  => config('app.offline_address'),
+                'telepon' => config('app.phone_number'),
+                'kaki'    => null,
+                'merek'   => 'ntnmart',
+            ];
+        }
+
+        $isi = fn ($v) => trim((string) $v) !== '' ? trim((string) $v) : null;
+
+        return (object) [
+            'utama'   => false,
+            'nama'    => (string) $this->name,
+            'alamat'  => $isi($this->address),
+            'telepon' => $isi($this->phone),
+            'kaki'    => $isi($this->receipt_footer),
+            'merek'   => strtolower(preg_replace('/\s+/', '', (string) $this->name)),
+        ];
+    }
+
+    /** Identitas cetak toko yang sedang dipakai (toko dokumen bila dibuka lewat toko.dokumen). */
+    public static function identitasAktif(): object
+    {
+        $toko = \App\Services\TokoAktif::toko();
+        if (! $toko) {
+            $toko       = new self(['name' => \App\Services\TokoAktif::nama()]);
+            $toko->id   = \App\Services\TokoAktif::id();
+        }
+
+        return $toko->identitas();
+    }
+
     /** Warna toko (#RRGGBB). Kosong atau kolom belum ada: warna bawaan menurut id. */
     public function warna(): string
     {
