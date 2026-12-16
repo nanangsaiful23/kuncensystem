@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Response;
 
 use App\Models\Good;
 use App\Services\PencarianBarang;
+use App\Services\SemuaToko;
+use App\Services\TokoAktif;
 
 class MainController extends Controller
 {
@@ -20,11 +22,40 @@ class MainController extends Controller
      * masih ketemu. Hasil diurutkan dari yang paling cocok, lalu menurut nama
      * (Wajan SP 14, 16, 26 berurutan); barang discontinue tidak ditampilkan.
      */
-    public function search($query, PencarianBarang $pencarian)
+    public function search(Request $request, $query, PencarianBarang $pencarian)
+    {
+        // ?toko=<id/kode>: siapa saja boleh melihat harga & stok toko lain (hanya membaca).
+        // Tanpa itu: toko akun yang login (kasir/admin), tamu toko 1.
+        $pilih = $this->tokoDariAlamat((string) $request->query('toko', ''));
+        // Dihitung di luar pakai(): di dalamnya bisaPilih() selalu false.
+        $adminSemua = SemuaToko::tampil();
+
+        // Halaman dirender di dalam pakai(): stok/harga di view (getStock, harga satuan) ikut toko itu.
+        $tampilkan = fn () => $this->halamanCari($request, (string) $query, $pencarian, $adminSemua)->render();
+
+        return response($pilih ? TokoAktif::pakai($pilih, $tampilkan) : $tampilkan());
+    }
+
+    /** Id toko aktif dari ?toko= (id atau kode, huruf kecil boleh); null bila kosong/tidak dikenal. */
+    private function tokoDariAlamat(string $pilih): ?int
+    {
+        $pilih = trim($pilih);
+        if ($pilih === '') {
+            return null;
+        }
+
+        $toko = SemuaToko::toko()->first(fn ($t) => ctype_digit($pilih)
+            ? (int) $t->id === (int) $pilih
+            : mb_strtolower((string) $t->code) === mb_strtolower($pilih));
+
+        return $toko ? (int) $toko->id : null;
+    }
+
+    private function halamanCari(Request $request, string $query, PencarianBarang $pencarian, bool $adminSemua)
     {
         $default['page_name'] = 'CARI BARANG';
 
-        $hasil = $pencarian->cari((string) $query, 100, false, true);
+        $hasil = $pencarian->cari($query, 100, false, true);
         $cocok = array_column($hasil['barang'], 'cocok', 'id');   // id barang => tepat/mirip/sebagian
         $kataDiabaikan = $hasil['kata_diabaikan'];
 
@@ -37,14 +68,23 @@ class MainController extends Controller
                   ->values()
             : collect();
 
-        // Admin semua toko yang sedang login: stok & harga semua toko di tiap barang.
+        // Stok semua toko: siapa saja lewat ?semua=1; admin semua toko selalu.
+        // Harga semua toko hanya untuk admin semua toko (SemuaToko::tampil()).
+        $stokSemua  = SemuaToko::toko()->count() > 1 && ($adminSemua || $request->boolean('semua'));
         $semua = null;
-        if (\App\Services\SemuaToko::tampil() && $goods->isNotEmpty()) {
+        if ($stokSemua && $goods->isNotEmpty()) {
             $ids   = $goods->pluck('id');
-            $semua = ['stok' => \App\Services\SemuaToko::stok($ids), 'harga' => \App\Services\SemuaToko::harga($ids)];
+            $semua = ['stok' => SemuaToko::stok($ids), 'harga' => $adminSemua ? SemuaToko::harga($ids) : []];
         }
 
-        return view('layout.good-search-gpt', compact('default', 'goods', 'query', 'cocok', 'kataDiabaikan', 'semua'));
+        // Alamat halaman ini dengan pilihan toko/stok lain, untuk tombol di header.
+        $alamat = function (array $ubah) use ($request, $query) {
+            $param = array_filter(array_merge($request->only(['toko', 'semua']), $ubah), fn ($v) => $v !== null && $v !== '');
+
+            return url('/search/' . rawurlencode($query)) . ($param ? '?' . http_build_query($param) : '');
+        };
+
+        return view('layout.good-search-gpt', compact('default', 'goods', 'query', 'cocok', 'kataDiabaikan', 'semua', 'adminSemua', 'stokSemua', 'alamat'));
     }
 
     public function getImage($directory, $url)

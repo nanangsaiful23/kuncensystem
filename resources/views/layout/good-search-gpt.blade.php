@@ -406,6 +406,15 @@
     font-size: 11px;
     font-weight: 700;
   }
+  /* Pilihan toko & stok semua toko: siapa saja boleh melihat. */
+  .pilih-toko { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .pilih-toko a {
+    padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 700;
+    text-decoration: none; border: 1.5px solid var(--pt, #999); color: var(--pt, #555); background: #fff;
+  }
+  .pilih-toko a.pt-toko.aktif { background: var(--pt); color: var(--pt-teks); }
+  .pilih-toko a.pt-semua { --pt: #555; border-style: dashed; }
+  .pilih-toko a.pt-semua.aktif { border-style: solid; background: #555; color: #fff; }
   .stock-val {
     font-size: 16px;
     font-weight: 700;
@@ -524,6 +533,19 @@
       <h1>{{ config('app.name') }}</h1>
       <span>Katalog Produk</span>
       <div class="toko-aktif" title="Harga dan stok di halaman ini milik toko ini">Harga &amp; stok: {{ \App\Services\TokoAktif::nama() }}</div>
+      @php $daftarToko = \App\Services\SemuaToko::toko(); @endphp
+      @if($daftarToko->count() > 1)
+        <div class="pilih-toko">
+          @foreach($daftarToko as $t)
+            <a href="{{ $alamat(['toko' => $t->code ?: $t->id]) }}" class="pt-toko {{ (int) $t->id === tokoAktif() ? 'aktif' : '' }}"
+               style="--pt: {{ $t->warna() }}; --pt-teks: {{ $t->warnaTeks() }}" title="Lihat harga &amp; stok {{ $t->name }}">{{ $t->code ?: $t->name }}</a>
+          @endforeach
+          @unless($adminSemua)
+            <a href="{{ $alamat(['semua' => $stokSemua ? null : 1]) }}" class="pt-semua {{ $stokSemua ? 'aktif' : '' }}"
+               title="{{ $stokSemua ? 'Sembunyikan stok toko lain' : 'Tampilkan stok di semua toko' }}">{{ $stokSemua ? '✓ ' : '' }}Stok semua toko</a>
+          @endunless
+        </div>
+      @endif
     </div>
   </div>
 
@@ -748,7 +770,8 @@
     // "/" tidak boleh ada di alamat /search/{kata}; pencarian memperlakukannya sebagai spasi.
     keyword = keyword.replace(/\//g, ' ').trim();
     if (keyword === '') return;
-    window.location = window.location.origin + '/search/' + encodeURIComponent(keyword);
+    // Pilihan toko (?toko=) dan stok semua toko (?semua=1) tetap terbawa.
+    window.location = window.location.origin + '/search/' + encodeURIComponent(keyword) + window.location.search;
   }
 
   function clearInput()

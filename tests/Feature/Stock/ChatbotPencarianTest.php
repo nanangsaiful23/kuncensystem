@@ -185,4 +185,53 @@ class ChatbotPencarianTest extends StockTestCase
             ->assertSee('Stok JG')
             ->assertSee('7 ', false);
     }
+
+    public function test_cari_barang_pilih_toko_dan_stok_semua_toko_untuk_siapa_saja(): void
+    {
+        \App\Services\SemuaToko::lupakan();
+        \App\Services\TokoAktif::reset();
+        // Stok dihitung dari riwayat loading: 7 pcs hanya di Jadigrosir.
+        [$id, $pcs] = $this->makeGood('20 L', 5000, 7500);
+        $this->aturStokTercatat($id, ['type_id' => $this->jerigen]);
+        $loading = $this->load($pcs, 7, 5000);
+        DB::table('good_loadings')->where('id', $loading)->update(['store_id' => 2]);
+        DB::table('good_loading_details')->where('good_loading_id', $loading)->update(['store_id' => 2]);
+        $this->aturStokTercatat($id, ['last_stock' => 7], 2);
+
+        // Tamu memilih toko lewat ?toko= (kode atau id, huruf kecil boleh).
+        foreach (['/search/jerigen?toko=JG', '/search/jerigen?toko=jg', '/search/jerigen?toko=2'] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('Harga &amp; stok: Jadigrosir', false)
+                ->assertSee('Stok JG')
+                ->assertSee('7 PCS (7 pcs)', false)
+                ->assertDontSee('stok-semua-toko"', false);
+        }
+
+        // Toko tidak dikenal: kembali ke toko bawaan.
+        $this->get('/search/jerigen?toko=zz')->assertOk()->assertSee('Harga &amp; stok: NTN', false);
+
+        // Stok semua toko untuk tamu: stok tiap toko tampil, harga toko lain tidak.
+        $this->get('/search/jerigen?toko=JG&semua=1')->assertOk()
+            ->assertSee('Harga &amp; stok: Jadigrosir', false)
+            ->assertSee('stok-semua-toko"', false)
+            ->assertSee('Stok di NTN', false)
+            ->assertSee('Stok di Jadigrosir (toko aktif)', false)
+            ->assertDontSee('Harga di ', false)
+            // tombol toko tetap membawa ?semua=1
+            ->assertSee('/search/jerigen?toko=NTN&amp;semua=1', false);
+
+        // Kasir toko 2 tetap bisa melihat toko lain lewat ?toko=.
+        $kasir = $this->cashier();
+        DB::table('cashiers')->where('id', $kasir->id)->update(['store_id' => 2]);
+        $this->actingAs($kasir->fresh(), 'cashier')->get('/search/jerigen?toko=NTN')->assertOk()
+            ->assertSee('Harga &amp; stok: NTN', false)
+            ->assertSee('Stok NTN');
+        $this->app['auth']->forgetGuards();
+
+        // Admin semua toko: stok semua toko selalu tampil, juga saat memilih toko lain.
+        $this->actingAs($this->admin('superadmin'), 'admin')->get('/search/jerigen?toko=JG')->assertOk()
+            ->assertSee('Harga &amp; stok: Jadigrosir', false)
+            ->assertSee('stok-semua-toko"', false)
+            ->assertDontSee('class="pt-semua', false);
+    }
 }
