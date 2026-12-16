@@ -32,6 +32,8 @@ trait CashClosingControllerBase
         // Laci tujuan uang retur barang ke distributor.
         \App\Models\ReturItem::pastikanKolomKas();
         $tk['role'] = $role;
+        // Pindah laci ke kasir lain (kasir berganti): khusus superadmin.
+        $tk['bolehPindah'] = $role === 'admin' && isSuperadmin() && \App\Models\CashDrawerMove::pastikanTabel();
 
         $last = TutupKasir::last();
         $tk['last']       = $last;
@@ -43,6 +45,8 @@ trait CashClosingControllerBase
         if ($tk['tanggal'] !== null) {
             $date = $tk['tanggal'];
             $tk['closing'] = TutupKasir::forDate($date);
+
+            $tk['pindahan'] = TutupKasir::pindahanLaci($date);
 
             if ($tk['closing'] !== null) {
                 $tk['status'] = 'closed';
@@ -70,6 +74,7 @@ trait CashClosingControllerBase
                 $tk['laci']    = TutupKasir::daftarLaci($date, $panduan);
                 // Jumlah perkiraan semua laci harus = saldo sistem; yang tidak masuk laci didaftar.
                 $tk['cekLaci'] = TutupKasir::cekJumlahLaci($date, $tk['laci'], $tk['saldo'], null, $panduan);
+                $tk['pilihanLaci'] = $tk['bolehPindah'] ? TutupKasir::pilihanLaci() : [];
             }
         }
 

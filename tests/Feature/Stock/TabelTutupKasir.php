@@ -34,11 +34,11 @@ trait TabelTutupKasir
         }
 
         // Selalu buat ulang dari file SQL terbaru (database tes saja).
-        foreach (['cash_closings', 'reconciliation_checks', 'stock_minus_logs', 'action_logs'] as $tabel) {
+        foreach (['cash_closings', 'reconciliation_checks', 'stock_minus_logs', 'action_logs', 'cash_drawer_moves'] as $tabel) {
             $pdo->exec('DROP TABLE IF EXISTS `' . $tabel . '`');
         }
         $punyaPembuat = $pdo->query("show columns from journals like 'created_by_role'")->fetch() !== false;
-        foreach (['2026-11-24-tutup-kasir.sql', '2026-11-26-cek-kecocokan.sql', '2026-11-26-catat-stok-minus.sql'] as $file) {
+        foreach (['2026-11-24-tutup-kasir.sql', '2026-11-26-cek-kecocokan.sql', '2026-11-26-catat-stok-minus.sql', '2026-12-22-pindah-laci.sql'] as $file) {
             $sql = preg_replace('/^--.*$/m', '', file_get_contents(dirname(__DIR__, 3) . '/docs/sql/' . $file));
             foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
                 if (str_contains($statement, '`migrations`') || ($punyaPembuat && str_starts_with($statement, 'ALTER TABLE `journals`'))

@@ -14,6 +14,8 @@ Route::get('/scaleLedger/detail/{account_id}/{start_date}/{end_date}', 'MainCont
 Route::get('cashFlow/{start_date}/{end_date}/{pagination}', 'MainController@cashFlow');
 Route::post('cash-closing', 'CashClosingController@store')->name('cash-closing.store');
 Route::post('cash-closing/{id}/cancel', 'CashClosingController@cancel')->name('cash-closing.cancel')->whereNumber('id');
+Route::post('cash-closing/move-drawer', 'CashClosingController@moveDrawer')->name('cash-closing.move-drawer');
+Route::post('cash-closing/move-drawer/{id}/cancel', 'CashClosingController@cancelMoveDrawer')->name('cash-closing.move-drawer.cancel')->whereNumber('id');
 Route::post('reconciliation/{id}/mark', 'ReconciliationController@mark')->name('reconciliation.mark')->whereNumber('id');
 Route::post('reconciliation/{id}/recheck', 'ReconciliationController@recheck')->name('reconciliation.recheck')->whereNumber('id');
 Route::post('reconciliation/{id}/sync-stock', 'ReconciliationController@syncStock')->name('reconciliation.sync-stock')->whereNumber('id');

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\CashClosing;
+use App\Models\CashDrawerMove;
 use App\Models\GoodLoading;
 use App\Models\Journal;
 use App\Models\PosDevice;
@@ -88,8 +89,13 @@ class TutupKasir
     public static function panduanPerKasir(string $date): array
     {
         $hasil = [];
-        $baris = function (string $key) use (&$hasil) {
-            return $hasil[$key] ??= ['key' => $key, 'penjualan' => 0.0, 'jumlah' => 0, 'lain' => 0.0, 'retur' => 0.0, 'biaya' => 0.0, 'loading' => 0.0];
+        // Laci yang dipindah superadmin tanggal itu dihitung di laci tujuannya.
+        $peta = self::petaLaci($date);
+        $baris = function (string $key) use (&$hasil, $peta) {
+            $key = $peta[$key] ?? $key;
+            $hasil[$key] ??= ['key' => $key, 'penjualan' => 0.0, 'jumlah' => 0, 'lain' => 0.0, 'retur' => 0.0, 'biaya' => 0.0, 'loading' => 0.0];
+
+            return $key;
         };
 
         $penjualan = DB::table('transactions')
@@ -104,31 +110,29 @@ class TutupKasir
             ->selectRaw('role, role_id, SUM(total_sum_price) AS total, COUNT(*) AS jumlah')
             ->get();
         foreach ($penjualan as $r) {
-            $key = $r->role . ':' . $r->role_id;
-            $baris($key);
-            $hasil[$key]['penjualan'] = round((float) $r->total, 2);
-            $hasil[$key]['jumlah'] = (int) $r->jumlah;
+            $key = $baris($r->role . ':' . $r->role_id);
+            $hasil[$key]['penjualan'] = round($hasil[$key]['penjualan'] + (float) $r->total, 2);
+            $hasil[$key]['jumlah'] += (int) $r->jumlah;
         }
 
         if (Journal::punyaKolomPembuat()) {
             foreach (self::lainDanBiaya($date) as $r) {
-                $key = $r->created_by_role . ':' . $r->created_by_id;
-                $baris($key);
-                $hasil[$key][$r->jenis] += round((float) $r->total, 2);
+                $key = $baris($r->created_by_role . ':' . $r->created_by_id);
+                $hasil[$key][$r->jenis] = round($hasil[$key][$r->jenis] + (float) $r->total, 2);
             }
         }
 
         foreach (self::jurnalLoadingKas($date, $date) as $j) {
             if ($j->cash_drawer !== null && $j->cash_drawer !== '') {
-                $baris($j->cash_drawer);
-                $hasil[$j->cash_drawer]['loading'] = round($hasil[$j->cash_drawer]['loading'] - $j->net, 2);
+                $key = $baris($j->cash_drawer);
+                $hasil[$key]['loading'] = round($hasil[$key]['loading'] - $j->net, 2);
             }
         }
 
         foreach (self::jurnalReturKas($date, $date) as $j) {
             if ($j->cash_drawer !== null && $j->cash_drawer !== '') {
-                $baris($j->cash_drawer);
-                $hasil[$j->cash_drawer]['retur'] = round($hasil[$j->cash_drawer]['retur'] + $j->net, 2);
+                $key = $baris($j->cash_drawer);
+                $hasil[$key]['retur'] = round($hasil[$key]['retur'] + $j->net, 2);
             }
         }
 
@@ -155,6 +159,91 @@ class TutupKasir
         }
 
         return $key === self::LACI_BAWAAN ? 'Laci' : $key;
+    }
+
+    /**
+     * Pindah laci tanggal itu (khusus superadmin, tabel cash_drawer_moves):
+     * kunci laci asal => kunci laci tujuan akhir. Kasir yang berganti memakai
+     * laci fisik yang sama, padahal laci = akun kasir; tanpa ini sisa kemarin
+     * tetap di kasir sebelumnya. Pindahan berantai (A->B, B->C) diikuti sampai ujung.
+     *
+     * @return array<string, string>
+     */
+    public static function petaLaci(string $date): array
+    {
+        if (! CashDrawerMove::tabelAda()) {
+            return [];
+        }
+        $langsung = CashDrawerMove::whereDate('move_date', $date)->pluck('to_key', 'from_key')->all();
+
+        $hasil = [];
+        foreach ($langsung as $dari => $ke) {
+            $dilewati = [$dari => true];
+            while (isset($langsung[$ke]) && ! isset($dilewati[$ke])) {
+                $dilewati[$ke] = true;
+                $ke = $langsung[$ke];
+            }
+            if ($ke !== $dari) {
+                $hasil[$dari] = $ke;
+            }
+        }
+
+        return $hasil;
+    }
+
+    /** Pindahan laci tanggal itu untuk ditampilkan (terbaru dulu). */
+    public static function pindahanLaci(string $date)
+    {
+        return CashDrawerMove::tabelAda()
+            ? CashDrawerMove::whereDate('move_date', $date)->orderByDesc('id')->get()
+            : collect();
+    }
+
+    /**
+     * Pindahkan laci $dari ke $ke pada tanggal $date: sisa kemarin dan uang
+     * masuk/keluar laci $dari hari itu dihitung di laci $ke. Hanya untuk tanggal
+     * yang belum ditutup kasir dan tidak sebelum tutup kasir terakhir.
+     */
+    public static function pindahLaci(string $date, string $dari, string $ke, int $adminId): CashDrawerMove
+    {
+        if (! CashDrawerMove::tabelAda()) {
+            throw ValidationException::withMessages(['pindah_laci' => 'Tabel pindah laci belum ada. Buka ulang halaman Resume Transaksi Total.']);
+        }
+        $last = self::last();
+        if (self::forDate($date) !== null || ($last !== null && $last->closing_date->format('Y-m-d') > $date)) {
+            throw ValidationException::withMessages(['pindah_laci' => 'Tanggal ' . displayDate($date) . ' sudah ditutup kasir. Batalkan tutup kasirnya dulu kalau laci mau dipindah.']);
+        }
+        if (! in_array($dari, array_column(self::daftarLaci($date), 'key'), true)) {
+            throw ValidationException::withMessages(['pindah_laci' => 'Laci asal tidak ada di daftar laci tanggal ini. Buka ulang halaman lalu pilih lagi.']);
+        }
+        if (! array_key_exists($ke, self::pilihanLaci())) {
+            throw ValidationException::withMessages(['pindah_laci' => 'Kasir tujuan tidak dikenal. Pilih ulang dari daftar.']);
+        }
+        if ($dari === $ke) {
+            throw ValidationException::withMessages(['pindah_laci' => 'Laci asal dan kasir tujuan sama.']);
+        }
+
+        return DB::transaction(function () use ($date, $dari, $ke, $adminId) {
+            // Laci tujuan yang tadinya dipindah ke laci lain dihitung sendiri lagi
+            // (mis. A->B lalu B->A: yang berlaku B->A).
+            CashDrawerMove::whereDate('move_date', $date)->where('from_key', $ke)->delete();
+
+            $move = CashDrawerMove::whereDate('move_date', $date)->where('from_key', $dari)->first() ?? new CashDrawerMove();
+            $move->fill(['move_date' => $date, 'from_key' => $dari, 'to_key' => $ke, 'created_by_id' => $adminId])->save();
+
+            return $move;
+        });
+    }
+
+    /** Batalkan pindah laci (tanggalnya belum ditutup kasir). */
+    public static function batalPindahLaci(CashDrawerMove $move): void
+    {
+        $date = $move->move_date->format('Y-m-d');
+        $last = self::last();
+        if (self::forDate($date) !== null || ($last !== null && $last->closing_date->format('Y-m-d') > $date)) {
+            throw ValidationException::withMessages(['pindah_laci' => 'Tanggal ' . displayDate($date) . ' sudah ditutup kasir. Batalkan tutup kasirnya dulu.']);
+        }
+        $move->delete();
     }
 
     /**
@@ -328,6 +417,8 @@ class TutupKasir
         $jumlah = 0.0;
         $penjualanLaci = 0.0;
         $panduan ??= self::panduanPerKasir($date);
+        $peta = self::petaLaci($date);
+        $petakan = fn (?string $k) => $k === null || $k === '' ? $k : ($peta[$k] ?? $k);
         foreach ($laci as $l) {
             $key = $l['key'] ?? null;
             if ($key === null || $l['perkiraan'] === null) {
@@ -390,7 +481,7 @@ class TutupKasir
                 $ket = null;
                 if (array_key_exists($j->id, $loadingLaci)) {
                     $laciLoading = $loadingLaci[$j->id];
-                    if ($hariIni && $laciLoading !== null && isset($keys[$laciLoading])) {
+                    if ($hariIni && $laciLoading !== null && isset($keys[$petakan($laciLoading)])) {
                         continue;
                     }
                     $ket = $laciLoading === null || $laciLoading === ''
@@ -398,7 +489,7 @@ class TutupKasir
                         : 'loading ID ' . $j->type_id . ' dari laci ' . self::namaLaci($laciLoading) . ', laci itu tidak ikut dihitung';
                 } elseif (array_key_exists($j->id, $returLaci)) {
                     $laciRetur = $returLaci[$j->id];
-                    if ($hariIni && $laciRetur !== null && isset($keys[$laciRetur])) {
+                    if ($hariIni && $laciRetur !== null && isset($keys[$petakan($laciRetur)])) {
                         continue;
                     }
                     $ket = $laciRetur === null || $laciRetur === ''
@@ -408,7 +499,7 @@ class TutupKasir
                     $ket = 'retur ke distributor, laci belum dipilih: pilih di menu Barang Retur > Sudah diretur';
                 } elseif ((self::jenisLainBiaya($j->type) === 'lain' && $j->debit_account_id == $kas->id)
                           || (self::jenisLainBiaya($j->type) === 'biaya' && $j->credit_account_id == $kas->id)) {
-                    if ($hariIni && $penginput !== null && isset($keys[$penginput])) {
+                    if ($hariIni && $penginput !== null && isset($keys[$petakan($penginput)])) {
                         continue;
                     }
                     $ket = $penginput === null ? 'tidak tercatat kasirnya'
@@ -511,6 +602,7 @@ class TutupKasir
                 continue; // nota hari lain: uangnya memang keluar dari laci hari ini
             }
             $key = $t->role_id !== null ? $t->role . ':' . $t->role_id : null;
+            $key = $key !== null ? (self::petaLaci($date)[$key] ?? $key) : null; // laci yang dipindah superadmin
             $hasil[$jurnalId] = [
                 'transaksi'  => (int) $t->id,
                 'jurnal'     => (int) $jurnalId,
@@ -632,7 +724,8 @@ class TutupKasir
 
     /**
      * Sisa uang per laci dari tutup kasir terakhir sebelum tanggal ini
-     * (uang fisik - ditarik). Kasir tetap di lacinya, jadi laci = akun kasir.
+     * (uang fisik - ditarik). Kasir tetap di lacinya, jadi laci = akun kasir;
+     * kalau kasir berganti, superadmin memindah lacinya (petaLaci()).
      * null kalau belum ada tutup kasir dengan rincian penarikan per laci
      * (sisa kemarin tidak diketahui).
      *
@@ -651,6 +744,16 @@ class TutupKasir
                 return null; // rincian versi lama (tanpa penarikan per laci)
             }
             $hasil[$l['key']] = ['key' => $l['key'], 'nama' => $l['nama'], 'sisa' => round($l['uang'] - $l['tarik'], 2)];
+        }
+
+        // Laci yang dipindah superadmin tanggal ini: sisanya ikut laci tujuan.
+        foreach (self::petaLaci($date) as $dari => $ke) {
+            if (! isset($hasil[$dari])) {
+                continue;
+            }
+            $hasil[$ke] ??= ['key' => $ke, 'nama' => self::namaLaci($ke), 'sisa' => 0.0];
+            $hasil[$ke]['sisa'] = round($hasil[$ke]['sisa'] + $hasil[$dari]['sisa'], 2);
+            unset($hasil[$dari]);
         }
 
         return $hasil;
@@ -683,8 +786,11 @@ class TutupKasir
             $baris[self::LACI_BAWAAN] = ['key' => self::LACI_BAWAAN, 'nama' => 'Laci', 'sisa' => $sisa(self::LACI_BAWAAN), 'p' => null];
         }
 
+        $peta = self::petaLaci($date);
         foreach ($baris as $key => $b) {
             $baris[$key]['perkiraan'] = $b['sisa'] === null ? null : round($b['sisa'] + ($b['p']['total'] ?? 0), 2);
+            // Nama laci yang dipindah ke laci ini (ditampilkan di kartu laci).
+            $baris[$key]['pindahan'] = array_map([self::class, 'namaLaci'], array_keys($peta, $key, true));
         }
 
         return array_values($baris);

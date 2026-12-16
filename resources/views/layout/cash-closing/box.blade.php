@@ -88,6 +88,7 @@
   @elseif($tk['status'] === 'closed')
     @php $c = $tk['closing']; [$teks, $kelas] = $tkSelisih($c->difference); @endphp
     <p><b>Kasir tanggal ini sudah ditutup.</b></p>
+    @include('layout.cash-closing.pindah-laci', ['tkBuka' => false])
     <table class="tk-table" style="max-width:520px">
       <tr><td>Saldo sistem</td><td class="num">{{ showRupiah($c->system_balance) }}</td></tr>
       <tr><td>Uang fisik{{ $c->drawers ? ' (semua laci)' : ' di laci' }}</td><td class="num">{{ showRupiah($c->physical_cash) }}</td></tr>
@@ -253,6 +254,8 @@
       </div>
     @endif
 
+    @include('layout.cash-closing.pindah-laci', ['tkBuka' => true])
+
     <form method="POST" action="{{ url($role . '/cash-closing') }}" id="tk-form">
       @csrf
       <input type="hidden" name="closing_date" value="{{ $tk['tanggal'] }}">
@@ -275,6 +278,7 @@
               @if($r['tetap'])
                 <input type="hidden" class="tk-nama" name="laci_nama[]" value="{{ $r['nama'] }}">
                 <b>{{ $r['nama'] }}</b>
+                @if(! empty($r['pindahan']))<span class="tk-muted">+ laci {{ implode(', ', $r['pindahan']) }}</span>@endif
               @else
                 <input type="text" class="form-control tk-nama" name="laci_nama[]" value="{{ $r['nama'] }}" maxlength="60" placeholder="Nama laci">
                 <button type="button" class="btn btn-default btn-flat tk-hapus" title="Hapus laci tambahan">&times;</button>
