@@ -80,7 +80,7 @@
 .ro-kpi.k-blue   { border-left:5px solid var(--blue); }   .ro-kpi.k-blue .kv{color:var(--blue);}
 
 .ro-group { background:var(--card); border:1px solid var(--bdr); border-radius:.75rem;
-            margin-bottom:1.25rem; overflow:hidden; }
+            margin-bottom:1.25rem; overflow:hidden; overflow:clip; }
 .ro-group-hd { padding:1.1rem 1.25rem; background:var(--surf); border-bottom:1px solid var(--bdr);
                display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.6rem;
                cursor:pointer; user-select:none; transition:background .12s; }
@@ -93,7 +93,7 @@
 .ro-group.collapsed .ro-group-chevron { transform:rotate(-90deg); }
 .ro-group-hd h2 { font-size:1.25rem; font-weight:700; color:var(--ink); margin:0;
                   display:flex; align-items:center; gap:.65rem; min-width:0; }
-.ro-group-body { max-height:none; overflow:hidden; }
+.ro-group-body { max-height:none; overflow:hidden; overflow:clip; }
 .ro-group.collapsed .ro-group-body { display:none; }
 .ro-group-meta { font-size:.98rem; color:var(--ink2); display:flex; gap:1.25rem; flex-wrap:wrap; }
 .ro-group-meta b { color:var(--ink); }
@@ -274,6 +274,69 @@
 .ro-btn-ok { padding:.55rem 1.1rem; background:var(--urgent); color:#fff; border:none;
     border-radius:.5rem; font-size:.95rem; font-weight:600; cursor:pointer; }
 .ro-btn-ok:hover { background:#b91c1c; }
+
+/* ── Bar Copy WA yang menempel di bawah layar selama grup terbuka ───────── */
+.ro-wa-bar { position:sticky; bottom:0; z-index:20; display:flex; align-items:center;
+    justify-content:space-between; gap:.75rem; padding:.7rem 1rem; background:#fff;
+    border-top:1px solid var(--bdr); box-shadow:0 -6px 16px rgba(15,23,42,.08); }
+.ro-wa-info { font-size:.95rem; color:var(--ink2); line-height:1.3; }
+.ro-wa-info b { color:var(--ink); }
+.ro-wa-btn { display:inline-flex; align-items:center; gap:.4rem; padding:.7rem 1.2rem;
+    background:#16a34a; color:#fff; border:none; border-radius:.6rem; font-size:1rem;
+    font-weight:700; cursor:pointer; white-space:nowrap; font-family:inherit; }
+.ro-wa-btn:hover { background:#15803d; }
+/* Grup sedang terlihat: bar dibuat melayang di bawah layar (lihat roFloatWaBar) */
+.ro-wa-bar.ro-wa-float { position:fixed; bottom:0; z-index:1050; }
+.ro-group-body.ro-wa-floating { padding-bottom:4.5rem; }
+.ro-toast { z-index:1100; } body:has(.ro-wa-float) .ro-toast { bottom:5.5rem; }
+.ro-qty-step { display:none; }
+
+/* ── HP: tabel jadi kartu, nama & jumlah order langsung terlihat ────────── */
+@media (max-width: 768px) {
+    .ro-tbl-wrap { overflow-x:visible; }
+    .ro-tbl-wrap table { min-width:0; display:block; }
+    .ro-tbl-wrap thead, .ro-tbl-wrap tbody { display:block; }
+    .ro-tbl-wrap thead tr { display:flex; }
+    .ro-tbl-wrap thead th { display:none; }
+    .ro-tbl-wrap thead th.c-chk { display:flex; align-items:center; gap:.5rem; width:auto;
+        padding:.6rem .85rem; border-bottom:1px solid var(--bdr); cursor:default; }
+    .ro-tbl-wrap thead th.c-chk .ro-chk-label { font-size:.85rem; margin:0; text-transform:none;
+        letter-spacing:0; }
+    .ro-tbl-wrap thead th.c-chk .ro-chk-label::after { content:' semua (ikut Copy WA)'; }
+    .ro-tbl-wrap tbody tr { display:flex; flex-wrap:wrap; align-items:center; position:relative;
+        gap:.3rem .8rem; padding:.8rem .85rem .8rem 2.85rem; border-bottom:1px solid var(--bdr); }
+    .ro-tbl-wrap tbody tr:last-child { border-bottom:none; }
+    .ro-tbl-wrap tbody td { display:block; padding:0; border:none; background:none !important; }
+    .ro-tbl-wrap tbody tr.row-urgent { background:#fff9f9; }
+    .ro-tbl-wrap tbody td.c-chk { position:absolute; left:.55rem; top:.8rem; width:auto; }
+    .ro-tbl-wrap tbody td.c-chk input { width:1.35rem; height:1.35rem; }
+    .c-name { order:1; flex-basis:100%; }
+    .c-name .ro-item-name { font-size:1.08rem; line-height:1.3; }
+    .c-name .ro-last-loading-date { display:none; }
+    .c-kat, .c-dchk { display:none !important; }
+    .c-stok, .c-min, .c-target, .c-last { order:2; font-size:.85rem; color:var(--ink2);
+        text-align:left; }
+    .c-stok::before, .c-min::before, .c-target::before, .c-last::before {
+        content:attr(data-label) ' '; color:var(--ink3); }
+    .c-stok { font-weight:700; color:var(--ink); }
+    .c-stok .ro-stock-line { display:inline; margin:0 0 0 .25rem; font-weight:400; }
+    .c-stok br { display:none; }
+    .c-stok .ro-retur-note { display:block; }
+    .c-urg { order:3; flex-basis:100%; }
+    .c-urg .ro-badge-tag { font-size:.78rem; padding:.2rem .55rem; }
+    .c-qty { order:4; text-align:left; }
+    .c-biaya { order:5; font-size:.85rem; color:var(--ink2); }
+    .c-act { order:6; margin-left:auto; }
+    .c-act .ro-btn-disc { padding:.3rem .55rem; font-size:.8rem; }
+    .ro-qty-step { display:inline-flex; align-items:center; justify-content:center;
+        width:2.6rem; height:2.6rem; border:1px solid var(--bdr); border-radius:.5rem;
+        background:var(--surf); font-size:1.35rem; font-weight:700; color:var(--ink);
+        cursor:pointer; padding:0; touch-action:manipulation; }
+    .ro-qty-step:active { background:var(--blue-bg); }
+    .ro-qty-input { width:4.2rem; height:2.6rem; font-size:1.2rem; text-align:center; }
+    .ro-wa-bar { padding:.6rem .85rem; }
+    .ro-wa-btn { padding:.75rem 1rem; }
+}
 </style>
 
 <div class="content-wrapper">
@@ -466,7 +529,7 @@
     <table data-group-idx="{{ $loop->index }}">
         <thead>
             <tr>
-                <th class="ro-chk-col" data-ro-tip="Pilih barang yang ikut di-export ke CSV">
+                <th class="ro-chk-col c-chk" data-ro-tip="Pilih barang yang ikut di-export ke CSV / Copy WA">
                     <input type="checkbox" class="ro-row-chk ro-chk-export-all" title="Pilih semua untuk export">
                     <div class="ro-chk-label">Export</div>
                 </th>
@@ -493,11 +556,11 @@
             $rowClass   = $it->urgensi === 1 ? 'row-urgent' : '';
         @endphp
         <tr class="{{ $rowClass }}">
-            <td class="ro-chk-col">
+            <td class="ro-chk-col c-chk">
                 <input type="checkbox" class="ro-row-chk ro-export-chk" {{ $it->habis_bukan_laku ? '' : 'checked' }}
                     data-good-id="{{ $it->good_id }}">
             </td>
-            <td>
+            <td class="c-name">
                 <a href="{{ url('admin/good/' . $it->good_id . '/detail') }}" class="ro-item-link">
                     <div class="ro-item-name">{{ $it->nama }}</div>
                 </a>
@@ -508,8 +571,8 @@
                     📅 Last loading: {{ $it->last_loading_date ?? 'belum pernah' }}
                 </div>
             </td>
-            <td>{{ $it->kategori }}</td>
-            <td class="tr">
+            <td class="c-kat">{{ $it->kategori }}</td>
+            <td class="tr c-stok" data-label="Stok">
                 {{ number_format($it->stok_sekarang, 0, ',', '.') }}
                 <div class="ro-stock-line">{{ number_format($it->avg_qty_per_day, 1) }}/hari</div>
                 @foreach(\App\Services\StockOutflow::NON_SALE as $r)
@@ -520,31 +583,33 @@
                 @endif
                 @endforeach
             </td>
-            <td class="tr">{{ number_format($it->min_stock, 0, ',', '.') }}</td>
-            <td class="tr">{{ number_format($it->target_stock, 0, ',', '.') }}</td>
-            <td class="tr">
+            <td class="tr c-min" data-label="Min">{{ number_format($it->min_stock, 0, ',', '.') }}</td>
+            <td class="tr c-target" data-label="Target">{{ number_format($it->target_stock, 0, ',', '.') }}</td>
+            <td class="tr c-last" data-label="Loading terakhir">
                 @if($it->last_loading_qty !== null)
                     {{ number_format($it->last_loading_qty, 0, ',', '.') }} {{ $it->last_loading_unit }}
                 @else
                     <span class="ro-stock-line">—</span>
                 @endif
             </td>
-            <td class="tr">
+            <td class="tr c-qty">
                 <div class="ro-qty-input-group">
+                    <button type="button" class="ro-qty-step" data-step="-1" aria-label="Kurangi">−</button>
                     <input type="number"
                         class="ro-qty-input"
                         id="roQty{{ $it->good_id }}"
                         data-good-id="{{ $it->good_id }}"
                         data-harga-per-unit="{{ $it->harga_beli_per_unit }}"
                         value="{{ $it->reorder_qty }}"
-                        min="0" step="1">
+                        min="0" step="1" inputmode="numeric" onfocus="this.select()">
+                    <button type="button" class="ro-qty-step" data-step="1" aria-label="Tambah">+</button>
                     <span class="ro-qty-unit">{{ $it->reorder_unit }}</span>
                 </div>
             </td>
-            <td class="tr">
+            <td class="tr c-biaya">
                 <span id="roBiaya{{ $it->good_id }}">Rp {{ number_format($it->estimasi_biaya, 0, ',', '.') }}</span>
             </td>
-            <td>
+            <td class="c-urg">
                 <span class="ro-badge-tag {{ $badgeClass }}">
                     {{ $it->urgensi === 1 ? '🚨' : ($it->urgensi === 2 ? ($it->musim_label ? '🗓️' : '⏳') : ($it->urgensi === 3 ? '🔎' : ($it->urgensi === 4 ? '🧊' : '✅'))) }}
                     {{ $it->urgensi_label }}
@@ -558,11 +623,11 @@
                 </div>
                 @endif
             </td>
-            <td class="ro-chk-col">
+            <td class="ro-chk-col c-dchk">
                 <input type="checkbox" class="ro-row-chk ro-disc-chk"
                     data-good-id="{{ $it->good_id }}">
             </td>
-            <td class="ro-act-col">
+            <td class="ro-act-col c-act">
                 <button type="button" class="ro-btn-disc"
                     onclick="roOpenDiscModal({{ $it->good_id }}, '{{ addslashes($it->nama) }}', '{{ addslashes($it->kategori) }}')">
                     🗑️ Disc.
@@ -572,6 +637,11 @@
         @endforeach
         </tbody>
     </table>
+    </div>
+    <div class="ro-wa-bar" data-group-idx="{{ $loop->index }}">
+        <span class="ro-wa-info"><b class="ro-wa-count">0</b> barang dipesan<br>
+            <span class="ro-wa-total">Rp 0</span></span>
+        <button type="button" class="ro-wa-btn" onclick="roCopyWa({{ $loop->index }})">💬 Copy WA</button>
     </div>
     </div>{{-- end ro-group-body --}}
 </div>
@@ -653,11 +723,13 @@
     window.roToggleGroup = function (idx) {
         var el = document.getElementById('roGroup' + idx);
         if (el) el.classList.toggle('collapsed');
+        roFloatWaBar();
     };
 
     /* ── Select-all per tabel distributor (2 kelompok independen) ───── */
     document.querySelectorAll('.ro-tbl-wrap table').forEach(function (table) {
-        roSetupSelectAll(table, '.ro-chk-export-all', '.ro-export-chk', null);
+        roSetupSelectAll(table, '.ro-chk-export-all', '.ro-export-chk', roUpdateWaBar);
+        roUpdateWaBar(table);
         roSetupSelectAll(table, '.ro-chk-disc-all',   '.ro-disc-chk',   roUpdateBulkBtn);
         roUpdateBulkBtn(table); // set angka awal saat halaman dimuat
     });
@@ -687,6 +759,53 @@
         });
     }
 
+    /* ── Bar Copy WA: jumlah barang tercentang (qty > 0) & total biaya ── */
+    function roUpdateWaBar(table) {
+        var idx = table.getAttribute('data-group-idx');
+        var bar = document.querySelector('.ro-wa-bar[data-group-idx="' + idx + '"]');
+        if (!bar) return;
+        var count = 0, total = 0;
+        table.querySelectorAll('.ro-export-chk:checked').forEach(function (chk) {
+            var input = document.getElementById('roQty' + chk.getAttribute('data-good-id'));
+            var qty   = input ? (parseInt(input.value, 10) || 0) : 0;
+            if (qty <= 0) return;
+            count++;
+            total += Math.round(qty * (parseFloat(input.getAttribute('data-harga-per-unit')) || 0));
+        });
+        bar.querySelector('.ro-wa-count').textContent = count;
+        bar.querySelector('.ro-wa-total').textContent = 'Rp ' + total.toLocaleString('id-ID');
+    }
+
+    /* ── Bar Copy WA melayang di bawah layar selama grup yang terbuka
+       sedang terlihat. Pakai JS karena induk halaman (.wrapper) ber-overflow
+       sehingga position:sticky tidak menempel ke layar. ── */
+    function roFloatWaBar() {
+        var vh = window.innerHeight;
+        document.querySelectorAll('.ro-group').forEach(function (g) {
+            var bar  = g.querySelector('.ro-wa-bar');
+            var body = g.querySelector('.ro-group-body');
+            if (!bar) return;
+            var r = body.getBoundingClientRect();
+            var on = !g.classList.contains('collapsed') && r.top < vh - 120 && r.bottom > vh;
+            bar.classList.toggle('ro-wa-float', on);
+            bar.style.left  = on ? r.left + 'px' : '';
+            bar.style.width = on ? r.width + 'px' : '';
+            body.classList.toggle('ro-wa-floating', on);
+        });
+    }
+    window.addEventListener('scroll', roFloatWaBar, { passive: true, capture: true });
+    window.addEventListener('resize', roFloatWaBar);
+
+    /* ── Tombol − / + di samping Qty Order (tampil di HP) ─────────────── */
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.ro-qty-step');
+        if (!btn) return;
+        var input = btn.parentNode.querySelector('.ro-qty-input');
+        var qty   = (parseInt(input.value, 10) || 0) + parseInt(btn.getAttribute('data-step'), 10);
+        input.value = Math.max(0, qty);
+        input.dispatchEvent(new Event('input'));
+    });
+
     /* ── Update tombol "Discontinue Terpilih (N)" sesuai checkbox aktif ── */
     function roUpdateBulkBtn(table) {
         var idx = table.getAttribute('data-group-idx');
@@ -715,6 +834,16 @@
             }
 
             input.classList.toggle('ro-qty-changed', input.value !== initialValue);
+
+            // Qty diisi > 0 otomatis ikut dipesan; diisi 0 otomatis dikeluarkan.
+            var row = input.closest('tr');
+            var chk = row ? row.querySelector('.ro-export-chk') : null;
+            if (chk && input.value !== '' && chk.checked !== (qty > 0)) {
+                chk.checked = qty > 0;
+                chk.dispatchEvent(new Event('change'));
+            }
+            var table = input.closest('table');
+            if (table) roUpdateWaBar(table);
         });
 
         // Paksa nilai akhir selalu bulat & tidak negatif begitu input ditinggalkan
@@ -841,6 +970,7 @@
             var nama = nameEl ? nameEl.textContent.trim() : ('Barang #' + goodId);
             var qty  = qtyEl  ? (parseInt(qtyEl.value, 10) || 0) : 0;
             var unit = unitEl ? unitEl.textContent.trim() : '';
+            if (qty <= 0) return; // qty 0 tidak ikut dipesan
 
             // Format: "1. Indomie Goreng"
             //         "   → *50 Dus*"
