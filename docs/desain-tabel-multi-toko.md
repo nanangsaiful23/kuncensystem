@@ -114,7 +114,7 @@ Barang dan jumlahnya tetap memakai detail transaksi dan loading, jadi rumus stok
 | distributor_ledgers | ya | utang ke distributor per toko |
 | scale_ledgers | ya | |
 | pos_devices | ya | perangkat kasir milik satu toko; `store_changed_at` (tahap 3d, migrasi `2026_12_14_000001`) = kapan tokonya terakhir diganti, supaya katalog di perangkat diunduh ulang penuh |
-| cashiers | ya | toko tempat pegawai bekerja |
+| cashiers | ya | toko utama pegawai; toko tambahan di tabel `cashier_stores` (cashier_id, store_id) |
 | admins | tidak | kosong = boleh semua toko; diisi = hanya toko itu |
 | vouchers | tidak | kosong = berlaku di semua toko (keputusan no. 4) |
 

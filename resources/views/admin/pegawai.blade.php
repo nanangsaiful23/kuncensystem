@@ -19,6 +19,9 @@
   .pg-form .form-control { width: auto; }
   .pg-form .pg-name { flex: 1; min-width: 180px; }
   .pg-login { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pg-toko-lain { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 6px; }
+  .pg-toko-lain label { font-weight: normal; margin: 0; }
+  .pg-tambahan { color: #777; font-size: 12px; }
   .pg-scroll { overflow-x: auto; }
 </style>
 
@@ -54,7 +57,11 @@
         @forelse($pegawai as $p)
           <tr class="{{ $p->is_active ? '' : 'pg-row-off' }}">
             <td><b>{{ $p->name }}</b></td>
-            <td>{{ $namaToko[$p->store_id] ?? '-' }}</td>
+            <td>{{ $namaToko[$p->store_id] ?? '-' }}
+              @if($tabelToko && $p->tokoTambahan->isNotEmpty())
+                <div class="pg-tambahan">+ {{ $p->tokoTambahan->map(fn ($t) => $namaToko[$t->id] ?? 'Toko ' . $t->id)->implode(', ') }}</div>
+              @endif
+            </td>
             <td><span class="pg-badge {{ $p->isKasir() ? 'pg-kasir' : 'pg-non' }}">{{ \App\Cashier::JENIS[$p->jenis] ?? $p->jenis }}</span></td>
             <td>{{ $p->email ?: '-' }}</td>
             <td>

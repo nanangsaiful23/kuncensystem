@@ -1,6 +1,8 @@
 <?php
 
 Route::get('/', 'MainController@index');
+// Pegawai yang bekerja di beberapa toko (Pengaturan > Pegawai) memilih toko di header.
+Route::post('toko-aktif', 'TokoAktifController@pilih')->name('toko-aktif');
 Route::get('image/{directory}/{url}', 'MainController@getImage');
 Route::post('cash-closing', 'CashClosingController@store')->name('cash-closing.store');
 

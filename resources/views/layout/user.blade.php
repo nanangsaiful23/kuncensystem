@@ -12,8 +12,10 @@
           $teksToko    = $tokoHalaman?->warnaTeks() ?? '#FFFFFF';
           $mudaToko    = $tokoHalaman?->warnaMuda() ?? '#D2E2F7';
           $logoToko    = $tokoHalaman?->logoUrl() ?? asset(\App\Models\Store::LOGO_BAWAAN);
-          // Toko pilihan di session (hanya admin semua toko), untuk penjaga "toko berganti di tab lain".
-          $tokoSesi    = ($role ?? null) === 'admin' ? \App\Services\TokoAktif::idSesi() : null;
+          // Toko pilihan di session (admin semua toko, atau kasir yang bekerja di beberapa toko),
+          // untuk penjaga "toko berganti di tab lain".
+          $tokoSesi    = \App\Services\TokoAktif::idSesi();
+          $ruteToko    = \App\Services\TokoAktif::ruteGanti();
         @endphp
         <title>@if($tokoHalaman){{ $tokoHalaman->code }} · @endif @if(isset($default['page_name'])){{ $default['page_name'] }}@endif</title>
         <meta name="theme-color" content="{{ $warnaToko }}">
@@ -175,14 +177,15 @@
 
                   <div class="navbar-custom-menu">
                     <ul class="nav navbar-nav">
-                      {{-- Toko aktif (multi-toko). Admin semua toko bisa berpindah; akun lain hanya melihat tokonya. --}}
+                      {{-- Toko aktif (multi-toko). Admin semua toko dan kasir yang bekerja di beberapa toko
+                           bisa berpindah; akun lain hanya melihat tokonya. --}}
                       <li class="toko-aktif">
-                        @if(\App\Services\TokoAktif::bisaPilih())
-                          <form method="POST" action="{{ route('admin.toko-aktif') }}" style="padding: 10px 12px 0;">
+                        @if(\App\Services\TokoAktif::bisaGanti())
+                          <form method="POST" action="{{ route($ruteToko) }}" style="padding: 10px 12px 0;">
                             {{ csrf_field() }}
                             <i class="fa fa-building" aria-hidden="true"></i>
                             <select name="store_id" onchange="this.form.submit()" title="Ganti toko" aria-label="Toko aktif">
-                              @foreach(\App\Models\Store::aktif() as $toko)
+                              @foreach(\App\Services\TokoAktif::pilihanToko() as $toko)
                                 <option value="{{ $toko->id }}" @if($toko->id === tokoAktif()) selected @endif>{{ $toko->name }}</option>
                               @endforeach
                             </select>
@@ -261,7 +264,7 @@
               <p>Kalau halaman ini dipakai tanpa dimuat ulang, data yang disimpan bisa masuk ke toko yang salah.</p>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn" onclick="location.replace(location.href.split('#')[0])">Muat ulang untuk <span class="toko-berganti-nama"></span></button>
-                <form method="POST" action="{{ route('admin.toko-aktif') }}" style="margin:0;">
+                <form method="POST" action="{{ route($ruteToko) }}" style="margin:0;">
                   {{ csrf_field() }}
                   <input type="hidden" name="store_id" value="{{ $tokoSesi }}">
                   <button class="btn">Kembali ke {{ $sesiData['nama'] }}</button>
@@ -271,7 +274,8 @@
           </div>
           <script>
             (function () {
-              var KUNCI = 'kuncen.tokoSesi';
+              // Kunci terpisah untuk kasir: toko kasir web dan toko admin dipilih sendiri-sendiri.
+              var KUNCI = @json($ruteToko === 'cashier.toko-aktif' ? 'kuncen.tokoSesi.kasir' : 'kuncen.tokoSesi');
               var saya = @json($sesiData);
               var layar = document.getElementById('toko-berganti');
 

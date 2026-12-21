@@ -12,7 +12,8 @@ use Illuminate\Validation\Rule;
 /**
  * Pengaturan > Pegawai: semua pegawai ada di tabel cashiers. Jenis 'kasir' bisa login
  * kasir (perlu email & password); 'non_kasir' (gudang, sopir, ...) hanya untuk absensi.
- * Setiap pegawai terikat ke satu toko (cashiers.store_id); kasir hanya berjualan di toko itu.
+ * Setiap pegawai punya toko utama (cashiers.store_id) dan boleh punya toko tambahan
+ * (cashier_stores) bila bekerja bergantian di beberapa toko; kasir hanya berjualan di toko-toko itu.
  */
 class PegawaiController extends Controller
 {
@@ -32,8 +33,10 @@ class PegawaiController extends Controller
             return view('admin.pegawai', ['kolomAda' => false]);
         }
 
-        $adaHp   = \App\Models\PosDevice::tabelAda() && \App\Models\PosDevice::kolomMenuAda();
-        $pegawai = Cashier::when($adaHp, fn ($q) => $q->with(['devices' => fn ($d) => $d->orderBy('code')]))
+        $adaHp     = \App\Models\PosDevice::tabelAda() && \App\Models\PosDevice::kolomMenuAda();
+        $tabelToko = Cashier::tabelTokoAda();
+        $pegawai   = Cashier::when($adaHp, fn ($q) => $q->with(['devices' => fn ($d) => $d->orderBy('code')]))
+            ->when($tabelToko, fn ($q) => $q->with(['tokoTambahan' => fn ($t) => $t->orderBy('stores.id')]))
             ->whereNull('deleted_at')
             ->orderByDesc('is_active')
             ->orderBy('name')
@@ -44,6 +47,7 @@ class PegawaiController extends Controller
             'pegawai'  => $pegawai,
             'toko'     => Store::aktif(),
             'namaToko' => Store::namaPerId(),
+            'tabelToko' => $tabelToko,
         ]);
     }
 
@@ -82,6 +86,9 @@ class PegawaiController extends Controller
             'jenis'    => ['required', Rule::in(array_keys(Cashier::JENIS))],
             // Toko tempat pegawai bekerja. Kasir hanya bisa berjualan di toko ini (TokoAktif).
             'store_id' => ['required', 'integer', Store::aturanAktif()],
+            // Toko lain tempat pegawai juga bekerja (bergantian); toko utama diabaikan bila ikut dicentang.
+            'toko_lain'   => 'nullable|array',
+            'toko_lain.*' => ['integer', Store::aturanAktif()],
             'email'    => [
                 Rule::requiredIf($kasir), 'nullable', 'email', 'max:255',
                 Rule::unique('cashiers', 'email')->ignore($pegawai->id),
@@ -93,6 +100,7 @@ class PegawaiController extends Controller
             'password.required' => 'Pegawai kasir butuh password untuk login kasir.',
             'store_id.required' => 'Pilih toko tempat pegawai bekerja.',
             'store_id.exists'   => 'Toko tidak ditemukan atau sudah nonaktif.',
+            'toko_lain.*.exists' => 'Toko tambahan tidak ditemukan atau sudah nonaktif.',
         ]);
 
         $pegawai->name  = $data['name'];
@@ -105,5 +113,16 @@ class PegawaiController extends Controller
             $pegawai->password = Hash::make($data['password'] . Cashier::PASSWORD_SUFFIX);
         }
         $pegawai->save();
+
+        if (Cashier::tabelTokoAda()) {
+            $aktif = Store::aktif()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            // Toko tambahan yang kini nonaktif tidak tampil di form, jadi tetap disimpan.
+            $nonaktif = $pegawai->tokoTambahan()->pluck('stores.id')->map(fn ($id) => (int) $id)
+                ->reject(fn ($id) => in_array($id, $aktif, true))->all();
+            $pilih = array_map('intval', $data['toko_lain'] ?? []);
+            $ids   = array_values(array_diff(array_unique(array_merge($pilih, $nonaktif)), [$pegawai->store_id]));
+            $pegawai->tokoTambahan()->sync($ids);
+            $pegawai->lupakanToko();
+        }
     }
 }

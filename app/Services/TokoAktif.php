@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Auth;
  * Urutan penentuan:
  *   1. pakai($id, fn): dipaksa untuk satu blok (perintah artisan, alat pemindahan, tes)
  *   2. API Kasir HP/PC: toko milik perangkat (pos_devices.store_id)
- *   3. kasir web: toko milik akun kasir (cashiers.store_id)
+ *   3. kasir web: toko pilihan di header (session, hanya toko pegawai itu:
+ *      toko utama cashiers.store_id + toko tambahan cashier_stores), selain itu toko utama
  *   4. admin yang terikat toko (admins.store_id diisi, mis. supervisor): toko itu
  *   5. admin semua toko (admins.store_id kosong): pilihan di header, disimpan di session
  *   6. selain itu: toko 1 (NTN)
@@ -24,6 +25,9 @@ use Illuminate\Support\Facades\Auth;
 class TokoAktif
 {
     public const SESSION = 'toko_aktif';
+
+    /** Pilihan toko kasir web; terpisah dari admin karena keduanya bisa login di satu browser. */
+    public const SESSION_KASIR = 'toko_aktif_kasir';
 
     public const BAWAAN = 1;
 
@@ -47,7 +51,14 @@ class TokoAktif
         $guard = self::guard();
 
         if ($guard === 'cashier') {
-            return (int) (Auth::guard('cashier')->user()->store_id ?: self::BAWAAN);
+            $kasir   = Auth::guard('cashier')->user();
+            $utama   = (int) ($kasir->store_id ?: self::BAWAAN);
+            $pilihan = $request && $request->hasSession() ? (int) $request->session()->get(self::SESSION_KASIR) : 0;
+            if ($pilihan && $pilihan !== $utama && $kasir->bolehDiToko($pilihan) && self::toko($pilihan)?->is_active) {
+                return $pilihan;
+            }
+
+            return $utama;
         }
 
         if ($guard === 'admin') {
@@ -106,7 +117,10 @@ class TokoAktif
         return self::toko()?->name ?? 'Toko ' . self::id();
     }
 
-    /** Admin tanpa toko tetap (owner, admin barang) boleh berpindah toko. */
+    /**
+     * Admin semua toko (owner, admin barang): boleh berpindah toko DAN menyentuh
+     * dokumen/laporan toko lain. Kasir dengan beberapa toko TIDAK termasuk (lihat bisaGanti()).
+     */
     public static function bisaPilih(): bool
     {
         if (self::$paksa !== null || self::guard() !== 'admin') {
@@ -117,7 +131,43 @@ class TokoAktif
     }
 
     /**
-     * Toko pilihan di session untuk admin semua toko, tanpa memandang pakai()
+     * Toko yang bisa dipilih di header: semua toko aktif untuk admin semua toko,
+     * toko aktif milik pegawai untuk kasir web. Kosong untuk akun satu toko.
+     *
+     * @return \Illuminate\Support\Collection<int, Store>
+     */
+    public static function pilihanToko(): \Illuminate\Support\Collection
+    {
+        if (self::$paksa !== null) {
+            return collect();
+        }
+        if (self::bisaPilih()) {
+            return Store::aktif();
+        }
+        if (self::guard() === 'cashier') {
+            $ids  = Auth::guard('cashier')->user()->tokoIds();
+            $toko = Store::aktif()->whereIn('id', $ids)->values();
+
+            return $toko->count() > 1 ? $toko : collect();
+        }
+
+        return collect();
+    }
+
+    /** Pilihan toko di header ditampilkan? (admin semua toko, atau kasir yang bekerja di beberapa toko) */
+    public static function bisaGanti(): bool
+    {
+        return self::pilihanToko()->count() > 1;
+    }
+
+    /** Nama route untuk menyimpan pilihan toko, sesuai akun permintaan ini. */
+    public static function ruteGanti(): string
+    {
+        return self::guard() === 'cashier' ? 'cashier.toko-aktif' : 'admin.toko-aktif';
+    }
+
+    /**
+     * Toko pilihan di session untuk akun yang bisa berganti toko, tanpa memandang pakai()
      * (halaman dokumen toko lain); null untuk akun yang terikat satu toko.
      * Dipakai penjaga "toko berganti di tab lain" di layout.
      */
@@ -127,19 +177,20 @@ class TokoAktif
         self::$paksa = null;
 
         try {
-            return self::bisaPilih() ? self::id() : null;
+            return self::bisaGanti() ? self::id() : null;
         } finally {
             self::$paksa = $lama;
         }
     }
 
-    /** Simpan pilihan toko admin di session. */
+    /** Simpan pilihan toko (admin semua toko, atau kasir web dengan beberapa toko) di session. */
     public static function pilih(int $id): void
     {
-        abort_unless(self::bisaPilih(), 403, 'Akun ini terikat ke satu toko.');
-        abort_unless(self::toko($id)?->is_active, 404, 'Toko tidak ditemukan.');
+        $pilihan = self::pilihanToko();
+        abort_unless($pilihan->count() > 1, 403, 'Akun ini terikat ke satu toko.');
+        abort_unless($pilihan->contains('id', $id), 404, 'Toko tidak ditemukan atau bukan toko akun ini.');
 
-        session([self::SESSION => $id]);
+        session([(self::guard() === 'cashier' ? self::SESSION_KASIR : self::SESSION) => $id]);
     }
 
     /** Jalankan $fn untuk toko $id, apa pun akun yang login. */

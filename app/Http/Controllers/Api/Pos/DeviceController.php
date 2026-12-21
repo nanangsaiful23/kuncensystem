@@ -73,16 +73,17 @@ class DeviceController extends Controller
             return response()->json(['message' => 'Akun ini pegawai non-kasir, tidak bisa masuk kasir.'], 403);
         }
 
-        // Multi-toko: kasir hanya berjualan di tokonya. Transaksi perangkat selalu masuk ke
-        // toko perangkat, jadi akun toko lain ditolak di sini (saat online), bukan saat sinkron.
-        $device    = $request->attributes->get('pos_device');
-        $tokoKasir = (int) ($cashier->store_id ?: TokoAktif::BAWAAN);
-        if ($device && $device->store_id && $tokoKasir !== (int) $device->store_id) {
+        // Multi-toko: kasir hanya berjualan di tokonya (toko utama + toko tambahan di Pengaturan > Pegawai).
+        // Transaksi perangkat selalu masuk ke toko perangkat, jadi akun toko lain ditolak di sini
+        // (saat online), bukan saat sinkron.
+        $device = $request->attributes->get('pos_device');
+        if ($device && $device->store_id && ! $cashier->bolehDiToko((int) $device->store_id)) {
             $nama = fn (int $id) => TokoAktif::toko($id)?->name ?? 'toko ' . $id;
+            $toko = implode(', ', array_map($nama, $cashier->tokoIds()));
 
             return response()->json([
-                'message' => 'Akun ' . $cashier->name . ' terdaftar di toko ' . $nama($tokoKasir) . ', sedangkan perangkat ini milik toko '
-                    . $nama((int) $device->store_id) . '. Minta admin mengganti toko akun (Pengaturan > Pegawai) atau toko perangkat (Pengaturan > Kasir HP).',
+                'message' => 'Akun ' . $cashier->name . ' terdaftar di toko ' . $toko . ', sedangkan perangkat ini milik toko '
+                    . $nama((int) $device->store_id) . '. Minta admin menambah toko ini di akun (Pengaturan > Pegawai) atau mengganti toko perangkat (Pengaturan > Kasir HP).',
                 'code'    => 'store_mismatch',
             ], 403);
         }
