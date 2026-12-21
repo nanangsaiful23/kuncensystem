@@ -55,6 +55,11 @@ $chatbot = function () {
 Route::prefix('chatbot')->middleware(\App\Http\Middleware\ChatbotToko::class)->group($chatbot);
 Route::prefix('chatbot/toko/{toko}')->middleware(\App\Http\Middleware\ChatbotToko::class)->group($chatbot);
 
+// Widget Android: ringkasan hari ini tanpa login (isi hanya angka yang aman dilihat orang lain).
+// Toko bawaan toko 1, atau ?toko=<id/kode> seperti chatbot.
+Route::get('widget/hari-ini', [\App\Http\Controllers\Api\WidgetController::class, 'hariIni'])
+    ->middleware(\App\Http\Middleware\ChatbotToko::class);
+
 /*
 | Kasir HP (APK Android), lihat docs/rancangan-kasir-hp-tahap1.md.
 | Semua endpoint kecuali /pair butuh header "Authorization: Bearer <token perangkat>".
