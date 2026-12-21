@@ -71,6 +71,7 @@ Route::get('widget/harga-wa', [\App\Http\Controllers\HargaWaController::class, '
 use App\Http\Controllers\Api\Pos\AttendanceController as PosAttendanceController;
 use App\Http\Controllers\Api\Pos\CatalogController as PosCatalogController;
 use App\Http\Controllers\Api\Pos\DeviceController as PosDeviceController;
+use App\Http\Controllers\Api\Pos\StockCheckController as PosStockCheckController;
 use App\Http\Controllers\Api\Pos\TransactionSyncController as PosTransactionSyncController;
 
 Route::prefix('pos/v1')->group(function () {
@@ -89,5 +90,10 @@ Route::prefix('pos/v1')->group(function () {
         // Absen pegawai dari HP pribadi (menu Absen; pegawai = pemilik HP).
         Route::post('attendance', [PosAttendanceController::class, 'store'])->middleware(['pos.menu:absen', 'throttle:30,1']);
         Route::get('attendance/today', [PosAttendanceController::class, 'today'])->middleware('pos.menu:absen');
+
+        // Tugas cek stok rutin (menu Cek Stok di layar kasir, pegawai yang dicentang admin)
+        Route::get('stock-check/today', [PosStockCheckController::class, 'today'])->middleware('pos.menu:kasir');
+        Route::post('stock-check/{id}/count', [PosStockCheckController::class, 'count'])->whereNumber('id')->middleware(['pos.menu:kasir', 'throttle:120,1']);
+        Route::post('stock-check/{id}/finish', [PosStockCheckController::class, 'finish'])->whereNumber('id')->middleware('pos.menu:kasir');
     });
 });

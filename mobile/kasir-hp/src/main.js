@@ -20,6 +20,7 @@ import { selesaiView } from './views/selesai.js';
 import { riwayatView } from './views/riwayat.js';
 import { pengaturanView } from './views/pengaturan.js';
 import { absenView } from './views/absen.js';
+import { cekStokView } from './views/cekstok.js';
 import { hasMenu, goHome, KASIR_VIEWS } from './menu.js';
 import { pruneAbsen } from './absen.js';
 
@@ -33,6 +34,7 @@ register('selesai', selesaiView);
 register('riwayat', riwayatView);
 register('pengaturan', pengaturanView);
 register('absen', absenView);
+register('cekstok', cekStokView);
 
 async function boot() {
   await db.openDb();

@@ -3,7 +3,7 @@
 import * as db from '../db.js';
 import { go, session } from '../router.js';
 import { openSheet, toast, confirmBox, moneyInput, beep, primeAudio } from '../ui.js';
-import { esc, rp, qtyText, parseQty, debounce, round2 } from '../util.js';
+import { esc, rp, qtyText, parseQty, debounce, round2, dayKey } from '../util.js';
 import { searchGoods, findByCode, goodsCount } from '../catalog.js';
 import { cart, addGood, updateLine, removeLine, resetCart, findLine, lineSum, lineGross, grandTotal, itemCount } from '../cart.js';
 import { tierPlan, tierText } from '../tier.js';
@@ -11,6 +11,7 @@ import { mountStatus } from '../status.js';
 import { bus } from '../bus.js';
 import { scan, isScanning, pauseScan, setScanText } from '../scanner.js';
 import { syncNow, adminChanged, adminNote, canReachServer, lookupOnServer } from '../sync.js';
+import { bolehCekStok, cekStokWaktunya } from '../menu.js';
 
 const BARCODE_RE = /^\d{6,}$/; // angka >= 6 digit = barcode (bukan nama barang)
 const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
@@ -47,6 +48,7 @@ export function kasirView(root) {
     </header>
     <div class="strip" data-status="strip"></div>
     <div data-status="alerts"></div>
+    <div id="cs-remind"></div>
     <div class="searchbar">
       <input id="q" type="search" placeholder="Cari nama / kode / barcode" autocomplete="off" autocapitalize="off"
         spellcheck="false" enterkeyhint="search">
@@ -206,6 +208,7 @@ export function kasirView(root) {
     }
     if (act === 'menu') openMenu();
     if (act === 'conn') go('pengaturan');
+    if (act === 'cekstok') go('cekstok');
   });
 
   function editLine(key) {
@@ -439,6 +442,7 @@ export function kasirView(root) {
       html: `
         <div class="menu">
           <button type="button" data-m="riwayat">🧾 Riwayat transaksi</button>
+          ${bolehCekStok(session.cashier) ? '<button type="button" data-m="cekstok">📋 Cek stok (tugas harian)</button>' : ''}
           <button type="button" data-m="sync">🔄 Sinkronkan sekarang</button>
           <button type="button" data-m="pengaturan">⚙ Pengaturan (sambungan, printer)</button>
           <button type="button" data-m="lock">🔒 Ganti kasir / kunci</button>
@@ -449,6 +453,7 @@ export function kasirView(root) {
       if (!m) return;
       s.close();
       if (m.dataset.m === 'riwayat') go('riwayat');
+      if (m.dataset.m === 'cekstok') go('cekstok');
       if (m.dataset.m === 'pengaturan') go('pengaturan');
       if (m.dataset.m === 'lock') go('lock');
       if (m.dataset.m === 'sync') {
@@ -457,6 +462,17 @@ export function kasirView(root) {
       }
     });
   }
+
+  // Pengingat tugas cek stok: hari jadwal, lewat jamnya, belum selesai di HP ini.
+  function renderRemind() {
+    const el = $('#cs-remind');
+    if (!el) return;
+    const show = bolehCekStok(session.cashier) && cekStokWaktunya() && db.kv('cekStokSelesai') !== dayKey();
+    el.innerHTML = show ? '<button type="button" class="alert a-yellow cs-remind" data-a="cekstok">📋 Tugas cek stok hari ini belum selesai. <b>Kerjakan ›</b></button>' : '';
+  }
+  renderRemind();
+  const remindTimer = setInterval(renderRemind, 60000);
+  const offDevice = bus.on('device', renderRemind);
 
   const offStatus = mountStatus(root, (name) => go(name === 'history-rejected' ? 'riwayat' : name === 'settings' ? 'pengaturan' : name, name === 'history-rejected' ? { tab: 'rejected' } : {}));
   const offCart = bus.on('cart', renderCart);
@@ -468,6 +484,8 @@ export function kasirView(root) {
 
   return {
     cleanup: () => {
+      clearInterval(remindTimer);
+      offDevice();
       offStatus();
       offCart();
       offCatalog();

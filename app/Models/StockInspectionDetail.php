@@ -10,7 +10,7 @@ class StockInspectionDetail extends Model
 
     protected $fillable = [
         'stock_inspection_id', 'good_id', 'good_unit_id', 'unit_name',
-        'system_stock', 'real_stock', 'difference', 'buy_price', 'source', 'note',
+        'system_stock', 'real_stock', 'difference', 'buy_price', 'source', 'note', 'cashier_id',
     ];
 
     public function stock_inspection()

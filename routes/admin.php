@@ -306,6 +306,10 @@ Route::post('kasir-hp/{device}/kode-pasang', 'KasirHpController@pairCode')->name
 Route::post('kasir-hp/{device}/aktif', 'KasirHpController@toggle')->name('kasir-hp.toggle');
 Route::post('kasir-hp/ditolak/{reject}', 'KasirHpController@resolve')->name('kasir-hp.resolve');
 Route::post('kasir-hp/{device}/ubah', 'KasirHpController@update')->name('kasir-hp.update');
+// Tugas cek stok rutin (menu Cek Stok di Kasir HP): jadwal per toko & pegawai yang boleh.
+Route::get('kasir-hp/cek-stok', 'CekStokRutinController@index')->name('cek-stok-rutin.index');
+Route::post('kasir-hp/cek-stok', 'CekStokRutinController@update')->name('cek-stok-rutin.update');
+Route::get('kasir-hp/cek-stok/cari-barang', 'CekStokRutinController@cariBarang')->name('cek-stok-rutin.cari');
 
 // Pegawai (superadmin): kasir & non-kasir (non-kasir hanya untuk absensi).
 Route::get('pegawai', 'PegawaiController@index')->name('pegawai.index');

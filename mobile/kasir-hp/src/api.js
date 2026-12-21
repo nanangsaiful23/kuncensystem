@@ -190,4 +190,8 @@ export const api = {
   changed: (since) => request('GET', '/transactions/changed', { query: { since }, timeout: 60000 }),
   absen: (logs) => request('POST', '/attendance', { data: { sent_at: isoLocal(), logs }, timeout: 20000 }),
   absenToday: () => request('GET', '/attendance/today', { timeout: 15000 }),
+  cekStok: (cashierId) => request('GET', '/stock-check/today', { query: { cashier_id: cashierId }, timeout: 30000 }),
+  cekStokHitung: (id, cashierId, goodId, realStock) =>
+    request('POST', `/stock-check/${id}/count`, { data: { cashier_id: cashierId, good_id: goodId, real_stock: realStock }, timeout: 20000 }),
+  cekStokSelesai: (id, cashierId) => request('POST', `/stock-check/${id}/finish`, { data: { cashier_id: cashierId }, timeout: 20000 }),
 };

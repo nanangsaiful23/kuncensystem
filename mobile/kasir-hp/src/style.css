@@ -433,3 +433,18 @@ body.scanning #app, body.scanning .overlay, body.scanning #toast { display: none
 .btn-istirahat:active { background: #b45309; }
 .absen-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .absen-row:last-child { border-bottom: 0; }
+
+/* ---- Cek stok rutin ---- */
+.view-cekstok .content { padding-bottom: 90px; }
+.cs-list { margin: 0 12px; }
+.cs-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: var(--card); border: 0;
+  border-radius: 10px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); font: inherit; color: inherit; }
+.cs-item.done { background: var(--green-bg); }
+.cs-no { color: var(--muted); min-width: 26px; }
+.cs-name { flex: 1; }
+.cs-name small { display: block; color: var(--muted); font-size: 12.5px; }
+.cs-qty { white-space: nowrap; }
+.cs-qty em { color: var(--muted); font-style: normal; border: 1px dashed var(--muted); border-radius: 8px; padding: 3px 8px; }
+.cs-label { display: block; font-weight: 700; margin: 12px 0 6px; }
+.cs-input { width: 100%; font-size: 28px; padding: 10px; text-align: center; border: 2px solid var(--muted); border-radius: 10px; }
+.cs-remind { display: block; width: calc(100% - 24px); text-align: left; border: 0; font: inherit; cursor: pointer; }

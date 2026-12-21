@@ -106,6 +106,18 @@ class DeviceController extends Controller
             'menus' => $device->daftarMenu(),
             'owner' => $owner ? ['id' => $owner->id, 'name' => $owner->name] : null,
             'store' => $device->dataToko(),
+            // cek_stok: jadwal tugas cek stok rutin toko ini (menu Cek Stok & pengingat), null = tidak ada.
+            'cek_stok' => $this->jadwalCekStok($device),
         ];
+    }
+
+    private function jadwalCekStok(PosDevice $device): ?array
+    {
+        if (! \App\Services\SkemaCekStokRutin::ada()) {
+            return null;
+        }
+        $jadwal = \App\Models\StockCheckSchedule::untukToko(\App\Services\TokoAktif::id());
+
+        return $jadwal && $jadwal->is_active ? $jadwal->untukAplikasi() : null;
     }
 }

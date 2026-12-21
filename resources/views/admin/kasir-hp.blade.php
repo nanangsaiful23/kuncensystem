@@ -32,6 +32,8 @@
      dan mengambil data barang, harga jual, dan member. Transaksi yang dibuat saat internet mati dikirim belakangan.
      Setiap perangkat milik satu <b>toko</b>: harga, stok, dan transaksinya mengikuti toko itu,
      dan hanya pegawai toko itu yang bisa login kasir di perangkat tersebut.</p>
+  <p>📋 <a href="{{ route('admin.cek-stok-rutin.index') }}"><b>Cek Stok Rutin</b></a>: tugas cek stok fisik harian
+     (mis. saat tutup toko) yang muncul sendiri di Kasir HP, dan pegawai yang boleh membuka menunya.</p>
 
   @if(session('kasir_hp_ok'))
     <div class="alert alert-success">{{ session('kasir_hp_ok') }}</div>
