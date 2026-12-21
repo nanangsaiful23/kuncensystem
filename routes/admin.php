@@ -22,6 +22,10 @@ Route::post('reconciliation/{id}/sync-stock', 'ReconciliationController@syncStoc
 Route::get('/reports/sales', 'SalesReportController@index')->name('reports.sales');
 Route::get('/reports/owner', 'OwnerSummaryController@index')->name('reports.owner');
 Route::get('/reports/perbandingan-toko', 'PerbandinganTokoController@index')->name('reports.perbandingan-toko');
+// Barang > Broadcast Harga WA
+Route::get('broadcast-harga', 'BroadcastHargaController@index')->name('broadcast-harga');
+Route::post('broadcast-harga', 'BroadcastHargaController@simpan')->name('broadcast-harga.simpan');
+Route::get('broadcast-harga/cari', 'BroadcastHargaController@cari')->name('broadcast-harga.cari');
 Route::get('/reports/movement', 'GoodMovementController@index')->name('reports.movement');
 Route::get('/reports/reorder', 'ReorderController@index')->name('reports.reorder');
 Route::get('/reports/reorder/export', 'ReorderController@export')->name('reports.reorder.export');

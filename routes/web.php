@@ -4,6 +4,9 @@ Route::get('/search/{query}', 'MainController@search');
 Route::get('/searchGuzzle/{query}', 'MainController@searchGuzzle');
 Route::get('image/{directory}/{url}', 'MainController@getImage');
 
+// Pesan harga harian untuk grup WA, tanpa login (Barang > Broadcast Harga WA).
+Route::get('/harga-wa', 'HargaWaController@halaman')->middleware(\App\Http\Middleware\ChatbotToko::class);
+
 Route::group(['prefix' => 'admin'], function () {
   Route::get('/login', 'Admin\Auth\LoginController@showLoginForm')->name('admin.login');
   Route::post('/login', 'Admin\Auth\LoginController@login');

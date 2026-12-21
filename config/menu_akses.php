@@ -98,6 +98,11 @@ return [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Print Harga Barang Display',
                 'bawaan' => $semua, 'kasir' => true, 'paths' => ['good/printDisplay'],
             ],
+            'barang.broadcast_harga' => [
+                'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Broadcast Harga WA',
+                'catatan' => 'pesan harga barang pilihan (beras, telur, gula, ...) untuk grup WA, tinggal salin',
+                'bawaan' => $semua, 'paths' => ['broadcast-harga', 'broadcast-harga/*'],
+            ],
             'barang.print_barcode' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Cetak Barcode Label',
                 'bawaan' => $semua, 'paths' => ['good/printBarcode', 'good/printBarcode/*', 'good/labelTest'],

@@ -120,7 +120,7 @@
         </li>
       @endif
       @if(canInduk('Barang') || isSupervisor())
-      <li class="treeview {{ (Request::segment(2) == 'good' && Request::segment(3) != 'changeNameImport') ? 'active' : ''  }}">
+      <li class="treeview {{ ((Request::segment(2) == 'good' && Request::segment(3) != 'changeNameImport') || Request::is('admin/broadcast-harga*')) ? 'active' : ''  }}">
         <a href="#">
             <i class="fa fa-cubes"></i><span> Barang</span>
           <span class="pull-right-container">
@@ -142,6 +142,9 @@
             @endif
             @if(canMenu('barang.print_display'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'printDisplay' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/printDisplay') }}"><i class="fa fa-circle-o"></i> Print Harga Barang Display</a></li>
+            @endif
+            @if($role == 'admin' && canMenu('barang.broadcast_harga'))
+              <li class="{{ Request::is('admin/broadcast-harga*') ? 'active' : '' }}"><a href="{{ route('admin.broadcast-harga') }}"><i class="fa fa-whatsapp"></i> Broadcast Harga WA</a></li>
             @endif
             @if(canMenu('barang.print_barcode'))
               <li class="{{ Request::segment(2) == 'good' && in_array(Request::segment(3), ['printBarcode', 'labelTest']) ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/printBarcode') }}"><i class="fa fa-circle-o"></i> Cetak Barcode Label</a></li>
