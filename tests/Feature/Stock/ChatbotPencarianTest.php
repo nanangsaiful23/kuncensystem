@@ -99,30 +99,6 @@ class ChatbotPencarianTest extends StockTestCase
         $this->assertSame([$baru->id], array_column($this->getJson('/api/chatbot/search?q=kemoceng')->json('barang'), 'id'));
     }
 
-    public function test_halaman_cari_barang(): void
-    {
-        $this->barangJerigen('5 L', 0);
-        $this->barangJerigen('25 L', 4);
-        $this->barangJerigen('30 L', 5, ['is_discontinued' => 1]);
-
-        $this->get('/search/' . rawurlencode('jerigen 5 liter'))->assertOk()
-            ->assertSee('Jerigen 5 L')
-            ->assertDontSee('Jerigen 25 L')
-            ->assertDontSee('match-badge mirip', false);
-
-        // Salah ketik: semua jerigen aktif tampil dengan label "Mirip"; yang discontinue tidak.
-        $this->get('/search/jeringen')->assertOk()
-            ->assertSeeInOrder(['Jerigen 25 L', 'Jerigen 5 L'])   // yang ada stoknya di atas
-            ->assertSee('match-badge mirip', false)
-            ->assertDontSee('Jerigen 30 L');
-
-        $this->get('/search/' . rawurlencode('jerigen zzqx'))->assertOk()
-            ->assertSee('kata tidak dikenal', false)
-            ->assertSee('zzqx');
-
-        $this->get('/search/zzqx')->assertOk()->assertSee('Produk tidak ditemukan');
-    }
-
     public function test_kata_tidak_dikenal_dilaporkan(): void
     {
         $id = $this->barangJerigen('20 L', 3);

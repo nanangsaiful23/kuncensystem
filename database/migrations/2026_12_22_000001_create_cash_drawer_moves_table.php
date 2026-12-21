@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -22,7 +23,8 @@ return new class extends Migration
         if (! Schema::hasTable('cash_drawer_moves')) {
             Schema::create('cash_drawer_moves', function (Blueprint $table) {
                 $table->id();
-                $table->unsignedInteger('store_id')->default(1);
+                // Tanpa nilai bawaan: store_id selalu diisi (trait MilikToko), aturan multi-toko.
+                $table->unsignedInteger('store_id');
                 $table->date('move_date');
                 $table->string('from_key', 100);
                 $table->string('to_key', 100);
@@ -30,6 +32,17 @@ return new class extends Migration
                 $table->timestamps();
                 $table->unique(['store_id', 'move_date', 'from_key'], 'cash_drawer_moves_unik');
             });
+
+            return;
+        }
+
+        // Tabel versi awal dibuat dengan store_id DEFAULT 1: buang nilai bawaannya.
+        $bawaan = DB::table('information_schema.COLUMNS')
+            ->where('TABLE_SCHEMA', DB::raw('DATABASE()'))
+            ->where('TABLE_NAME', 'cash_drawer_moves')->where('COLUMN_NAME', 'store_id')
+            ->value('COLUMN_DEFAULT');
+        if ($bawaan !== null && strtoupper((string) $bawaan) !== 'NULL') {
+            DB::statement('ALTER TABLE `cash_drawer_moves` ALTER COLUMN `store_id` DROP DEFAULT');
         }
     }
 

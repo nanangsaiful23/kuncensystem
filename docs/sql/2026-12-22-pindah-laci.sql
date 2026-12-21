@@ -10,7 +10,7 @@
 
 CREATE TABLE IF NOT EXISTS `cash_drawer_moves` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `store_id` int unsigned NOT NULL DEFAULT 1,
+  `store_id` int unsigned NOT NULL,
   `move_date` date NOT NULL,
   `from_key` varchar(100) NOT NULL,
   `to_key` varchar(100) NOT NULL,
@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS `cash_drawer_moves` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `cash_drawer_moves_unik` (`store_id`, `move_date`, `from_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tabel versi awal dibuat dengan store_id DEFAULT 1: buang nilai bawaannya
+-- (store_id selalu diisi aplikasi, aturan multi-toko). Aman diulang.
+ALTER TABLE `cash_drawer_moves` ALTER COLUMN `store_id` DROP DEFAULT;
 
 -- Catat migrasinya supaya `php artisan migrate` tidak mencoba membuat ulang.
 INSERT INTO `migrations` (`migration`, `batch`)

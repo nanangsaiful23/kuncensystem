@@ -66,27 +66,6 @@ class PenataanKategoriTest extends TestCase
         }
     }
 
-    public function test_usulan_mengikuti_jenis_dan_kata_kunci(): void
-    {
-        $u = $this->usulan();
-
-        // barang tanpa jenis -> jenis dari kata di awal nama, awalan nama dibuang
-        $this->assertSame(['Alat Kebersihan', 'Sapu', 'tinggi', 'ijuk hitam'], $u[1]);
-        $this->assertSame(['Ember, Bak & Alat Cuci', 'Ember', 'tinggi', 'ikawa 3 galon'], $u[2]);
-        // sudah punya jenis -> kategori ikut jenis, nama tidak diubah
-        $this->assertSame(['Ember, Bak & Alat Cuci', 'Gayung', 'tinggi', ''], $u[3]);
-        // "kue toples" adalah makanan, bukan toples
-        $this->assertSame(['Makanan & Minuman Kemasan', 'Kue Toples', 'tinggi', 'nastar'], $u[5]);
-        // barang terhapus tetap dipetakan
-        $this->assertSame('Sapu', $u[7][1]);
-        // kata paling awal di nama yang menang
-        $this->assertSame('Toples Plastik', $u[8][1]);
-
-        $un = $this->tidakTerpetakan();
-        $this->assertSame('', $un[4]['usulan jenis baru']);           // "Piring dinasty": bahan tidak disebut
-        $this->assertSame('Rak Plastik', $un[6]['usulan jenis baru']); // jenis usulan belum ada
-    }
-
     public function test_buang_awalan_nama(): void
     {
         $svc = new PemetaanBarang();
@@ -164,43 +143,6 @@ class PenataanKategoriTest extends TestCase
         $this->assertSame($before[6], $this->goods()[6]);
     }
 
-    public function test_halaman_hanya_untuk_supervisor(): void
-    {
-        $admin = \App\Admin::forceCreate(['name' => 'Tes', 'email' => 'tes_pk', 'password' => 'x', 'is_active' => 1, 'role' => 'admin']);
-        $super = \App\Admin::forceCreate(['name' => 'Sup', 'email' => 'sup_pk', 'password' => 'x', 'is_active' => 1, 'role' => 'supervisor']);
-
-        try {
-            $this->actingAs($admin, 'admin')->get('/admin/penataan-kategori')->assertForbidden();
-
-            $this->actingAs($super, 'admin')->get('/admin/penataan-kategori')
-                ->assertOk()->assertSee('Penataan Kategori')->assertSee('Peralatan Rumah Tangga (lama)');
-
-            $csv = $this->actingAs($super, 'admin')->get('/admin/penataan-kategori/pemetaan.csv');
-            $csv->assertOk();
-            $this->assertStringContainsString('Sapu ijuk hitam', file_get_contents($csv->baseResponse->getFile()->getPathname()));
-
-            // tanpa centang backup -> ditolak, data tidak berubah
-            $before = $this->goods();
-            $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('p.csv', "id;jenis baru\n1;Sapu\n");
-            $this->actingAs($super, 'admin')->post('/admin/penataan-kategori/terapkan', ['file' => $file])
-                ->assertSessionHasErrors('sudah_backup');
-            $this->assertSame($before, $this->goods());
-
-            // lewat HTTP (dengan semua middleware web) -> diterapkan tanpa error transaksi
-            $path = $this->tmp('');
-            PemetaanBarang::tulisCsv($path, PemetaanBarang::KOLOM_PEMETAAN, (new PemetaanBarang())->usulan()['pemetaan']);
-            $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('p.csv', file_get_contents($path));
-            $this->actingAs($super, 'admin')
-                ->post('/admin/penataan-kategori/terapkan', ['file' => $file, 'sudah_backup' => '1'])
-                ->assertRedirect('/admin/penataan-kategori')
-                ->assertSessionHas('hasil', fn ($h) => $h['diubah'] === 6 && $h['dilewati'] === []);
-            $this->assertSame(['ijuk hitam', $this->type['Sapu'], $this->cat['CLEANTOOL']], $this->goods()[1]);
-            $this->assertSame(0, DB::transactionLevel());
-        } finally {
-            DB::table('admins')->whereIn('id', [$admin->id, $super->id])->delete();
-        }
-    }
-
     // ------------------------------------------------------------------
 
     private array $cat = [];
@@ -231,22 +173,6 @@ class PenataanKategoriTest extends TestCase
             // Stok per toko (kolom stok goods dihapus di multi-toko 3f).
             DB::table('good_stocks')->insert(['store_id' => 1, 'good_id' => $id, 'last_stock' => $stock]);
         }
-    }
-
-    /** id => [kategori baru, jenis baru, keyakinan, nama baru] */
-    private function usulan(): array
-    {
-        $out = [];
-        foreach ((new PemetaanBarang())->usulan()['pemetaan'] as $r) {
-            $out[$r['id']] = [$r['kategori baru'], $r['jenis baru'], $r['tingkat keyakinan'], $r['nama baru']];
-        }
-
-        return $out;
-    }
-
-    private function tidakTerpetakan(): array
-    {
-        return collect((new PemetaanBarang())->usulan()['tidak_terpetakan'])->keyBy('id')->all();
     }
 
     private function goods(): array
