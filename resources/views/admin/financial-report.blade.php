@@ -187,9 +187,12 @@ tfoot td { font-weight:700; background:#f1f5f9 !important;
     </span>
 </div>
 
+@include('admin.partials.pilih-toko-laporan', ['semua' => $semua])
+
 {{-- Filter --}}
 <form method="GET" action="{{ route('admin.reports.financial') }}" id="frForm">
     <input type="hidden" name="tab" value="{{ $tab }}">
+    @if($semua)<input type="hidden" name="toko" value="semua">@endif
     <div class="fr-filter">
         <div class="fr-fg">
             <label>Dari Tanggal</label>
@@ -411,6 +414,7 @@ tfoot td { font-weight:700; background:#f1f5f9 !important;
 <div class="mb-bar">
     <form method="GET" action="{{ route('admin.reports.financial') }}">
         <input type="hidden" name="tab" value="neraca_bulanan">
+        @if($semua)<input type="hidden" name="toko" value="semua">@endif
         <select name="year" onchange="this.form.submit()" aria-label="Tahun">
             @foreach($mb['years'] as $y)
                 <option value="{{ $y }}" @selected($y == $mb['year'])>{{ $y }}</option>
@@ -429,7 +433,7 @@ tfoot td { font-weight:700; background:#f1f5f9 !important;
         <span style="font-size:1.4rem;color:var(--ink2)">Data terkunci sampai {{ displayDate($mb['lockedUntil']) }}</span>
     @endif
 
-    @if($canUnlock && $mb['canClose'])
+    @if($canUnlock && $mb['canClose'] && ! $semua) {{-- tutup buku per toko, bukan dari gabungan --}}
     <form method="POST" action="{{ route('admin.reports.financial.close-year') }}" style="margin-left:auto"
           onsubmit="return confirm(@js($confirmText))">
         @csrf

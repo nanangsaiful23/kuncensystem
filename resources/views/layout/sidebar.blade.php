@@ -323,7 +323,7 @@
         </li>
       @endif
       @if(canInduk('Laporan Financial'))
-        <li class="treeview {{ (Request::segment(2) == 'scale' || Request::segment(2) == 'scaleLedger' || Request::segment(2) == 'journal' || Request::is('admin/reports/financial*')) ? 'active' : ''  }}">
+        <li class="treeview {{ (Request::segment(2) == 'scale' || Request::segment(2) == 'scaleLedger' || Request::segment(2) == 'journal' || Request::is('admin/reports/financial*', 'admin/mutasi-bank*')) ? 'active' : ''  }}">
           <a href="#">
               <i class="fa fa-balance-scale"></i><span> Laporan Keuangan</span>
             <span class="pull-right-container">
@@ -342,6 +342,9 @@
             @endif
             @if(canMenu('laporan.ledger'))
               <li class="{{ Request::segment(2) == 'scaleLedger' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/scaleLedger/2020-01-01/' . date('Y-m-d')) }}"><i class="fa fa-circle-o"></i> Grafik Ledger Neraca</a></li>
+            @endif
+            @if(canMenu('keuangan.mutasi_bank'))
+              <li class="{{ Request::is('admin/mutasi-bank*') ? 'active' : '' }}"><a href="{{ route('admin.mutasi-bank') }}"><i class="fa fa-university"></i> Mutasi Bank</a></li>
             @endif
           </ul>
         </li>

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use App\Services\TokoAktif;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -398,6 +399,32 @@ class SalesReportRepository
      */
     public function getCurrentStockValuation(): Collection
     {
+        if (TokoAktif::modeSemua()) {
+            // Semua toko: stok & harga tiap toko dihitung di tokonya, lalu dijumlah per barang;
+            // harga yang tampil = rata-rata tertimbang stok (nilai / stok).
+            $gabung = [];
+            foreach (TokoAktif::ids() as $id) {
+                foreach (TokoAktif::pakai($id, fn () => $this->getCurrentStockValuation()) as $r) {
+                    if (! isset($gabung[$r->good_id])) {
+                        $gabung[$r->good_id] = clone $r;
+                        continue;
+                    }
+                    $g = $gabung[$r->good_id];
+                    foreach (['stok_akhir', 'nilai_hpp', 'nilai_jual', 'potensi_laba'] as $k) {
+                        $g->$k = (float) $g->$k + (float) $r->$k;
+                    }
+                }
+            }
+            foreach ($gabung as $g) {
+                if ((float) $g->stok_akhir != 0) {
+                    $g->harga_beli = (float) $g->nilai_hpp / (float) $g->stok_akhir;
+                    $g->harga_jual = (float) $g->nilai_jual / (float) $g->stok_akhir;
+                }
+            }
+
+            return collect(array_values($gabung))->filter(fn ($g) => (float) $g->stok_akhir != 0)->sortByDesc('nilai_hpp')->values();
+        }
+
         // Harga toko aktif (multi-toko 3c).
         $beli = GoodUnit::sqlHarga('buy_price', 'gu');
         $jual = GoodUnit::sqlHarga('selling_price', 'gu');
@@ -424,6 +451,13 @@ class SalesReportRepository
     /** Goods returned to distributors (retur_items) in the period. */
     public function getReturSummary($startDate = null, $endDate = null): Collection
     {
+        if (TokoAktif::modeSemua()) {
+            // harga beli retur = harga toko pemilik kotak retur
+            return collect(TokoAktif::ids())
+                ->flatMap(fn ($id) => TokoAktif::pakai($id, fn () => $this->getReturSummary($startDate, $endDate)))
+                ->sortByDesc('returned_date')->values();
+        }
+
         [$start, $end] = $this->parseDateRange($startDate, $endDate);
 
         $q = ReturItem::join('goods', 'goods.id', '=', 'retur_items.good_id')

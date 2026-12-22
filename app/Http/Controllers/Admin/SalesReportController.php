@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SemuaToko;
+use App\Services\TokoAktif;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use App\Models\SalesReportRepository ;
@@ -90,22 +92,25 @@ class SalesReportController extends Controller
         ];
  
         // ── Semua data dengan guard kosong ────────────────────────────────────
-        $summary     = $this->safeArray(fn() => $this->repo->getSalesSummary($startDate, $endDate), $emptySummary);
- 
-        $dailyTrend            = $this->safe(fn() => $this->repo->getDailySalesTrend($startDate, $endDate));
-        $monthlyTrend          = $this->safe(fn() => $this->repo->getMonthlySalesTrend($year));
-        $topGoods              = $this->safe(fn() => $this->repo->getTopSellingGoods($startDate, $endDate, 10));
-        $salesPerGood          = $this->safe(fn() => $this->repo->getSalesPerGood($startDate, $endDate, 20));
-        $salesByCategory       = $this->safe(fn() => $this->repo->getSalesByCategory($startDate, $endDate));
-        $salesByBrand          = $this->safe(fn() => $this->repo->getSalesByBrand($startDate, $endDate));
-        $topMembers            = $this->safe(fn() => $this->repo->getTopMembers($startDate, $endDate, 10));
-        $memberReceivables     = $this->safe(fn() => $this->repo->getMemberReceivables());
-        $purchaseByDistributor = $this->safe(fn() => $this->repo->getPurchaseSummaryByDistributor($startDate, $endDate));
-        $stockValuation        = $this->safe(fn() => $this->repo->getCurrentStockValuation());
-        $returSummary          = $this->safe(fn() => $this->repo->getReturSummary($startDate, $endDate));
-        $paymentMethods        = $this->safe(fn() => $this->repo->getSalesByPaymentMethod($startDate, $endDate));
-        $voucherReport         = $this->safe(fn() => $this->repo->getVoucherUsageReport($startDate, $endDate));
- 
+        // Toko aktif, atau gabungan semua toko (?toko=semua, admin semua toko).
+        $semua = SemuaToko::laporan($request);
+        [$summary, $dailyTrend, $monthlyTrend, $topGoods, $salesPerGood, $salesByCategory, $salesByBrand, $topMembers, $memberReceivables, $purchaseByDistributor, $stockValuation, $returSummary, $paymentMethods, $voucherReport] = TokoAktif::laporan($semua, fn () => [
+            $this->safeArray(fn() => $this->repo->getSalesSummary($startDate, $endDate), $emptySummary),
+            $this->safe(fn() => $this->repo->getDailySalesTrend($startDate, $endDate)),
+            $this->safe(fn() => $this->repo->getMonthlySalesTrend($year)),
+            $this->safe(fn() => $this->repo->getTopSellingGoods($startDate, $endDate, 10)),
+            $this->safe(fn() => $this->repo->getSalesPerGood($startDate, $endDate, 20)),
+            $this->safe(fn() => $this->repo->getSalesByCategory($startDate, $endDate)),
+            $this->safe(fn() => $this->repo->getSalesByBrand($startDate, $endDate)),
+            $this->safe(fn() => $this->repo->getTopMembers($startDate, $endDate, 10)),
+            $this->safe(fn() => $this->repo->getMemberReceivables()),
+            $this->safe(fn() => $this->repo->getPurchaseSummaryByDistributor($startDate, $endDate)),
+            $this->safe(fn() => $this->repo->getCurrentStockValuation()),
+            $this->safe(fn() => $this->repo->getReturSummary($startDate, $endDate)),
+            $this->safe(fn() => $this->repo->getSalesByPaymentMethod($startDate, $endDate)),
+            $this->safe(fn() => $this->repo->getVoucherUsageReport($startDate, $endDate)),
+        ]);
+
         $availableYears = range(now()->year, now()->year - 4);
  
         // ── Pre-hitung semua total (colSum aman untuk collection kosong) ───────
@@ -149,7 +154,7 @@ class SalesReportController extends Controller
             'topGoods', 'salesPerGood', 'salesByCategory', 'salesByBrand',
             'topMembers', 'memberReceivables',
             'purchaseByDistributor', 'stockValuation', 'returSummary',
-            'paymentMethods', 'voucherReport', 'stockCount'
+            'paymentMethods', 'voucherReport', 'stockCount', 'semua'
         ));
     }
 }

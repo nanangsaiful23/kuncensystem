@@ -187,6 +187,11 @@ return [
                 'grup' => 'Transaksi', 'induk' => 'Transaksi Barang', 'label' => 'Resume Transaksi Total',
                 'bawaan' => $semua, 'kasir' => true, 'paths' => ['transaction/resumeTotal/*'],
             ],
+            'transaksi.biaya_tambahan' => [
+                'grup' => 'Transaksi', 'induk' => 'Transaksi Barang', 'label' => 'Biaya Tambahan (pilihan)',
+                'bawaan' => $superadmin, 'paths' => ['biaya-tambahan', 'biaya-tambahan/*'],
+                'catatan' => 'atur pilihan cepat biaya tambahan di halaman kasir (kantong plastik, jasa kado). Mengisi biaya tambahan saat transaksi tidak butuh menu ini.',
+            ],
             'transaksi.resume_barang' => [
                 'grup' => 'Transaksi', 'induk' => 'Transaksi Barang', 'label' => 'Resume Transaksi Per Barang',
                 'bawaan' => $superadmin, 'paths' => ['transaction/resume/*'],
@@ -267,6 +272,10 @@ return [
             'laporan.ledger' => [
                 'grup' => 'Laporan', 'induk' => 'Laporan Financial', 'label' => 'Grafik Ledger Neraca',
                 'bawaan' => $superadmin, 'paths' => ['scaleLedger/*', 'getScaleLedger/*'],
+            ],
+            'keuangan.mutasi_bank' => [
+                'grup' => 'Laporan', 'induk' => 'Laporan Financial', 'label' => 'Mutasi Bank',
+                'bawaan' => $superadmin, 'paths' => ['mutasi-bank', 'mutasi-bank/*'],
             ],
         ],
         $tambahDaftar('akun', 'account', 'Laporan', 'Akun', 'Akun', $superadmin),

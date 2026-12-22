@@ -31,6 +31,16 @@ class SemuaToko
     }
 
     /**
+     * Laporan diminta untuk semua toko (?toko=semua)? Hanya untuk admin semua
+     * toko dengan lebih dari satu toko aktif; selain itu tetap toko aktif.
+     * Jalankan hitungannya lewat TokoAktif::laporan($semua, fn () => ...).
+     */
+    public static function laporan(\Illuminate\Http\Request $request): bool
+    {
+        return $request->get('toko') === 'semua' && self::tampil();
+    }
+
+    /**
      * Stok tiap barang di tiap toko aktif (baris good_stocks). Barang yang
      * belum punya baris di suatu toko tidak ada di hasilnya (= stok 0).
      *

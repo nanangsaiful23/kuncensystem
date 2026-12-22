@@ -121,8 +121,11 @@
         <p>Data terkini per {{ \Carbon\Carbon::now()->isoFormat('dddd, D MMMM Y') }}</p>
     </div>
 
+    @include('admin.partials.pilih-toko-laporan', ['semua' => $semua])
+
     {{-- ── Filter Bar ──────────────────────────────────────────────── --}}
     <form method="GET" action="{{ route('admin.reports.sales') }}" id="filterForm">
+        @if($semua)<input type="hidden" name="toko" value="semua">@endif
         <div class="filter-bar">
             <div class="filter-group">
                 <label>Dari Tanggal</label>

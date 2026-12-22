@@ -33,6 +33,9 @@ class TokoAktif
 
     private static ?int $paksa = null;
 
+    /** @var list<int>|null toko yang digabung di dalam semua() */
+    private static ?array $semua = null;
+
     /** @var array<int, Store|null> */
     private static array $cache = [];
 
@@ -40,6 +43,11 @@ class TokoAktif
     {
         if (self::$paksa !== null) {
             return self::$paksa;
+        }
+        if (self::$semua !== null) {
+            // Laporan gabungan: kode yang masih memakai satu toko harus pakai ids()/saring(),
+            // atau dihitung per toko lewat pakai(). Lebih baik gagal daripada angka satu toko.
+            throw new \LogicException('Laporan semua toko: toko tunggal tidak tersedia, pakai TokoAktif::ids().');
         }
 
         $request = app()->bound('request') ? request() : null;
@@ -196,14 +204,72 @@ class TokoAktif
     /** Jalankan $fn untuk toko $id, apa pun akun yang login. */
     public static function pakai(int $id, callable $fn)
     {
-        $lama        = self::$paksa;
+        [$lama, $lamaSemua] = [self::$paksa, self::$semua];
         self::$paksa = $id;
+        self::$semua = null;
 
         try {
             return $fn();
         } finally {
-            self::$paksa = $lama;
+            [self::$paksa, self::$semua] = [$lama, $lamaSemua];
         }
+    }
+
+    /**
+     * Jalankan $fn sebagai laporan gabungan semua toko aktif (hanya membaca):
+     * scope MilikToko dan saring() memakai semua toko, id() menolak (supaya
+     * tidak ada angka satu toko yang terselip), menulis data juga menolak.
+     * Bagian yang harus per toko (stok, harga toko) dihitung lewat pakai().
+     */
+    public static function semua(callable $fn)
+    {
+        [$lama, $lamaSemua] = [self::$paksa, self::$semua];
+        self::$paksa = null;
+        self::$semua = SemuaToko::toko()->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+
+        try {
+            return $fn();
+        } finally {
+            [self::$paksa, self::$semua] = [$lama, $lamaSemua];
+        }
+    }
+
+    /** $semua ? semua($fn) : $fn() — untuk controller laporan dengan pilihan "Semua Toko". */
+    public static function laporan(bool $semua, callable $fn)
+    {
+        return $semua ? self::semua($fn) : $fn();
+    }
+
+    /** Sedang di dalam semua() (dan bukan pakai() di dalamnya)? */
+    public static function modeSemua(): bool
+    {
+        return self::$semua !== null;
+    }
+
+    /**
+     * Toko yang dibaca permintaan ini: [toko aktif], atau semua toko aktif di dalam semua().
+     *
+     * @return list<int>
+     */
+    public static function ids(): array
+    {
+        return self::$semua ?? [self::id()];
+    }
+
+    /** Batasi query ke toko ids(): where untuk satu toko, whereIn untuk gabungan. */
+    public static function saring($query, string $kolom = 'store_id')
+    {
+        $ids = self::ids();
+
+        return count($ids) === 1 ? $query->where($kolom, $ids[0]) : $query->whereIn($kolom, $ids);
+    }
+
+    /** "$kolom = 1" / "$kolom IN (1,2)" untuk SQL mentah (id toko selalu angka). */
+    public static function sqlSaring(string $kolom = 'store_id'): string
+    {
+        $ids = self::ids();
+
+        return count($ids) === 1 ? "$kolom = " . (int) $ids[0] : "$kolom IN (" . implode(',', array_map('intval', $ids)) . ')';
     }
 
     /**
@@ -232,6 +298,7 @@ class TokoAktif
     public static function reset(): void
     {
         self::$paksa = null;
+        self::$semua = null;
         self::$cache = [];
     }
 }

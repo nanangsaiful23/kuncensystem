@@ -30,6 +30,10 @@ class Account extends Model
      */
     public static function saldoAwal(object $account, ?int $storeId = null): float
     {
+        if ($storeId === null && \App\Services\TokoAktif::modeSemua()) {
+            // laporan semua toko: jumlah saldo awal tiap toko
+            return array_sum(array_map(fn ($id) => self::saldoAwal($account, $id), \App\Services\TokoAktif::ids()));
+        }
         $storeId ??= tokoAktif();
         if ($storeId === \App\Services\TokoAktif::BAWAAN) {
             return (float) preg_replace('/[^0-9.\-]/', '', (string) $account->balance);

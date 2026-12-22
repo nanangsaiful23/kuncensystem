@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SemuaToko;
+use App\Services\TokoAktif;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use App\Models\FinancialReportRepository;
@@ -42,24 +44,28 @@ class FinancialReportController extends Controller
         $cashFlow        = collect();
         $monthlyBalance  = [];
 
-        // Hanya load data tab yang aktif (hemat query)
-        switch ($tab) {
-            case 'neraca_bulanan':
-                $monthlyBalance = $this->repo->getMonthlyBalanceSheet((int) $request->get('year', date('Y')));
-                break;
-            case 'kas':
-                $cashFlow = $this->repo->getCashFlowSummary($startDate, $endDate);
-                break;
-            case 'labarugi':
-            default:
-                $profitLoss = $this->repo->getProfitLossReport($startDate, $endDate);
-                break;
-        }
+        // Hanya load data tab yang aktif (hemat query). Toko aktif, atau gabungan
+        // semua toko (?toko=semua, admin semua toko): jurnal & saldo awal semua toko dijumlah.
+        $semua = SemuaToko::laporan($request);
+        TokoAktif::laporan($semua, function () use ($tab, $request, $startDate, $endDate, &$profitLoss, &$cashFlow, &$monthlyBalance) {
+            switch ($tab) {
+                case 'neraca_bulanan':
+                    $monthlyBalance = $this->repo->getMonthlyBalanceSheet((int) $request->get('year', date('Y')));
+                    break;
+                case 'kas':
+                    $cashFlow = $this->repo->getCashFlowSummary($startDate, $endDate);
+                    break;
+                case 'labarugi':
+                default:
+                    $profitLoss = $this->repo->getProfitLossReport($startDate, $endDate);
+                    break;
+            }
+        });
 
         return view('admin.financial-report', compact(
             'startDate', 'endDate', 'tab',
             'allAccounts', 'accountsGrouped',
-            'profitLoss', 'cashFlow', 'monthlyBalance'
+            'profitLoss', 'cashFlow', 'monthlyBalance', 'semua'
         ));
     }
 

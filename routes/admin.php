@@ -22,6 +22,20 @@ Route::post('reconciliation/{id}/sync-stock', 'ReconciliationController@syncStoc
 Route::get('/reports/sales', 'SalesReportController@index')->name('reports.sales');
 Route::get('/reports/owner', 'OwnerSummaryController@index')->name('reports.owner');
 Route::get('/reports/perbandingan-toko', 'PerbandinganTokoController@index')->name('reports.perbandingan-toko');
+
+// Laporan Keuangan > Mutasi Bank
+Route::get('mutasi-bank', 'MutasiBankController@index')->name('mutasi-bank');
+Route::post('mutasi-bank/baca', 'MutasiBankController@baca')->name('mutasi-bank.baca');
+Route::get('mutasi-bank/pratinjau', 'MutasiBankController@pratinjau')->name('mutasi-bank.pratinjau');
+Route::post('mutasi-bank/simpan', 'MutasiBankController@simpan')->name('mutasi-bank.simpan');
+Route::post('mutasi-bank/cocokkan', 'MutasiBankController@cocokkan')->name('mutasi-bank.cocokkan');
+Route::post('mutasi-bank/proses', 'MutasiBankController@proses')->name('mutasi-bank.proses');
+Route::post('mutasi-bank/selisih', 'MutasiBankController@selisih')->name('mutasi-bank.selisih');
+Route::post('mutasi-bank/{id}/batal', 'MutasiBankController@batal')->name('mutasi-bank.batal')->whereNumber('id');
+Route::post('mutasi-bank/aturan/{id}/hapus', 'MutasiBankController@hapusAturan')->name('mutasi-bank.aturan.hapus')->whereNumber('id');
+// Transaksi > Biaya Tambahan (pilihan cepat kantong plastik, jasa kado, ...)
+Route::get('biaya-tambahan', 'BiayaTambahanController@index')->name('biaya-tambahan');
+Route::post('biaya-tambahan', 'BiayaTambahanController@simpan')->name('biaya-tambahan.simpan');
 // Barang > Broadcast Harga WA
 Route::get('broadcast-harga', 'BroadcastHargaController@index')->name('broadcast-harga');
 Route::post('broadcast-harga', 'BroadcastHargaController@simpan')->name('broadcast-harga.simpan');

@@ -340,4 +340,67 @@ class SemuaTokoTest extends StockTestCase
 
         $this->actingAs($this->adminToko(1), 'admin')->get('/admin/reports/perbandingan-toko')->assertForbidden();
     }
+    public function test_laporan_penjualan_dan_keuangan_bisa_semua_toko(): void
+    {
+        [$good, $pcs] = $this->makeGood('Sabun', 1000, 1500);
+        $this->loadingToko(1, $pcs, 20);
+        $this->loadingToko(2, $pcs, 10);
+        $this->hargaToko(2, $pcs, 1200, 1600); // harga beli toko 2 beda: nilai stok dihitung per toko
+        $this->jual(1, $pcs, 4);   // 6.000, HPP 4.000
+        $this->jual(2, $pcs, 2, 1500);   // 3.000, HPP 2 x 1.200
+        $this->jual(2, $pcs, 1, 1500);   // 1.500, HPP 1.200
+
+        $hari  = Carbon::today()->toDateString();
+        $sales = app(\App\Models\SalesReportRepository::class);
+        $keu   = app(\App\Models\FinancialReportRepository::class);
+
+        // Gabungan = jumlah tiap toko, dan omzet = total Perbandingan Toko.
+        $ringkas = fn () => $sales->getSalesSummary($hari, $hari);
+        $semua   = TokoAktif::semua($ringkas);
+        $t1      = TokoAktif::pakai(1, $ringkas);
+        $t2      = TokoAktif::pakai(2, $ringkas);
+        $banding = app(PerbandinganToko::class)->hitung(Carbon::today(), Carbon::today());
+        $this->assertEquals(10500, $semua['omzetBersih']);
+        $this->assertEquals($banding['total']['omzet_bersih'], $semua['omzetBersih']);
+        $this->assertEquals($t1['totalLaba'] + $t2['totalLaba'], $semua['totalLaba']);
+        $this->assertSame(3, (int) $semua['totalTransaksi']);
+        $this->assertEquals(6000, $ringkas()['omzetBersih']); // di luar semua(): tetap toko aktif
+
+        // Nilai stok: stok & harga beli tiap toko (16 x 1.000 + 7 x 1.200).
+        $stok = TokoAktif::semua(fn () => $sales->getCurrentStockValuation());
+        $this->assertCount(1, $stok);
+        $this->assertEquals(23, $stok[0]->stok_akhir);
+        $this->assertEquals(16000 + 8400, $stok[0]->nilai_hpp);
+
+        // Laba Rugi & Neraca Bulanan: jurnal semua toko dijumlah.
+        $lr = fn () => $keu->getProfitLossReport($hari, $hari);
+        $lrSemua = TokoAktif::semua($lr);
+        $this->assertEquals(TokoAktif::pakai(1, $lr)['total_pendapatan'] + TokoAktif::pakai(2, $lr)['total_pendapatan'], $lrSemua['total_pendapatan']);
+        $this->assertEquals(TokoAktif::pakai(1, $lr)['laba_bersih'] + TokoAktif::pakai(2, $lr)['laba_bersih'], $lrSemua['laba_bersih']);
+        $this->assertEquals(10500, $lrSemua['total_pendapatan']);
+        $neraca = TokoAktif::semua(fn () => $keu->getMonthlyBalanceSheet((int) date('Y')));
+        $this->assertFalse($neraca['closed']);
+
+        // Halaman: pilihan Semua Toko hanya untuk admin semua toko.
+        $owner = $this->adminToko(null);
+        $this->actingAs($owner, 'admin')->get("/admin/reports/sales?toko=semua&start_date=$hari&end_date=$hari")->assertOk()
+            ->assertSee('Semua Toko (2)')->assertSee('10.500')->assertSee('name="toko" value="semua"', false);
+        $this->selesai();
+        foreach (['labarugi', 'neraca_bulanan', 'kas'] as $tab) {
+            $this->actingAs($owner, 'admin')->get("/admin/reports/financial?toko=semua&tab=$tab&start_date=$hari&end_date=$hari")->assertOk()
+                ->assertSee('Semua Toko (2)')->assertDontSee('Tutup buku ' . date('Y'));
+            $this->selesai();
+        }
+        // Admin terikat satu toko: ?toko=semua diabaikan, tetap tokonya.
+        $this->actingAs($this->adminToko(2), 'admin')->get("/admin/reports/sales?toko=semua&start_date=$hari&end_date=$hari")->assertOk()
+            ->assertDontSee('Semua Toko (')->assertSee('4.500');
+        $this->selesai();
+        // Di dalam semua() tidak ada toko tunggal: kode yang lupa diubah gagal, bukan angka satu toko.
+        try {
+            TokoAktif::semua(fn () => tokoAktif());
+            $this->fail('tokoAktif() di dalam semua() seharusnya ditolak');
+        } catch (\LogicException $e) {
+            $this->assertStringContainsString('toko tunggal', $e->getMessage());
+        }
+    }
 }

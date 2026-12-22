@@ -70,7 +70,8 @@ class YearClosing
 
     public static function isClosed(int $year): bool
     {
-        return Journal::where('type', 'closing')->where('type_id', $year)->exists();
+        // laporan semua toko: tertutup bila semua toko sudah tutup buku tahun itu
+        return Journal::where('type', 'closing')->where('type_id', $year)->distinct()->count('store_id') >= count(TokoAktif::ids());
     }
 
     /** @return float profit of the closed period that went to Laba Ditahan */

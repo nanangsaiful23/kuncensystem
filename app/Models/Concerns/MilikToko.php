@@ -22,7 +22,8 @@ trait MilikToko
         static::addGlobalScope('toko', function (Builder $q) {
             $model = $q->getModel();
             if ($model::punyaKolomToko()) {
-                $q->where($model->qualifyColumn('store_id'), tokoAktif());
+                // toko aktif, atau semua toko di dalam TokoAktif::semua() (laporan gabungan)
+                \App\Services\TokoAktif::saring($q, $model->qualifyColumn('store_id'));
             }
         });
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\TokoAktif;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Carbon\Carbon;
@@ -87,7 +88,7 @@ class FinancialReportRepository
             return DB::table('journals')
                 ->join('accounts', 'accounts.id', '=', 'journals.' . $accountColumn)
                 ->whereNull('journals.deleted_at')
-                ->where('journals.store_id', tokoAktif())
+                ->tap(fn ($q) => TokoAktif::saring($q, 'journals.store_id'))
                 ->whereRaw("COALESCE(journals.type, '') <> 'closing'")
                 ->where('accounts.code', 'like', $codeLike)
                 ->whereBetween('journals.journal_date', [$start, $end])
@@ -172,9 +173,9 @@ class FinancialReportRepository
             ->get();
 
         return $kasAccounts->map(function ($acc) use ($start, $end, $before) {
-            $masuk = (float) DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())
+            $masuk = (float) DB::table('journals')->whereNull('deleted_at')->tap(fn ($q) => TokoAktif::saring($q))
                 ->where('debit_account_id', $acc->id)->whereBetween('journal_date', [$start, $end])->sum('debit');
-            $keluar = (float) DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())
+            $keluar = (float) DB::table('journals')->whereNull('deleted_at')->tap(fn ($q) => TokoAktif::saring($q))
                 ->where('credit_account_id', $acc->id)->whereBetween('journal_date', [$start, $end])->sum('credit');
             $saldoAwal = $this->getAccountBalanceByCode($acc->code, $before);
 
@@ -334,14 +335,14 @@ class FinancialReportRepository
 
         $debit = DB::table('journals')
             ->whereNull('deleted_at')
-            ->where('store_id', tokoAktif())
+            ->tap(fn ($q) => TokoAktif::saring($q))
             ->where('debit_account_id', $account->id)
             ->where('journal_date', '<=', $upTo)
             ->sum('debit');
 
         $credit = DB::table('journals')
             ->whereNull('deleted_at')
-            ->where('store_id', tokoAktif())
+            ->tap(fn ($q) => TokoAktif::saring($q))
             ->where('credit_account_id', $account->id)
             ->where('journal_date', '<=', $upTo)
             ->sum('credit');
@@ -378,8 +379,8 @@ class FinancialReportRepository
         $movement = [];
         foreach (['debit' => 'debit_account_id', 'credit' => 'credit_account_id'] as $column => $accountColumn) {
             $rows = DB::select("select $accountColumn account_id, case when journal_date < ? then 0 else month(journal_date) end m, sum($column) v
-                from journals where deleted_at is null and store_id = ? and journal_date <= ? and not (coalesce(type, '') = 'closing' and coalesce(type_id, 0) = ?)
-                group by 1, 2", [$start, tokoAktif(), $end, $year]);
+                from journals where deleted_at is null and " . TokoAktif::sqlSaring() . " and journal_date <= ? and not (coalesce(type, '') = 'closing' and coalesce(type_id, 0) = ?)
+                group by 1, 2", [$start, $end, $year]);
             foreach ($rows as $r) {
                 $movement[$r->account_id][$r->m] = ($movement[$r->account_id][$r->m] ?? 0) + ($column === 'debit' ? 1 : -1) * (float) $r->v;
             }
@@ -462,7 +463,7 @@ class FinancialReportRepository
                 : null;
         }
 
-        $firstYear = (int) (DB::table('journals')->whereNull('deleted_at')->where('store_id', tokoAktif())->min(DB::raw('year(journal_date)')) ?: $currentYear);
+        $firstYear = (int) (DB::table('journals')->whereNull('deleted_at')->tap(fn ($q) => TokoAktif::saring($q))->min(DB::raw('year(journal_date)')) ?: $currentYear);
 
         return [
             'year'             => $year,
@@ -473,7 +474,7 @@ class FinancialReportRepository
             'difference'       => $difference,
             'openingImbalance' => round($openingImbalance, 2),
             'closed'           => \App\Services\YearClosing::isClosed($year),
-            'lockedUntil'      => \App\Services\PeriodLock::lockedUntil(),
+            'lockedUntil'      => TokoAktif::modeSemua() ? null : \App\Services\PeriodLock::lockedUntil(), // kunci per toko
             'canClose'         => $year < $currentYear,
         ];
     }
