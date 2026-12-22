@@ -12,7 +12,7 @@ import { mountStatus, CONN_LABEL } from '../status.js';
 import { bus } from '../bus.js';
 import { hasMenu, menus, owner } from '../menu.js';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 export function pengaturanView(root) {
   const backTo = !hasMenu('kasir') ? 'absen' : session.cashier ? 'kasir' : goodsCount() ? 'lock' : 'download';
