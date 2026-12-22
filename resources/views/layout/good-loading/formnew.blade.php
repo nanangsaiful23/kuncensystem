@@ -1,6 +1,6 @@
 @include('layout.good-loading.style')
 
-<?php $distributors = getDistributors(); $canEditUnit = (isSuperadmin()); $canEditName = true; if (!isset($SubmitButtonText)) { $SubmitButtonText = 'Tambah'; } $fotoNota = ($role ?? '') === 'admin' && $SubmitButtonText === 'Tambah' && \App\Models\AiSetting::aktif(); ?>
+<?php $distributors = getDistributors(); $canEditName = true; if (!isset($SubmitButtonText)) { $SubmitButtonText = 'Tambah'; } $fotoNota = ($role ?? '') === 'admin' && $SubmitButtonText === 'Tambah' && \App\Models\AiSetting::aktif(); ?>
 
 <div class="loading-shell">
 
@@ -99,11 +99,9 @@
                                     onchange="editPrice('{{ $i }}')" onkeypress="editPrice('{{ $i }}')" onkeyup="editPrice('{{ $i }}')">
                             </td>
                             <td class="col-unit">
-                                @if($SubmitButtonText == 'View')
-                                    {!! Form::text('unit', null, ['class'=>'fc','readonly'=>'readonly']) !!}
-                                @else
-                                    {!! Form::select('units[]', getUnits(), null, ['class'=>'fc'.($canEditUnit ? '' : ' unit-locked'),'tabindex'=>($canEditUnit ? null : -1),'style'=>'width:100%','id'=>'unit-'.$i,'onchange'=>'changePriceByUnit('.$i.')']) !!}
-                                @endif
+                                <input type="hidden" name="units[]" id="unit-{{ $i }}">
+                                <div class="cell-txt sm" id="unit_display-{{ $i }}"></div>
+                                <div class="unit-add" id="unit_add-{{ $i }}"></div>
                             </td>
                             <td class="col-stock td-merged"       id="td-old-stock-{{ $i }}" rowspan="1">
                                 <div class="cell-txt sm" id="old_stock_display-{{ $i }}">—</div>
@@ -266,9 +264,15 @@
             <div class="form-group"><label class="col-sm-4 control-label">Barcode</label><div class="col-sm-8">{!! Form::text('code', null, ['class'=>'form-control','id'=>'code']) !!}</div></div>
             <div class="form-group"><label class="col-sm-4 control-label">Nama Barang</label><div class="col-sm-8">{!! Form::text('name', null, ['class'=>'form-control','required'=>'required','id'=>'name']) !!}</div></div>
             <div class="form-group"><label class="col-sm-4 control-label">Brand / Merek</label><div class="col-sm-8">{!! Form::select('brand_id', getBrands(), null, ['class'=>'form-control select2','style'=>'width:100%','id'=>'brand_id']) !!}</div></div>
-            <div class="form-group"><label class="col-sm-4 control-label">Satuan</label><div class="col-sm-8">{!! Form::select('unit_id', getUnits(), null, ['class'=>'form-control select2','style'=>'width:100%','id'=>'unit_id']) !!}</div></div>
-            <div class="form-group"><label class="col-sm-4 control-label">Harga Beli</label><div class="col-sm-8">{!! Form::text('price', null, ['class'=>'form-control','required'=>'required','id'=>'price','onchange'=>'formatNumber("price")']) !!}</div></div>
-            <div class="form-group"><label class="col-sm-4 control-label">Harga Jual</label><div class="col-sm-8">{!! Form::text('selling_price', null, ['class'=>'form-control','required'=>'required','id'=>'selling_price','onchange'=>'formatNumber("selling_price")']) !!}</div></div>
+            <table class="ng-tbl">
+                <thead><tr><th style="width:38%">Satuan</th><th>Harga Beli</th><th>Harga Jual</th><th style="width:30px"></th></tr></thead>
+                <tbody id="ng-units"></tbody>
+            </table>
+            <button type="button" class="btn btn-default btn-sm" onclick="ngAddRow(true)"><i class="fa fa-plus"></i> Tambah satuan</button>
+            <p class="help-block" style="margin-bottom:0;">
+                Harga beli cukup diisi di satu satuan, satuan lain dihitung otomatis dari isinya.
+                @if(\App\Services\SemuaToko::toko()->count() > 1) Satuan dan harga ini berlaku untuk semua toko. @endif
+            </p>
         </div></div>
         <div class="modal-footer">
             <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
@@ -350,24 +354,25 @@ function rebuildGroupMerge(good_id) {
     }
 
     /* Isi konten sel merged di baris pertama */
-    $('#td-no-'+firstIdx).text(total_good + 1);
+    if (!$('#td-no-'+firstIdx).text()) $('#td-no-'+firstIdx).text(total_good + 1);   /* grup digambar ulang (+ satuan): nomor tetap */
     renderNameCell(good_id);
     $('#barcode_display-'+firstIdx).text(g.barcode || '');
     $('#old_stock_display-'+firstIdx).text(g.old_stock !== '' ? g.old_stock : '—');
     refreshNewStock(good_id);
+    renderUnitAdd(good_id);
 }
 
-/* Hitung stok baru = stok lama + total qty semua satuan */
+/* Hitung stok baru = stok lama + total qty semua satuan x isi satuannya (stok dalam satuan dasar) */
 function refreshNewStock(good_id) {
     if (!group_map[good_id]) return;
     var rows  = group_map[good_id].rows;
     var first = rows[0];
-    var old   = parseInt(group_map[good_id].old_stock) || 0;
+    var old   = parseFloat(group_map[good_id].old_stock) || 0;
     var qty   = 0;
     for (var i = 0; i < rows.length; i++) {
-        qty += numParse($('#quantity-'+rows[i]).val()) || 0;
+        qty += (numParse($('#quantity-'+rows[i]).val()) || 0) * (parseFloat($('#base_qty-'+rows[i]).val()) || 1);
     }
-    var nv = old + qty;
+    var nv = numRound(old + qty);
     $('#new_stock-'+first).val(nv);
     $('#new_stock_display-'+first).text(nv);
 }
@@ -379,13 +384,15 @@ var _uopts = '<option value="">Pilih satuan</option>'
     @endforeach
 ;
 var _sup = @if(canMenu('info.harga_beli')) true @else false @endif;
-var _canEditUnit = @if(isSuperadmin()) true @else false @endif;   /* hanya superadmin yang boleh ubah satuan */
 var _canEditName = @if(isset($canEditName) && $canEditName) true @else false @endif;   /* ubah nama barang (klik nama) */
-/* Isi & dasar tiap satuan (units.quantity, units.base). Harga beli satuan = harga beli dasar
+/* Isi, dasar & nama tiap satuan (units.quantity, units.base). Harga beli satuan = harga beli dasar
    barang (per kg/pcs, group_map[gid].dasar) x isi satuan; lihat App\Services\HargaBeliDasar. */
-var _unitInfo = {!! json_encode((object) \App\Models\Unit::get(['id', 'quantity', 'base'])->mapWithKeys(fn ($u) => [$u->id => ['q' => (float) $u->quantity, 'b' => $u->base]])->all(), JSON_HEX_TAG) !!};
+var _unitInfo = {!! json_encode((object) \App\Models\Unit::get(['id', 'name', 'code', 'quantity', 'base'])->mapWithKeys(fn ($u) => [$u->id => ['q' => (float) $u->quantity, 'b' => $u->base, 'n' => $u->name . ' (' . $u->code . ')']])->all(), JSON_HEX_TAG) !!};
 var BATAS_DASAR = {{ (float) \App\Services\HargaBeliDasar::batasPersen() }};   /* % perubahan harga dasar yang harus dikonfirmasi; 0 = tidak */
 function unitQty(uid){ var u=_unitInfo[uid]; return u && u.q>0 ? u.q : 0; }
+function unitBase(uid){ var u=_unitInfo[uid]; return u ? $.trim(String(u.b||'')).toLowerCase() : ''; }
+function unitName(uid){ var u=_unitInfo[uid]; return u ? u.n : ''; }
+function rowUnitName(i){ return unitName($('#unit-'+i).val()); }
 
 function buildRow(i) {
     var ps = _sup ? '' : ' style="display:none"';
@@ -414,8 +421,9 @@ function buildRow(i) {
     /* PER SATUAN */
     +'<td class="col-qty"><input type="text" class="fc" name="quantities[]" id="quantity-'+i+'"'
     +' onchange="editPrice('+i+')" onkeypress="editPrice('+i+')" onkeyup="editPrice('+i+')"></td>'
-    +'<td class="col-unit"><select class="fc'+(_canEditUnit?'':' unit-locked')+'" name="units[]" id="unit-'+i+'" style="width:100%"'+(_canEditUnit?'':' tabindex="-1"')+''
-    +' onchange="changePriceByUnit('+i+')">'+_uopts+'</select></td>'
+    /* satuan hanya tampilan; satuan lain ditambah lewat "+ satuan" (renderUnitAdd) */
+    +'<td class="col-unit"><input type="hidden" name="units[]" id="unit-'+i+'">'
+    +  '<div class="cell-txt sm" id="unit_display-'+i+'"></div><div class="unit-add" id="unit_add-'+i+'"></div></td>'
     /* MERGED stok */
     +'<td class="col-stock td-merged" id="td-old-stock-'+i+'" rowspan="1">'
     +  '<div class="cell-txt sm" id="old_stock_display-'+i+'">—</div>'
@@ -487,14 +495,91 @@ function populateRow(ri, good) {
     $('#name_temp-'+ri).val(good.name);
     $('#barcode-'+ri).val(good.code);
     $('#old_stock-'+ri).val(good.old_stock);
-    $('#new_stock-'+ri).val(parseInt(good.old_stock)+0);
+    $('#new_stock-'+ri).val(parseFloat(good.old_stock)||0);
     $('#base_qty-'+ri).val(gps.unit_qty);
     $('#quantity-'+ri).val(0);   /* default 0: isi manual; 0 tetap boleh (mis. hanya ganti harga, stok tetap) */
     $('#price-'+ri).val(numFmt(group_map[row_group[ri]].dasar*numParse(gps.unit_qty)));
     $('#sell_price-'+ri).val(numFmt(gps.selling_price));
-    $('#unit-'+ri).val(gps.unit_id).trigger('change');
+    $('#unit-'+ri).val(gps.unit_id);
+    $('#unit_display-'+ri).text(rowUnitName(ri));
+    changePriceByUnit(ri);
     editPrice(ri);
 }
+
+/* ═══════ TAMBAH SATUAN KE BARANG DI TABEL ═══════════════════════════════
+   "+ satuan" di baris terakhir tiap barang: pilih satuan yang belum dipunyai barang itu
+   (sejenis: kg dengan kg, pcs dengan pcs) → jadi baris baru, harga beli = harga dasar x isi,
+   harga jual diisi manual. Satuannya baru dibuat (untuk semua toko) saat loading disimpan;
+   jumlah boleh 0 kalau hanya ingin menambah satuan.
+   ═══════════════════════════════════════════════════════════════════════ */
+function lastRowOfGroup(gid){
+    var last=null;
+    $.each(group_map[gid].rows, function(_, ri){ if(last===null || $('#row-data-'+ri).index()>$('#row-data-'+last).index()) last=ri; });
+    return last;
+}
+
+function availableUnits(gid){
+    var used={}, bases={}, out=[];
+    $.each(group_map[gid].rows, function(_, ri){ var u=$('#unit-'+ri).val(); used[u]=true; bases[unitBase(u)]=true; });
+    for(var id in _unitInfo){ if(!used[id] && unitQty(id)>0 && bases[unitBase(id)]) out.push(id); }
+    return out.sort(function(a,b){ return unitQty(a)-unitQty(b); });
+}
+
+function renderUnitAdd(gid){
+    var g=group_map[gid];
+    if(!g) return;
+    $.each(g.rows, function(_, ri){
+        var $c=$('#unit_add-'+ri).empty();
+        if(g.baru && g.baru[ri]) $c.append('<span class="unit-new">baru</span> <a href="#" class="unit-del" data-i="'+ri+'" title="Batal menambah satuan ini">hapus</a>');
+    });
+    if(_sup && availableUnits(gid).length)
+        $('#unit_add-'+lastRowOfGroup(gid)).append(' <a href="#" class="unit-plus" data-gid="'+gid+'" title="Tambah satuan lain untuk barang ini">+ satuan</a>');
+}
+
+function addUnitRow(gid, uid){
+    var g=group_map[gid], ri=next_idx++;
+    $('#row-data-'+lastRowOfGroup(gid)).after(buildRow(ri));
+    g.rows.push(ri);
+    row_group[ri]=gid;
+    (g.baru=g.baru||{})[ri]=true;
+    populateRow(ri, { id:gid, name:g.name, code:g.barcode, old_stock:g.old_stock,
+                      getPcsSellingPrice:{ unit_id:uid, unit_qty:unitQty(uid), selling_price:0 } });
+    $('#name_changed-'+ri).val($('#name_changed-'+g.rows[0]).val());
+    rebuildGroupMerge(gid);
+    return ri;
+}
+
+function removeUnitRow(ri){
+    var gid=row_group[ri], g=group_map[gid];
+    if(!g || !g.baru || !g.baru[ri]) return;
+    $('#row-data-'+ri).remove();
+    delete row_group[ri]; delete g.baru[ri];
+    g.rows=$.grep(g.rows, function(r){ return r!==ri; });
+    if(g.acuan===ri) g.acuan=null;
+    rebuildGroupMerge(gid);
+    changeTotal();
+}
+
+$(document).on('click', '.unit-del', function(e){ e.preventDefault(); removeUnitRow(parseInt($(this).data('i'),10)); });
+$(document).on('click', '.unit-plus', function(e){
+    e.preventDefault();
+    var gid=String($(this).data('gid')), $c=$(this).closest('.unit-add');
+    var $s=$('<select style="width:100%"><option value=""></option></select>');
+    $.each(availableUnits(gid), function(_, id){ $s.append($('<option>').val(id).text(unitName(id))); });
+    $c.empty().append($s);
+    $s.select2({ placeholder:'Pilih satuan...', dropdownAutoWidth:true, width:'100%' })
+      .on('select2:close', function(){
+          setTimeout(function(){       /* sesudah pilihan (kalau ada) masuk ke select */
+              var uid=$s.val();
+              if($s.data('select2')) $s.select2('destroy');
+              if(!group_map[gid]) return;
+              if(!uid){ renderUnitAdd(gid); return; }
+              var ri=addUnitRow(gid, uid);
+              notify('Satuan '+unitName(uid)+' ditambahkan. Isi harga jualnya; jumlah boleh 0. Tersimpan bersama loading.', 'info');
+              focusCtl(document.getElementById('quantity-'+ri));
+          }, 0);
+      }).select2('open');
+});
 
 /* ═══════ DELETE GROUP ═══════════════════════════════════════════════════ */
 function deleteGroup(anyRowIdx) {
@@ -842,12 +927,12 @@ function flashGroup(gid){
 /* ═══════ KEYBOARD DI TABEL ═══════════════════════════════════════════════
    Enter / Shift+Enter  : kolom berikutnya / sebelumnya (Jumlah -> Harga Beli -> Harga Jual -> baris berikutnya)
    Panah atas/bawah     : baris atas / bawah di kolom yang sama
-   Panah kiri/kanan     : kolom sebelah (Jumlah, Satuan, Harga Beli, Harga Jual) saat isi kolom terblok / kursor di tepi
+   Panah kiri/kanan     : kolom sebelah (Jumlah, Harga Beli, Harga Jual) saat isi kolom terblok / kursor di tepi
    Esc                  : kembali ke kolom cari
    Alt+Delete           : hapus barang di baris ini
    ═══════════════════════════════════════════════════════════════════════ */
 var FLOW_TYPES = ['quantity', 'price', 'sell_price'];
-var ROW_TYPES  = ['quantity', 'unit', 'price', 'sell_price'];
+var ROW_TYPES  = ['quantity', 'price', 'sell_price'];
 
 function dataRows(){
     return $('#table-transaction tr').filter(function(){
@@ -857,7 +942,7 @@ function dataRows(){
 
 function ctl($tr, type){
     var el = $tr.find('[id^="' + type + '-"]')[0];
-    if (!el || el.readOnly || $(el).hasClass('unit-locked') || !$(el).is(':visible')) return null;
+    if (!el || el.readOnly || !$(el).is(':visible')) return null;
     return el;
 }
 
@@ -883,7 +968,7 @@ function visibleTypes($tr, types){
 function moveFlow(idx, type, dir){
     var $tr = $('#row-data-' + idx);
     var flow = visibleTypes($tr, FLOW_TYPES);
-    var cur  = flow.indexOf(type === 'unit' ? 'quantity' : type);
+    var cur  = flow.indexOf(type);
     var $rows = dataRows(), ri = $rows.index($tr);
 
     if (dir > 0) {
@@ -937,8 +1022,6 @@ function handleTableKey(e, t, type, idx){
 
     if (k === 13) { e.preventDefault(); e.stopPropagation(); moveFlow(idx, type, e.shiftKey ? -1 : 1); return; }
 
-    if (t.tagName === 'SELECT') return;                                                         // panah di dropdown = pilih opsi
-
     if (k === 40 || k === 38) { e.preventDefault(); moveVertical(idx, type, k === 40 ? 1 : -1); return; }
 
     if (k === 39 || k === 37) {
@@ -976,9 +1059,8 @@ $(document).ready(function(){
     document.addEventListener('keydown', function(e){
         var t = e.target;
         if (!t || !t.closest || !t.closest('#table-transaction')) return;
-        var tag = t.tagName;
-        if (tag !== 'INPUT' && tag !== 'SELECT') return;
-        var m = /^(quantity|unit|price|sell_price|exp)-(\d+)$/.exec(t.id);
+        if (t.tagName !== 'INPUT') return;
+        var m = /^(quantity|price|sell_price|exp)-(\d+)$/.exec(t.id);
         if (!m) return;
         handleTableKey(e, t, m[1], parseInt(m[2], 10));
     }, true);
@@ -1188,12 +1270,16 @@ function changeTotal(){
         : '');
 }
 
-/* Satuan baris diganti (atau baris baru dimuat): isi satuannya ikut diganti, dan harga
-   belinya = harga dasar barang x isi satuan baru, jadi harga satuan lain tidak ikut rusak.
-   Harga jual diambil dari master satuan itu. */
+/* Baris dimuat: harga beli = harga dasar barang x isi satuan, harga jual dari master satuan itu.
+   Satuan yang baru ditambahkan (+ satuan) belum ada di master: harga jual diisi manual. */
 function changePriceByUnit(i){
     var q=unitQty($('#unit-'+i).val()), gid=row_group[i], g=gid&&group_map[gid];
     if(q>0) $('#base_qty-'+i).val(q);
+    if(g && g.baru && g.baru[i]){
+        $('#price-'+i).data('lama', g.dasar_lama*q);
+        $('#sell_price-'+i).data('lama', 0).val('');
+        return;
+    }
     $.ajax({ url:"{!! url($role.'/good/getPriceUnit/') !!}/"+$('#name-'+i).val()+'/'+$('#unit-'+i).val(),
         success:function(res){
             var gu=res.good_unit;
@@ -1273,11 +1359,63 @@ $(document).on('click', '.jaga-laba', function(e){
     checkRowPrice(i);
 });
 
-/* form Tambah Barang Baru: tandai langsung saat harga diketik */
-$(document).ready(function(){
-    $('#modal-good').on('input change', '#price, #selling_price', function(){
-        markPriceFormGroups(document.getElementById('price'), document.getElementById('selling_price'));
+/* ═══════ FORM TAMBAH BARANG BARU: BEBERAPA SATUAN ════════════════════════
+   Satu harga beli dasar (per kg/pcs) untuk semua satuan: harga beli yang diketik di satu
+   baris dihitung ke baris lain sesuai isi satuannya. Harga jual diisi per satuan.
+   ═══════════════════════════════════════════════════════════════════════ */
+var ng = { dasar:0, src:null };   /* harga dasar; baris yang harga belinya terakhir diketik */
+
+function ngAddRow(focus){
+    var $tr=$('<tr><td><select class="form-control ng-unit" style="width:100%">'+_uopts+'</select></td>'
+        +'<td><input type="text" class="form-control ng-buy" inputmode="decimal"></td>'
+        +'<td><input type="text" class="form-control ng-sell" inputmode="decimal"><small class="ng-note"></small></td>'
+        +'<td><button type="button" class="btn btn-link btn-sm ng-del" title="Hapus satuan ini"><i class="fa fa-times"></i></button></td></tr>');
+    $('#ng-units').append($tr);
+    $tr.find('.ng-unit').select2({ dropdownParent:$('#modal-good') });
+    ngToggleDel();
+    if(focus) $tr.find('.ng-unit').select2('open');
+}
+function ngToggleDel(){ $('#ng-units .ng-del').toggle($('#ng-units tr').length>1); }
+function ngReset(){ ng.dasar=0; ng.src=null; $('#ng-units').empty(); ngAddRow(false); }
+
+/* harga beli baris lain = harga dasar x isi satuannya */
+function ngHitung(){
+    $('#ng-units tr').each(function(){
+        var q=unitQty($(this).find('.ng-unit').val());
+        if(this!==ng.src && ng.dasar>0 && q>0) $(this).find('.ng-buy').val(numFmt(ng.dasar*q));
+        ngNote($(this));
     });
+}
+function ngDasarDari(tr){
+    var q=unitQty($(tr).find('.ng-unit').val()), b=numParse($(tr).find('.ng-buy').val());
+    ng.src=tr;
+    ng.dasar=(q>0 && b>0) ? b/q : 0;
+    ngHitung();
+}
+function ngNote($tr){
+    var $b=$tr.find('.ng-buy'), $s=$tr.find('.ng-sell');
+    var isi=$.trim($b.val())!=='' && $.trim($s.val())!=='', p=isi ? priceProblem($b.val(), $s.val()) : null;
+    markPriceInputs($b[0], $s[0], p);
+    $tr.find('.ng-note').text(p ? p.msg : (isi ? priceMarginText($b.val(), $s.val()) : '')).toggleClass('bad', !!p);
+}
+
+$(document).ready(function(){
+    if(!$('#ng-units').length) return;
+    ngReset();
+    $('#ng-units')
+        .on('input', '.ng-buy', function(){ ngDasarDari($(this).closest('tr')[0]); })
+        .on('input', '.ng-sell', function(){ ngNote($(this).closest('tr')); })
+        .on('change', '.ng-buy, .ng-sell', function(){ if(this.value!=='') this.value=numFmt(this.value); })
+        .on('change', '.ng-unit', function(){
+            var tr=$(this).closest('tr')[0];
+            if(tr===ng.src) ngDasarDari(tr); else ngHitung();
+        })
+        .on('click', '.ng-del', function(){
+            var tr=$(this).closest('tr')[0];
+            if(ng.src===tr) ng.src=null;
+            $(tr).find('.ng-unit').select2('destroy');
+            $(tr).remove(); ngToggleDel();
+        });
 });
 
 /* semua baris barang di tabel, urut dari atas */
@@ -1288,7 +1426,7 @@ function loadingPriceChecks(){
         if(!m) return;
         var idx=parseInt(m[1],10), gid=row_group[idx];
         if(!gid) return;
-        var unit=$.trim($('#unit-'+idx+' option:selected').text());
+        var unit=rowUnitName(idx);
         checks.push({
             label : group_map[gid].name+(unit?' ('+unit+')':''),
             buy   : $('#price-'+idx).val(),
@@ -1302,31 +1440,38 @@ function loadingPriceChecks(){
 
 /* ═══════ ADD NEW GOOD ═══════════════════════════════════════════════════ */
 function addNewGood(){
-    var ok=true;
-    if(!$('#category_id').val()){ok=false;alert('Pilih kategori');}
-    if(!$('#name').val()){ok=false;alert('Isi nama barang');}
-    if(!$('#unit_id').val()){ok=false;alert('Pilih satuan');}
-    if(!$('#price').val()){ok=false;alert('Isi harga beli');}
-    if(!$('#selling_price').val()){ok=false;alert('Isi harga jual');}
-    if(!ok) return;
-    if(!confirmPrices([{ label:$.trim($('#name').val()), buy:$('#price').val(), sell:$('#selling_price').val(),
-                         buyEl:document.getElementById('price'), sellEl:document.getElementById('selling_price') }])) return;
+    var nama=$.trim($('#name').val()), salah=[], pakai={}, dasar={}, units=[], checks=[];
+    if(ng.menyimpan) return;
+    if(!$('#category_id').val()) salah.push('Pilih kategori');
+    if(!nama) salah.push('Isi nama barang');
+    $('#ng-units tr').each(function(n){
+        var uid=$(this).find('.ng-unit').val(), $b=$(this).find('.ng-buy'), $s=$(this).find('.ng-sell');
+        if(!uid){ salah.push('Pilih satuan di baris '+(n+1)); return; }
+        if(pakai[uid]) salah.push('Satuan '+unitName(uid)+' dipilih dua kali');
+        pakai[uid]=true; dasar[unitBase(uid)]=true;
+        units.push({ unit_id:uid, price:numPlain($b.val()), selling_price:numPlain($s.val()) });
+        checks.push({ label:nama+' ('+unitName(uid)+')', buy:$b.val(), sell:$s.val(), buyEl:$b[0], sellEl:$s[0] });
+    });
+    if(units.length>1 && Object.keys(dasar).length>1) salah.push('Satuan satu barang harus sejenis (semua kg, semua pcs, atau semua meter)');
+    if(salah.length){ alert(salah.join('\n')); return; }
+    if(!confirmPrices(checks)) return;
+
+    ng.menyimpan=true;
     $.ajax({ url:"{!! url($role.'/good/store/') !!}", type:'POST',
         headers:{'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},
-        data:{role:'{{ $role }}',category_id:$('#category_id').val(),type_id:$('#type_id').val(),code:$('#code').val(),name:$('#name').val(),brand_id:$('#brand_id').val(),unit_id:$('#unit_id').val(),price:numPlain($('#price').val()),selling_price:numPlain($('#selling_price').val())},
+        data:{role:'{{ $role }}',category_id:$('#category_id').val(),type_id:$('#type_id').val(),code:$('#code').val(),name:nama,brand_id:$('#brand_id').val(),units:units},
         success:function(res){
             var g=res.good;
-            var uq=unitQty(g.unit_id)||1;
-            var gps={unit_id:g.unit_id,unit_qty:uq,base_buy_price:numParse(g.price),base_qty:uq,selling_price:numParse(g.selling_price)};
-            fillItem({id:String(g.id),name:g.name,code:g.code,getPcsSellingPrice:gps,old_stock:0},-1,0,0);
-            $('#code,#name,#price,#selling_price').val('');
+            if(g.unit_id===undefined) notify('Barang "'+nama+'" sudah ada di master: barang itu yang dipakai, satuan dan harganya tidak diubah.', 'warning');
+            $('#code,#name').val('');
+            ngReset();
             $('#modal-good').modal('hide');
-            setTimeout(function(){ focusSearch(); }, 400);
+            addGoods([String(g.id)]);      /* sama seperti dari pencarian: semua satuannya masuk tabel */
         }, error:function(xhr){
             var e=xhr.responseJSON&&xhr.responseJSON.errors, lines=[];
             for(var k in e){ lines=lines.concat(e[k]); }
-            alert(lines.length ? lines.join('\n') : 'Harga harus berupa angka.');
-        }
+            alert(lines.length ? lines.join('\n') : 'Barang gagal disimpan ('+xhr.status+').');
+        }, complete:function(){ ng.menyimpan=false; }
     });
 }
 
@@ -1341,7 +1486,7 @@ function bigQtyRows(){
         if(!gid) return;
         var q=numParse($('#quantity-'+idx).val())||0;
         if(q>=QTY_WARN){
-            var unit=$.trim($('#unit-'+idx+' option:selected').text());
+            var unit=rowUnitName(idx);
             out.push('- '+group_map[gid].name+(unit?' ('+unit+')':'')+': '+numFmt(q));
         }
     });
@@ -1439,6 +1584,7 @@ function submitForm(){
      pencarian (fillItem, semua satuannya), lalu jumlah & harga diketik ke baris satuannya
      dan total/stok/cek harga dihitung ulang. TIDAK menyimpan: Simpan tetap diklik user.
      - unit_id   : satuan baris yang diisi (kosong = satuan dasar barang).
+     - satuan_baru: true = kalau unit_id belum ada di barang itu, tambahkan sebagai satuan baru (seperti "+ satuan").
      - buy_price : harga beli per satuan itu; null = harga beli saat ini.
      - sell_price: null = harga jual saat ini.
      - nota_name / nota_code / unit_qty / nota_qty: nama & kode barang di nota dan konversinya
@@ -1545,7 +1691,7 @@ window.ntnLoading = (function(){
                     var unitIds = $.map(r, function(u){ return String(u.unit_id); }), anyValid = false;
                     $.each(items, function(k, it){
                         if (!it || String(parseInt(it.good_id, 10)) !== gid) return;
-                        if (it.unit_id && unitIds.indexOf(String(it.unit_id)) < 0) {
+                        if (it.unit_id && unitIds.indexOf(String(it.unit_id)) < 0 && !(it.satuan_baru && unitQty(it.unit_id))) {
                             errors.push('items[' + k + '] (good_id ' + gid + '): satuan unit_id ' + it.unit_id + ' tidak ada di barang ini');
                             it._skip = true;
                         } else anyValid = true;
@@ -1576,6 +1722,7 @@ window.ntnLoading = (function(){
                     if (!gid || !group_map[gid] || it._skip) return;
                     var label = 'items[' + n + '] (good_id ' + gid + ')';
                     var ri = rowForUnit(gid, it.unit_id);
+                    if (!ri && it.satuan_baru && availableUnits(gid).indexOf(String(it.unit_id)) >= 0) ri = addUnitRow(gid, it.unit_id);
                     if (!ri) { errors.push(label + ': satuan unit_id ' + it.unit_id + ' tidak ada di barang ini'); return; }
                     if (used[ri] !== undefined) { errors.push(label + ': baris satuan yang sama sudah diisi oleh items[' + used[ri] + ']; jumlahkan jadi satu item'); return; }
                     var qty = optNum(it.qty), buy = optNum(it.buy_price), sell = optNum(it.sell_price);
@@ -1643,7 +1790,7 @@ window.ntnLoading = (function(){
             rows.push({
                 good_id: parseInt(gid, 10), row: idx, name: group_map[gid].name,
                 unit_id: parseInt($('#unit-' + idx).val(), 10) || null,
-                unit: $.trim($('#unit-' + idx + ' option:selected').text()),
+                unit: rowUnitName(idx),
                 qty: qty, buy_price: buy, sell_price: sell,
                 subtotal: rowNum('#total_price-' + idx),
                 old_stock: numParse($('#old_stock-' + first).val()), new_stock: numParse($('#new_stock-' + first).val()),
@@ -1683,7 +1830,7 @@ $(function(){
     var col=function(k,i){ return c[k] && c[k][i]!==undefined && c[k][i]!==null ? c[k][i] : ''; }, items=[];
     for(var i=0;i<c.names.length;i++){
         if(!c.names[i]) continue;
-        items.push({ good_id:c.names[i], unit_id:col('units',i)||null, qty:col('quantities',i)||0,
+        items.push({ good_id:c.names[i], unit_id:col('units',i)||null, satuan_baru:true, qty:col('quantities',i)||0,
             buy_price:numParse(col('prices',i))>0 ? col('prices',i) : null, sell_price:numParse(col('sell_prices',i))>0 ? col('sell_prices',i) : null,
             expired:col('exp_dates',i)||null, nota_name:col('nota_names',i), nota_code:col('nota_codes',i),
             unit_qty:col('nota_unit_qtys',i), nota_qty:col('nota_qtys',i) });

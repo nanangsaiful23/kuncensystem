@@ -108,7 +108,7 @@ trait GoodLoadingControllerBase
      */
     private function hargaDasarLoading(array $data, array $rows, bool $konfirmasi): array
     {
-        $units = Unit::whereIn('id', array_filter(array_column($rows, 1)))->get(['id', 'name', 'quantity'])->keyBy('id');
+        $units = Unit::whereIn('id', array_filter(array_column($rows, 1)))->get(['id', 'name', 'quantity', 'base'])->keyBy('id');
 
         $perBarang = [];
         foreach ($rows as $i => [$name, $unit_id]) {
@@ -139,6 +139,17 @@ trait GoodLoadingControllerBase
                 if (! \App\Services\HargaBeliDasar::cocok($b['harga'], $dasar, $b['isi'])) {
                     $salah[] = $b['label'] . ': harga beli ' . showRupiah($b['harga']) . ', seharusnya '
                         . showRupiah(\App\Services\HargaBeliDasar::hargaSatuan($dasar, $b['isi'])) . ' (' . showRupiah($dasar) . ' per ' . $per . ')';
+                }
+            }
+
+            // Satuan yang baru ditambahkan di form harus sejenis dengan satuan barang itu (kg, pcs, meter).
+            $punya = GoodUnit::with('unit')->where('good_id', $gid)->get()->pluck('unit')->filter();
+            $jenis = $punya->map(fn ($u) => strtolower(trim((string) $u->base)))->unique();
+            foreach ($baris as $b) {
+                if ($punya->isNotEmpty() && ! $punya->contains('id', $b['unit_id'])
+                    && ! $jenis->contains(strtolower(trim((string) $units[$b['unit_id']]->base)))) {
+                    throw ValidationException::withMessages(['units' =>
+                        $b['label'] . ': satuan baru harus sejenis dengan satuan barang ini (' . $jenis->implode(', ') . ').']);
                 }
             }
 
@@ -504,6 +515,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
 
             $good_loading = GoodLoading::create($data_loading);
             $laba_goods = [];
+            $satuan_baru = []; // good_id => id good_unit yang baru dibuat
 
             for($i = 0; $i < sizeof($data['names']); $i++) 
             { 
@@ -570,6 +582,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                         $data_unit['selling_price'] = $data['sell_prices'][$i];
 
                         $good_unit = GoodUnit::create($data_unit);
+                        $satuan_baru[$good->id][] = $good_unit->id;
 
                         $data_price['role']         = $role;
                         $data_price['role_id']      = $role_id;
@@ -632,6 +645,11 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                         $lain->update(['buy_price' => \App\Services\HargaBeliDasar::hargaSatuan($dasar['baru'], $isi)]);
                     }
                 }
+            }
+
+            // Satuan yang ditambahkan lewat form ini langsung ada di semua toko.
+            foreach ($satuan_baru as $good_id => $good_unit_ids) {
+                \App\Services\HargaBeliDasar::satuanBaruSemuaToko(Good::find($good_id), $good_unit_ids);
             }
 
             #tabel journal 

@@ -138,7 +138,19 @@
     .cell-txt.name-click:hover { background:#DBEAFE; outline:1px dashed #93C5FD; }
     .cell-txt small.renamed-tag { color:var(--clr-warning); font-weight:700; }
     .tbl-items textarea.fc.name-edit { height:auto; min-height:52px; resize:vertical; line-height:1.3; border-color:var(--clr-primary); background:#fff; box-shadow:0 0 0 3px rgba(37,99,235,.25); white-space:normal; }
-    .tbl-items select.fc.unit-locked { pointer-events:none; -webkit-appearance:none; -moz-appearance:none; appearance:none; background:#F1F5F9 !important; color:var(--clr-muted); border-style:dashed; cursor:not-allowed; }
+    .unit-add { text-align:center; font-size:10px; line-height:1.3; white-space:nowrap; }
+    .unit-add:empty { display:none; }
+    .unit-add .unit-plus { color:var(--clr-primary); font-weight:600; }
+    .tbl-items .col-unit .cell-txt.sm { color:var(--clr-text); }
+    .unit-add .unit-new { color:var(--clr-warning); font-weight:700; }
+    .unit-add .unit-del { color:var(--clr-danger); }
+    .ng-tbl { width:100%; margin-bottom:8px; }
+    .ng-tbl th { font-size:12px; padding:0 4px 4px; }
+    .ng-tbl td { padding:0 4px 6px; vertical-align:top; }
+    .ng-tbl .ng-note { display:block; font-size:11px; color:var(--clr-success); }
+    .ng-tbl .ng-note.bad { color:var(--clr-danger); }
+    .ng-tbl .price-bad { border-color:var(--clr-danger); background:#FEF2F2; }
+    .ng-tbl .price-warn { border-color:#F59E0B; background:#FFFBEB; }
 
     #toast-box { position:fixed; top:58px; right:14px; z-index:2000; display:flex; flex-direction:column; gap:6px; }
     .toast-item { padding:8px 14px; border-radius:6px; color:#fff; font-size:13px; max-width:360px; box-shadow:0 4px 14px rgba(0,0,0,.2); }

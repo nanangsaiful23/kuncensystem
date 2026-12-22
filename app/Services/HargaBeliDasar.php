@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Good;
 use App\Models\GoodUnit;
 use App\Models\Journal;
+use App\Models\Store;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -32,6 +33,35 @@ class HargaBeliDasar
         $isi  = (float) optional(optional($unit)->unit)->quantity;
 
         return ($unit && $isi > 0) ? (float) $unit->buy_price / $isi : 0.0;
+    }
+
+    /**
+     * Satuan yang baru dibuat di toko aktif: samakan harga belinya di toko lain
+     * dengan harga dasar toko itu x isi satuan (toko yang harganya sama dengan
+     * toko asal tetap mengikuti), lalu satuan dasar barang ditentukan ulang.
+     *
+     * @param  list<int>  $goodUnitIds
+     */
+    public static function satuanBaruSemuaToko(Good $good, array $goodUnitIds): void
+    {
+        if (HargaToko::tabelAda()) {
+            foreach (Store::aktif() as $toko) {
+                if ((int) $toko->id === tokoAktif()) {
+                    continue;
+                }
+                TokoAktif::pakai((int) $toko->id, function () use ($good, $goodUnitIds) {
+                    $dasar = self::dariBarang($good); // satuan dasar lama: harga toko ini
+                    foreach (GoodUnit::with('unit')->whereIn('id', $goodUnitIds)->get() as $unit) {
+                        $harga = self::hargaSatuan($dasar, (float) optional($unit->unit)->quantity);
+                        if ($harga > 0 && abs((float) $unit->buy_price - $harga) >= 0.005) {
+                            $unit->update(['buy_price' => $harga]);
+                        }
+                    }
+                });
+            }
+        }
+
+        $good->update(['base_unit_id' => $good->getPcsSellingPrice()->id]);
     }
 
     /** Batas perubahan harga dasar (persen) sebelum harus dikonfirmasi. 0 = tanpa batas. */

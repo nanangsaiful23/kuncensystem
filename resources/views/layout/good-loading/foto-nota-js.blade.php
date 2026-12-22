@@ -16,6 +16,7 @@ window.ntnNota = (function(){
     var MAKS_FOTO = {{ \App\Services\BacaNota::MAKS_FOTO }};
     var MAKS_PIKSEL = 3200000;
     var URL_BARU  = "{!! url('admin/good/store') !!}";
+    var SEL_SATUAN = '#ng-units .ng-unit:first';           /* daftar satuan di form Tambah Barang Baru */
     var BISA_BARU = _sup && $('#modal-good').length > 0;   /* sama dengan tombol "Tambah Barang Baru" */
     var BATAS_MS  = {{ (\App\Services\BacaNota::batasDetik() + 20) * 1000 }};
 
@@ -323,7 +324,7 @@ window.ntnNota = (function(){
         var sat = String(satuan || '').toUpperCase().replace(/[^A-Z]/g, ''), cocok = null, pcs = null;
         var sinonim = { LSN: 'LUSIN', DZ: 'LUSIN', DOZ: 'LUSIN', PC: 'PCS', BIJI: 'PCS', BH: 'PCS', BUAH: 'PCS' };
         sat = sinonim[sat] || sat;
-        $('#unit_id option').each(function(){
+        $(SEL_SATUAN + ' option').each(function(){
             var m = /^\s*(.*?)\s*\(([^)]*)\)\s*$/.exec($(this).text()), nama, kode;
             if (!m) return;
             nama = m[1].toUpperCase(); kode = m[2].toUpperCase();
@@ -342,7 +343,7 @@ window.ntnNota = (function(){
         $box.append(baris('Nama', $('<input type="text" class="form-control" data-f="name">').val(f.name)));
         $box.append(baris('Kategori', $('<select class="form-control" data-f="category_id">').append(opsiDari('#category_id')).val(f.category_id)));
         $box.append(baris('Jenis', $('<select class="form-control" data-f="type_id">').append(opsiDari('#type_id')).val(f.type_id)));
-        $box.append(baris('Satuan', $('<select class="form-control" data-f="unit_id">').append(opsiDari('#unit_id')).val(f.unit_id)));
+        $box.append(baris('Satuan', $('<select class="form-control" data-f="unit_id">').append(opsiDari(SEL_SATUAN)).val(f.unit_id)));
         $box.append(baris('Barcode', $('<input type="text" class="form-control" data-f="code" placeholder="kosong = otomatis">').val(f.code)));
         $box.append(baris('Harga beli', $('<input type="text" class="form-control" data-f="buy" inputmode="decimal">').val(f.buy === '' ? '' : numFmt(f.buy))));
         $box.append(baris('Harga jual', $('<input type="text" class="form-control" data-f="sell" inputmode="decimal" placeholder="wajib">').val(f.sell === '' ? '' : numFmt(f.sell))));

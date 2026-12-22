@@ -422,93 +422,133 @@ trait GoodControllerBase
         return $good_unit;
     }
 
+    /**
+     * Barang baru dengan satu atau beberapa satuan sekaligus. Satuan dan harganya
+     * berlaku untuk semua toko (toko tanpa harga sendiri mengikuti harga ini).
+     *
+     * Kiriman: units[i][unit_id|price|selling_price], atau bentuk lama satu satuan
+     * (unit_id, price, selling_price; dipakai form foto nota). Harga beli semua
+     * satuan berasal dari satu harga beli dasar (lihat HargaBeliDasar).
+     */
     public function storeGoodBase(Request $request)
     {
-        // "12.500", "12,500" and "12500" all mean the same price (parseNumber)
-        $request->merge([
-            'price'         => parseNumber($request->input('price')),
-            'selling_price' => parseNumber($request->input('selling_price')),
-        ]);
-        $this->validate($request, [
-            'price' => array('required', 'numeric', 'min:0'),
-            'selling_price' => array('required', 'numeric', 'min:0'),
-        ]);
-        abortOnBadPrices([[
-            'label' => trim((string) $request->input('name')) ?: 'Barang baru',
-            'buy'   => $request->input('price'),
-            'sell'  => $request->input('selling_price'),
-        ]]);
+        $units = $this->satuanBarangBaru($request);
 
-        $data = $request->input();
-        if($data['category_id'] == null)
+        $data = $request->except('units');
+        if(($data['category_id'] ?? null) == null)
             $data['category_id'] = 1;
 
         $good = Good::where('name', $data['name'])->first();
+        if($good != null)
+            return $good;
 
-        if($good == null)
-        {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $data, $units) {
             // Stok barang baru = 0: belum ada baris good_stocks (lihat StockService).
-            $data_good = [];
-
             $good = Good::create($data);
 
+            $data_good = [];
             if($request->code == null)
-            {
                 $data_good['code'] = $good->id;
-            } 
 
-            $good_unit = GoodUnit::where('good_id', $good->id)
-                                 ->where('unit_id', $data['unit_id'])
-                                 ->first();
-
-            if($good_unit)
+            foreach($units as $unit)
             {
-                if($good_unit->selling_price != $data['selling_price'])
-                {
-                    $data_price['role']         = $data['role'];
-                    $data_price['role_id']      = \Auth::user()->id;
-                    $data_price['good_unit_id'] = $good_unit->id;
-                    $data_price['old_price']    = $good_unit->selling_price;
-                    $data_price['recent_price'] = $data['selling_price'];
-                    $data_price['reason']       = 'Diubah saat loading';
+                $good_unit = GoodUnit::create([
+                    'good_id'       => $good->id,
+                    'unit_id'       => $unit['unit']->id,
+                    'buy_price'     => $unit['price'],
+                    'selling_price' => $unit['selling_price'],
+                ]);
 
-                    GoodPrice::create($data_price);
-                }
-
-                $data_unit['buy_price']     = $data['price'];
-                $data_unit['selling_price'] = $data['selling_price'];
-
-                $good_unit->update($data_unit);
-            }
-            else
-            {
-                $data_unit['good_id']       = $good->id;
-                $data_unit['unit_id']       = $data['unit_id'];
-                $data_unit['buy_price']     = $data['price'];
-                $data_unit['selling_price'] = $data['selling_price'];
-
-                $good_unit = GoodUnit::create($data_unit);
-
-                $data_price['role']         = $data['role'];
-                $data_price['role_id']      = \Auth::user()->id;
-                $data_price['good_unit_id'] = $good_unit->id;
-                $data_price['old_price']    = $good_unit->selling_price;
-                $data_price['recent_price'] = $data['selling_price'];
-                $data_price['reason']       = 'Harga pertama';
-
-                GoodPrice::create($data_price);
+                GoodPrice::create([
+                    'role'         => $data['role'],
+                    'role_id'      => \Auth::user()->id,
+                    'good_unit_id' => $good_unit->id,
+                    'old_price'    => $unit['selling_price'],
+                    'recent_price' => $unit['selling_price'],
+                    'reason'       => 'Harga pertama',
+                ]);
             }
 
             $data_good['base_unit_id'] = $good->base_unit()->id;
             $good->update($data_good);
 
-            $good->unit_id = $good_unit->unit_id;
-            $good->unit    = $good_unit->unit->name . '(' . $good_unit->unit->code . ')';
-            $good->price   = $data['price'];
-            $good->selling_price   = $data['selling_price'];
+            // satuan pertama, seperti jawaban satu satuan dulu
+            $good->unit_id       = $units[0]['unit']->id;
+            $good->unit          = $units[0]['unit']->name . '(' . $units[0]['unit']->code . ')';
+            $good->price         = $units[0]['price'];
+            $good->selling_price = $units[0]['selling_price'];
+
+            return $good;
+        });
+    }
+
+    /**
+     * Satuan-satuan barang baru dari form, sudah diperiksa: tidak kembar, dasarnya
+     * sama (tidak mencampur kg dan pcs), harga jual tidak di bawah harga beli, dan
+     * harga beli tiap satuan = harga dasar x isi (acuan: satuan dengan isi terbesar,
+     * paling kecil salah pembulatannya).
+     *
+     * @return list<array{unit: Unit, price: float, selling_price: float}>
+     */
+    private function satuanBarangBaru(Request $request): array
+    {
+        $kiriman = $request->has('units') ? $request->input('units') : [$request->only(['unit_id', 'price', 'selling_price'])];
+
+        // "12.500", "12,500" and "12500" all mean the same price (parseNumber)
+        $request->merge(['units' => array_map(fn ($u) => [
+            'unit_id'       => is_array($u) ? ($u['unit_id'] ?? null) : null,
+            'price'         => parseNumber(is_array($u) ? ($u['price'] ?? null) : null),
+            'selling_price' => parseNumber(is_array($u) ? ($u['selling_price'] ?? null) : null),
+        ], array_values((array) $kiriman))]);
+        $this->validate($request, [
+            'name'                  => ['required'],
+            'units'                 => ['required', 'array', 'min:1', 'max:30'],
+            'units.*.unit_id'       => ['required', 'integer', 'distinct', \Illuminate\Validation\Rule::exists('units', 'id')->whereNull('deleted_at')],
+            'units.*.price'         => ['required', 'numeric', 'min:0'],
+            'units.*.selling_price' => ['required', 'numeric', 'min:0'],
+        ], [
+            'units.*.unit_id.required'       => 'Pilih satuan di setiap baris.',
+            'units.*.unit_id.distinct'       => 'Ada satuan yang dipilih dua kali.',
+            'units.*.price.required'         => 'Isi harga beli tiap satuan.',
+            'units.*.selling_price.required' => 'Isi harga jual tiap satuan.',
+        ]);
+
+        $master = Unit::whereIn('id', array_column($request->input('units'), 'unit_id'))->get()->keyBy('id');
+        $units  = array_map(fn ($u) => [
+            'unit' => $master[$u['unit_id']], 'price' => (float) $u['price'], 'selling_price' => (float) $u['selling_price'],
+        ], $request->input('units'));
+
+        $nama = trim((string) $request->input('name'));
+        abortOnBadPrices(array_map(fn ($u) => [
+            'label' => $nama . ' (' . $u['unit']->name . ')', 'buy' => $u['price'], 'sell' => $u['selling_price'],
+        ], $units));
+
+        if (count($units) > 1) {
+            if (collect($units)->contains(fn ($u) => (float) $u['unit']->quantity <= 0)
+                || collect($units)->map(fn ($u) => strtolower(trim((string) $u['unit']->base)))->unique()->count() > 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['units' =>
+                    'Satuan satu barang harus sejenis (semua kg, semua pcs, atau semua meter).']);
+            }
+
+            $acuan = collect($units)->sortByDesc(fn ($u) => (float) $u['unit']->quantity)->first();
+            $dasar = $acuan['price'] / (float) $acuan['unit']->quantity;
+            $salah = [];
+            foreach ($units as $i => $u) {
+                $isi      = (float) $u['unit']->quantity;
+                $harusnya = \App\Services\HargaBeliDasar::hargaSatuan($dasar, $isi);
+                if (! \App\Services\HargaBeliDasar::cocok($u['price'], $dasar, $isi)) {
+                    $salah[] = 'Satuan ' . $u['unit']->name . ': harga beli ' . showRupiah($u['price']) . ', seharusnya ' . showRupiah($harusnya)
+                        . ' (' . showRupiah($dasar) . ' per ' . $u['unit']->base . ')';
+                }
+                $units[$i]['price'] = $harusnya;
+            }
+            if ($salah) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['units' => array_merge(
+                    ['Harga beli antarsatuan tidak cocok. Harga beli tiap satuan harus = harga dasar x isi satuannya:'], $salah)]);
+            }
         }
 
-        return $good;
+        return $units;
     }
 
     public function transactionGoodBase($good_id, $start_date, $end_date, $pagination)
