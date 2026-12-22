@@ -245,4 +245,40 @@ class MultiTokoIdentitasTest extends StockTestCase
             }
         }
     }
+
+    public function test_jurnal_toko_lain_dibuka_lewat_tautan_lama(): void
+    {
+        // Jurnal milik Jadigrosir, dibuka saat header admin masih NTN (mis. tautan lama
+        // atau toko diganti di tab lain). Dulu: Journal::find() = null -> error 500.
+        $j2 = TokoAktif::pakai(2, fn () => \App\Models\Journal::create([
+            'type' => 'other_transaction', 'type_id' => 0, 'journal_date' => date('Y-m-d'), 'name' => 'Biaya listrik JG',
+            'debit_account_id' => $this->acc['5220'], 'debit' => 5000, 'credit_account_id' => $this->acc['1111'], 'credit' => 5000,
+        ])->id);
+        TokoAktif::reset();
+
+        // Admin semua toko: dialihkan ke toko pemilik jurnal.
+        $owner = $this->adminToko(null);
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->get('/admin/other-transaction/' . $j2 . '/print')->assertOk()->assertSee('Jadigrosir<br>', false);
+        $this->selesai();
+
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->get('/admin/journal/' . $j2 . '/edit')->assertOk()->assertSee('Biaya listrik JG');
+        $this->selesai();
+
+        $this->actingAs($owner, 'admin')->withSession([TokoAktif::SESSION => 1])
+            ->put('/admin/journal/' . $j2 . '/edit', ['name' => 'Biaya listrik JG', 'debit' => '7,000', 'journal_date' => date('Y-m-d')])
+            ->assertRedirect();
+        $this->selesai();
+        $row = DB::table('journals')->where('id', $j2)->first();
+        $this->assertSame(2, (int) $row->store_id);
+        $this->assertEquals(7000, (float) $row->debit);
+        $this->assertEquals(7000, (float) $row->credit);
+
+        // Admin terikat NTN dan kasir NTN: jurnal toko lain = 404, bukan error 500.
+        $this->actingAs($this->adminToko(1), 'admin')->get('/admin/journal/' . $j2 . '/edit')->assertNotFound();
+        $this->selesai();
+        $this->actingAs($this->kasirToko(1), 'cashier')->get('/cashier/other-transaction/' . $j2 . '/print')->assertNotFound();
+        $this->selesai();
+    }
 }

@@ -211,8 +211,8 @@ Route::group(['prefix' => 'internal-transaction'], function () {
 Route::group(['prefix' => 'journal'], function () {
 	Route::get('/create', 'JournalController@create');
     Route::post('/store', 'JournalController@store')->name('journal.store');
-	Route::get('/{journal_id}/edit', 'JournalController@edit');
-	Route::put('/{journal_id}/edit', 'JournalController@update')->name('journal.update');
+	Route::get('/{journal_id}/edit', 'JournalController@edit')->middleware('toko.dokumen:journals,journal_id');
+	Route::put('/{journal_id}/edit', 'JournalController@update')->name('journal.update')->middleware('toko.dokumen:journals,journal_id');
 	Route::get('/{code}/{type}/{start_date}/{end_date}/{sort}/{order}/{pagination}', 'JournalController@index');
 });
 
@@ -257,7 +257,7 @@ Route::group(['prefix' => 'other-payment'], function () {
 Route::group(['prefix' => 'other-transaction'], function () {
 	Route::get('/create', 'OtherTransactionController@create');
 	Route::post('/store', 'OtherTransactionController@store')->name('other-transaction.store');
-	Route::get('/{other_transaction_id}/print', 'OtherTransactionController@print');
+	Route::get('/{other_transaction_id}/print', 'OtherTransactionController@print')->middleware('toko.dokumen:journals,other_transaction_id');
 	Route::get('/{other-transaction_id}/detail', 'OtherTransactionController@detail');
 	Route::get('/{other-transaction_id}/edit', 'OtherTransactionController@edit');
 	Route::put('/{other-transaction_id}/edit', 'OtherTransactionController@update')->name('other-transaction.update');
