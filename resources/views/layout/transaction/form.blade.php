@@ -588,7 +588,9 @@ function renderResults(list, v, viaEnter){
         updateSrFoot();
         return;
     }
-    if (viaEnter && sr.items.length === 1) { addPicked([sr.items[0]]); return; }   /* Enter + 1 hasil -> langsung masuk */
+    /* Enter + 1 hasil dengan 1 satuan -> langsung masuk. Lebih dari 1 satuan: tampilkan dulu,
+       kasir memilih satuan dengan <- -> lalu Enter lagi. */
+    if (viaEnter && sr.items.length === 1 && sr.items[0].units.length <= 1) { addPicked([sr.items[0]]); return; }
     sr.active = 0;
     paintResults();
 }
