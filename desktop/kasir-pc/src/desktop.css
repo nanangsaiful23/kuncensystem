@@ -144,6 +144,21 @@ button:focus-visible, select:focus-visible, .cashier:focus, .member:focus {
 .x-btn:hover { background: var(--red-bg); }
 .pc-table .empty { padding: 40px 20px; font-size: 15.5px; }
 
+/* biaya tambahan nota: satu baris di bawah tabel (seperti kasir web) */
+.pc-extras {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px;
+}
+.ex-head { font-weight: 600; font-size: 13px; white-space: nowrap; color: var(--muted); }
+.ex-head b { color: var(--green); }
+.ex-chip { border: 1px solid #9cc7a9; background: #f1faf3; color: #16502b; border-radius: 14px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
+.ex-chip:hover { background: #dff2e4; }
+.ex-chip.other { border-style: dashed; background: #fff; color: #444; border-color: #bbb; }
+.ex-item { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: #f7faf8; border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 13px; }
+.ex-item > span { cursor: pointer; }
+.ex-item button { border: 0; background: transparent; color: var(--red); cursor: pointer; border-radius: 5px; width: 22px; height: 22px; }
+.ex-item button:hover { background: var(--red-bg); }
+
 /* member / pembayaran / catatan (di bawah tabel, jauh dari tombol Proses) */
 .pc-info {
   flex: none; display: flex; align-items: flex-end; gap: 12px;

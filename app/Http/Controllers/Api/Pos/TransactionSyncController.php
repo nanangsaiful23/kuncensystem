@@ -10,6 +10,7 @@ use App\Models\GoodUnit;
 use App\Models\Member;
 use App\Models\PosDevice;
 use App\Models\PosSyncReject;
+use App\Services\BiayaTambahan;
 use App\Services\StockService;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -119,10 +120,11 @@ class TransactionSyncController extends Controller
             ));
         }
 
-        $transactions = $rows->orderBy('id')->get([
+        $biaya = BiayaTambahan::ada();
+        $transactions = $rows->orderBy('id')->get(array_merge([
             'id', 'client_uuid', 'receipt_no', 'member_id', 'payment', 'total_item_price', 'total_discount_price',
             'total_sum_price', 'money_paid', 'money_returned', 'note',
-        ]);
+        ], $biaya ? ['extra_charges'] : []));
         $ids = $transactions->pluck('id')->all();
 
         $details = DB::table('transaction_details')
@@ -148,7 +150,7 @@ class TransactionSyncController extends Controller
         return response()->json([
             'server_time' => $serverTime,
             'full'        => $since === null,
-            'changed'     => $transactions->map(function ($t) use ($details, $members, $num) {
+            'changed'     => $transactions->map(function ($t) use ($details, $members, $num, $biaya) {
                 // "Non Member" = tanpa member, sama seperti di HP.
                 $memberId = $t->member_id && (int) $t->member_id !== self::NON_MEMBER_ID ? (int) $t->member_id : null;
 
@@ -165,6 +167,10 @@ class TransactionSyncController extends Controller
                     'money_paid'     => $num($t->money_paid),
                     'money_returned' => $num($t->money_returned),
                     'note'           => $t->note,
+                    // Biaya tambahan nota [{name, nominal}] (sudah termasuk total).
+                    'extra_charges'  => $biaya ? array_values(array_map(fn ($b) => [
+                        'name' => (string) ($b['name'] ?? ''), 'nominal' => $num($b['nominal'] ?? 0),
+                    ], json_decode((string) $t->extra_charges, true) ?: [])) : [],
                     'items'          => ($details[$t->id] ?? collect())->map(fn ($d) => [
                         'good_id'      => $d->good_id !== null ? (int) $d->good_id : null,
                         'good_unit_id' => (int) $d->good_unit_id,
@@ -201,6 +207,15 @@ class TransactionSyncController extends Controller
         /** @var PosDevice $device */
         $device = $request->attributes->get('pos_device');
         $list   = array_values($request->input('transactions'));
+
+        // Biaya tambahan nota: kolomnya dibuat di sini, di luar transaksi database
+        // (ALTER TABLE meng-commit transaksi yang sedang berjalan; lihat BiayaTambahan::siapkan()).
+        foreach ($list as $sale) {
+            if (is_array($sale) && ! empty($sale['extra_charges'])) {
+                BiayaTambahan::siapkan();
+                break;
+            }
+        }
 
         // Simpan berurutan sesuai waktu jual; jawaban tetap urut seperti kiriman.
         $order = array_keys($list);
@@ -403,15 +418,18 @@ class TransactionSyncController extends Controller
             $fail('Potongan harga akhir tidak valid.');
             $totalDiscount = 0;
         }
-        $total = round($sum - $totalDiscount, 2);
+        if (round($sum - $totalDiscount, 2) < 0) {
+            $fail('Total transaksi minus.');
+        }
+
+        // Biaya tambahan nota (kantong plastik, jasa kado): [{name, nominal}], boleh tidak ada
+        // (perangkat lama). Diperiksa dengan aturan yang sama seperti kasir web (BiayaTambahan).
+        [$extraLines, $extraTotal] = $this->extraCharges($sale['extra_charges'] ?? null, $fail);
+        $total = round($sum - $totalDiscount + $extraTotal, 2);
 
         if (! isset($sale['total']) || ! is_numeric($sale['total']) || abs($sale['total'] - $total) > 1) {
             $fail('Total di HP (' . (is_scalar($sale['total'] ?? null) ? $sale['total'] : '-') . ') tidak sama dengan hitungan server (' . $total . ').');
         }
-        if ($total < 0) {
-            $fail('Total transaksi minus.');
-        }
-
         $paid = $sale['money_paid'] ?? null;
         if (! is_numeric($paid)) {
             $fail('Uang bayar kosong.');
@@ -440,12 +458,51 @@ class TransactionSyncController extends Controller
             'lines'          => $lines,
             'gross'          => round($gross, 2),
             'total_discount' => (float) $totalDiscount,
+            'extra_lines'    => $extraLines,
             'total'          => $total,
             'money_paid'     => (float) $paid,
             'money_returned' => round($paid - $total, 2),
             'receipt_no'     => $receipt,
             'note'           => $note !== null ? mb_substr($note, 0, 255) : null,
         ], $soldAt];
+    }
+
+    /**
+     * Rincian biaya tambahan dari perangkat -> [[{name, nominal}], jumlah]. Kesalahan lewat $fail.
+     * Aturannya (nama wajib, nominal > 0, maks. 10 baris) milik BiayaTambahan::dariRequest().
+     */
+    private function extraCharges($raw, callable $fail): array
+    {
+        if ($raw === null || $raw === []) {
+            return [[], 0.0];
+        }
+        if (! is_array($raw) || count($raw) > 50) {
+            $fail('Biaya tambahan tidak valid.');
+
+            return [[], 0.0];
+        }
+
+        $names = [];
+        $nominals = [];
+        foreach (array_values($raw) as $n => $b) {
+            $name = is_array($b) ? ($b['name'] ?? '') : null;
+            $nominal = is_array($b) ? ($b['nominal'] ?? null) : null;
+            if (! is_string($name) || ! is_numeric($nominal)) {
+                $fail('Biaya tambahan baris ' . ($n + 1) . ' tidak valid.');
+
+                return [[], 0.0];
+            }
+            $names[] = $name;
+            $nominals[] = number_format((float) $nominal, 2, '.', '');
+        }
+
+        try {
+            return BiayaTambahan::dariRequest(new Request(['extra_names' => $names, 'extra_nominals' => $nominals]));
+        } catch (ValidationException $e) {
+            $fail(str_replace(' Transaksi belum disimpan.', '', $this->messages($e)));
+
+            return [[], 0.0];
+        }
     }
 
     /** Bentuk data seperti form kasir desktop, supaya storeTransactionBase() dipakai apa adanya. */
@@ -474,6 +531,11 @@ class TransactionSyncController extends Controller
             'discounts'            => [],
             'sums'                 => [],
         ];
+
+        foreach ($clean['extra_lines'] as $extra) {
+            $data['extra_names'][]    = $extra['name'];
+            $data['extra_nominals'][] = $n($extra['nominal']);
+        }
 
         foreach ($clean['lines'] as $line) {
             $data['barcodes'][]   = $line['good_unit_id'];

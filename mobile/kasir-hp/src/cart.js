@@ -14,7 +14,13 @@ export const cart = {
   totalDiscount: 0,
   payment: 'cash',
   note: '',
+  // Biaya tambahan nota (kantong plastik, jasa kado): [{ key, name, nominal, base?, unit?, qty? }].
+  // base/unit/qty: baris dari pilihan cepat; pilihan yang sama ditekan lagi = "Kantong plastik x2".
+  extras: [],
 };
+
+/** Paling banyak baris biaya tambahan per nota (sama dengan server, BiayaTambahan::MAKS_BARIS). */
+export const MAX_EXTRAS = 10;
 
 let seq = 0;
 
@@ -27,7 +33,9 @@ export const lineGross = (l) => {
 export const lineNormal = (l) => round2(l.price * l.quantity);
 export const lineSum = (l) => round2(lineGross(l) - (l.discount || 0));
 export const subtotal = () => round2(cart.lines.reduce((a, l) => a + lineSum(l), 0));
-export const grandTotal = () => round2(subtotal() - (cart.totalDiscount || 0));
+export const extraTotal = () => round2((cart.extras || []).reduce((a, x) => a + (Number(x.nominal) || 0), 0));
+/** Total akhir = barang - potongan akhir + biaya tambahan (rumus server TransactionSyncController). */
+export const grandTotal = () => round2(subtotal() - (cart.totalDiscount || 0) + extraTotal());
 export const itemCount = () => cart.lines.length;
 
 function changed() {
@@ -48,7 +56,8 @@ export function restoreDraft() {
   const d = db.kv('cartDraft');
   if (d && Array.isArray(d.lines)) {
     Object.assign(cart, d);
-    seq = cart.lines.reduce((m, l) => Math.max(m, l.key || 0), 0);
+    if (!Array.isArray(cart.extras)) cart.extras = []; // draf dari versi lama
+    seq = cart.lines.concat(cart.extras).reduce((m, l) => Math.max(m, l.key || 0), 0);
   }
 }
 
@@ -59,8 +68,66 @@ export function resetCart() {
   cart.totalDiscount = 0;
   cart.payment = 'cash';
   cart.note = '';
+  cart.extras = [];
   changed();
 }
+
+// ---- Biaya tambahan ----
+
+/** Pilihan cepat dari admin (Transaksi > Biaya Tambahan), ikut diunduh bersama data barang. */
+export const extraOptions = () => {
+  const list = db.kv('extraOptions', []);
+  return Array.isArray(list) ? list : [];
+};
+
+/** Tambah baris biaya tambahan; nominal 0 = belum diisi kasir. */
+export function addExtra(name, nominal = 0, unit = 0) {
+  if (cart.extras.length >= MAX_EXTRAS) return null;
+  const x = { key: ++seq, name: String(name || '').slice(0, 40), nominal: round2(Number(nominal) || 0) };
+  if (unit > 0) Object.assign(x, { base: x.name, unit, qty: 1 });
+  cart.extras.push(x);
+  changed();
+  return x;
+}
+
+/** Pilihan cepat ditekan: yang sama sudah ada = jumlahnya bertambah ("Kantong plastik x2"), seperti kasir web. */
+export function presetExtra(opt) {
+  const unit = Number(opt.nominal) || 0;
+  const same = unit > 0 && cart.extras.find((x) => x.base === opt.name && x.unit === unit);
+  if (same) {
+    same.qty += 1;
+    same.name = `${opt.name} x${same.qty}`.slice(0, 40);
+    same.nominal = round2(unit * same.qty);
+    changed();
+    return same;
+  }
+  return addExtra(opt.name, unit, unit);
+}
+
+export const findExtra = (key) => cart.extras.find((x) => x.key === key);
+
+/** Diubah kasir: bukan lagi hitungan pilihan cepat. */
+export function updateExtra(key, { name, nominal }) {
+  const x = findExtra(key);
+  if (!x) return;
+  x.name = String(name || '').slice(0, 40);
+  x.nominal = round2(Math.max(0, Number(nominal) || 0));
+  delete x.base;
+  delete x.unit;
+  delete x.qty;
+  changed();
+}
+
+export function removeExtra(key) {
+  cart.extras = cart.extras.filter((x) => x.key !== key);
+  changed();
+}
+
+/** Biaya tambahan yang disimpan/dikirim: [{name, nominal}] (baris kosong dibuang). */
+export const extraCharges = () =>
+  (cart.extras || [])
+    .map((x) => ({ name: String(x.name || '').trim(), nominal: round2(Number(x.nominal) || 0) }))
+    .filter((x) => x.name || x.nominal);
 
 /** Tambah barang. Barang + satuan yang sama digabung (jumlah ditambah). */
 export function addGood(good, unit, qty = 1) {
@@ -127,5 +194,11 @@ export function cartProblem() {
     if (l.discount > lineGross(l)) return `Diskon "${l.name}" lebih besar dari harganya.`;
   }
   if (cart.totalDiscount > subtotal()) return 'Potongan akhir lebih besar dari subtotal.';
+  const extras = extraCharges();
+  if (extras.length > MAX_EXTRAS) return `Biaya tambahan paling banyak ${MAX_EXTRAS} baris.`;
+  for (const x of extras) {
+    if (!x.name) return `Ada biaya tambahan ${x.nominal} tanpa nama. Isi namanya atau hapus barisnya.`;
+    if (!(x.nominal > 0)) return `Biaya tambahan "${x.name}" nominalnya harus lebih dari 0.`;
+  }
   return null;
 }

@@ -26,7 +26,13 @@ import {
   grandTotal,
   setCart,
   cartProblem,
+  extraOptions,
+  presetExtra,
+  removeExtra,
+  extraTotal,
+  MAX_EXTRAS,
 } from '@hp/cart.js';
+import { openExtras, editExtra } from '@hp/views/extras.js';
 import { tierPlan, tierText } from '@hp/tier.js';
 import { mountStatus } from '@hp/status.js';
 import { bus } from '@hp/bus.js';
@@ -128,6 +134,8 @@ export function kasirView(root) {
           </div>
         </div>
 
+        <div class="pc-extras" id="extras"></div>
+
         <div class="pc-info">
           <div class="info-field f-member">
             <label for="member-q">Member ${kbd('F7')} <span class="mem-tag" id="mem-tag">Umum</span></label>
@@ -155,6 +163,7 @@ export function kasirView(root) {
         <div class="side-card">
           <div class="sum-line"><span>Total harga <small id="s-count"></small></span><span id="s-gross">0</span></div>
           <div class="sum-line"><span>Potongan per barang</span><span id="s-disc">0</span></div>
+          <div class="sum-line" id="s-extra-line" hidden><span>Biaya tambahan</span><span id="s-extra">0</span></div>
           <div class="inline-row"><label for="tdisc">Potongan akhir</label>
             <input id="tdisc" inputmode="numeric" placeholder="0" autocomplete="off"></div>
         </div>
@@ -239,7 +248,34 @@ export function kasirView(root) {
         if (el) el.classList.remove('flash');
       }, 1200);
     }
+    renderExtras();
     renderPay();
+  }
+
+  // ======================= BIAYA TAMBAHAN =======================
+  // Satu baris di bawah tabel barang, seperti kasir web: pilihan cepat (klik lagi = x2), + Lainnya,
+  // lalu biaya yang sudah masuk (klik untuk ubah, ✕ hapus).
+  function renderExtras() {
+    const opts = extraOptions();
+    $('#extras').innerHTML = `
+      <span class="ex-head">🛍 Biaya tambahan${extraTotal() ? ` <b>+${rp(extraTotal())}</b>` : ''}</span>
+      ${opts
+        .map((o, i) => `<button type="button" class="ex-chip" data-xo="${i}" tabindex="-1">+ ${esc(o.name)}${o.nominal > 0 ? ' ' + rp(o.nominal) : ''}</button>`)
+        .join('')}
+      <button type="button" class="ex-chip other" data-a="xadd" tabindex="-1">+ Lainnya</button>
+      ${cart.extras
+        .map(
+          (x) => `<span class="ex-item" data-x="${x.key}"><span data-a="xedit" title="Ubah">${x.name ? esc(x.name) : '(tanpa nama)'}
+            <b>${x.nominal ? rp(x.nominal) : 'isi nominal'}</b></span><button type="button" data-a="xdel" tabindex="-1" title="Hapus biaya">✕</button></span>`
+        )
+        .join('')}`;
+  }
+
+  function pickExtra(i) {
+    const o = extraOptions()[i];
+    if (!o) return;
+    if (!(Number(o.nominal) > 0)) return openExtras({ name: o.name, onClose: focusSearch }); // nominal diisi kasir
+    if (!presetExtra(o)) toast(`Biaya tambahan paling banyak ${MAX_EXTRAS} baris.`, 'error');
   }
 
   let renderQueued = false;
@@ -790,6 +826,8 @@ export function kasirView(root) {
     $('#grand').textContent = rp(total);
     $('#s-gross').textContent = rp(gross);
     $('#s-disc').textContent = disc ? '-' + rp(disc) : '0';
+    $('#s-extra-line').hidden = !extraTotal();
+    $('#s-extra').textContent = '+' + rp(extraTotal());
     $('#s-count').textContent = cart.lines.length ? `(${cart.lines.length} brg · ${qtyText(qty)} qty)` : '';
     root.querySelectorAll('[data-pay]').forEach((b) => {
       const on = b.dataset.pay === cart.payment;
@@ -1044,9 +1082,15 @@ export function kasirView(root) {
     }
     const amt = e.target.closest('[data-amt]');
     if (amt) return pickPay(Number(amt.dataset.amt));
+    const xo = e.target.closest('[data-xo]');
+    if (xo) return pickExtra(Number(xo.dataset.xo));
     const a = e.target.closest('[data-a]');
     if (!a) return;
     const act = a.dataset.a;
+    const xKey = e.target.closest('[data-x]') ? Number(e.target.closest('[data-x]').dataset.x) : null;
+    if (act === 'xadd') openExtras({ onClose: focusSearch });
+    if (act === 'xedit') editExtra(xKey, { onClose: focusSearch });
+    if (act === 'xdel') removeExtra(xKey);
     if (act === 'del') deleteRow(rowKeyOf(a));
     if (act === 'unit') cycleUnit(rowKeyOf(a), 1);
     if (act === 'process') process();

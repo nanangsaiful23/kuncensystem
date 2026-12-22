@@ -73,6 +73,7 @@ export function receiptHtml(sale, s = {}, { reprint = false } = {}) {
     <table>
       ${row(`Subtotal (${sale.items.length} brg, ${esc(qtyText(qty))} qty)`, rp(subtotal))}
       ${sale.total_discount > 0 ? row('Potongan', '-' + rp(sale.total_discount)) : ''}
+      ${(sale.extra_charges || []).map((x) => row(esc(x.name), rp(x.nominal))).join('')}
       ${row('TOTAL', rp(sale.total), 'total')}
       ${row(sale.payment === 'transfer' ? 'Transfer' : 'Tunai', rp(sale.money_paid))}
       ${sale.payment !== 'transfer' ? row('Kembali', rp(sale.money_returned), 'big') : ''}

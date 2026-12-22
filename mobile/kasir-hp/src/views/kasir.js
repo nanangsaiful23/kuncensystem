@@ -12,6 +12,7 @@ import { bus } from '../bus.js';
 import { scan, isScanning, pauseScan, setScanText } from '../scanner.js';
 import { syncNow, adminChanged, adminNote, canReachServer, lookupOnServer } from '../sync.js';
 import { bolehCekStok, cekStokWaktunya } from '../menu.js';
+import { extrasHtml, handleExtrasClick } from './extras.js';
 
 const BARCODE_RE = /^\d{6,}$/; // angka >= 6 digit = barcode (bukan nama barang)
 const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'];
@@ -98,6 +99,8 @@ export function kasirView(root) {
         )
         .join('');
     }
+    // Biaya tambahan nota (kantong, kado) di bawah daftar barang, seperti kasir web.
+    if (cart.lines.length || cart.extras.length) el.insertAdjacentHTML('beforeend', extrasHtml());
     $('#count').textContent = itemCount();
     $('#total').textContent = rp(grandTotal());
   }
@@ -186,6 +189,7 @@ export function kasirView(root) {
   root.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-a]');
     if (!a) return;
+    if (handleExtrasClick(e)) return;
     const act = a.dataset.a;
     const lineEl = e.target.closest('.line');
     const key = lineEl ? Number(lineEl.dataset.key) : null;

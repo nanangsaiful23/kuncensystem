@@ -4,7 +4,7 @@ import * as db from '../db.js';
 import { go, session } from '../router.js';
 import { openSheet, toast, moneyInput, busy } from '../ui.js';
 import { esc, rp, debounce } from '../util.js';
-import { cart, setCart, subtotal, grandTotal, itemCount, cartProblem, resetCart } from '../cart.js';
+import { cart, setCart, subtotal, grandTotal, itemCount, cartProblem, resetCart, extraTotal } from '../cart.js';
 import { searchMembers } from '../catalog.js';
 import { saveSale, printSale } from '../sales.js';
 import { kick } from '../sync.js';
@@ -40,6 +40,7 @@ export function bayarView(root) {
     <div class="content pay">
       <div class="card">
         <div class="row-between"><span>Subtotal (${itemCount()} barang)</span><b>${rp(subtotal())}</b></div>
+        ${extraTotal() ? `<div class="row-between"><span>Biaya tambahan (${cart.extras.length})</span><b>+${rp(extraTotal())}</b></div>` : ''}
         <label>Member</label>
         <button type="button" class="select" data-a="member"><span id="member-name"></span><span>▾</span></button>
         <label for="tdisc">Potongan akhir (Rp)</label>

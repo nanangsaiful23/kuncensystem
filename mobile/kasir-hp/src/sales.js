@@ -1,7 +1,7 @@
 // Simpan transaksi di HP (tidak pernah menunggu server) + cetak struk.
 
 import * as db from './db.js';
-import { cart, subtotal, grandTotal } from './cart.js';
+import { cart, subtotal, grandTotal, extraCharges } from './cart.js';
 import { lineItems } from './tier.js';
 import { uuidv4, isoLocal, ymd, dayKey, round2 } from './util.js';
 import { buildReceipt, buildTestPage } from './receipt.js';
@@ -43,6 +43,8 @@ export async function saveSale({ cashier, moneyPaid }) {
     items: cart.lines.reduce((all, l) => all.concat(lineItems(l)), []), // (bukan flatMap: WebView HP lama)
     subtotal: subtotal(),
     total_discount: cart.totalDiscount || 0,
+    // Biaya tambahan nota (kantong plastik, jasa kado), sudah termasuk total.
+    extra_charges: extraCharges(),
     total,
     money_paid: paid,
     money_returned: round2(paid - total),

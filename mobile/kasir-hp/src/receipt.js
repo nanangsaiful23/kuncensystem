@@ -130,6 +130,7 @@ export function buildReceipt(sale, s = {}, { reprint = false } = {}) {
   const count = sale.items.length;
   p.lr(`Subtotal (${count} brg)`, rp(subtotal));
   if (sale.total_discount > 0) p.lr('Potongan', '-' + rp(sale.total_discount));
+  for (const x of sale.extra_charges || []) p.lr(x.name, rp(x.nominal)); // biaya tambahan (kantong, kado)
   p.bold(true).lr('TOTAL', rp(sale.total)).bold(false);
   p.lr(sale.payment === 'transfer' ? 'Transfer' : 'Tunai', rp(sale.money_paid));
   if (sale.payment !== 'transfer') p.lr('Kembali', rp(sale.money_returned));

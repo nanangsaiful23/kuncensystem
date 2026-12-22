@@ -17,6 +17,7 @@ function signature(s) {
     s.payment || '',
     n(s.money_paid),
     n(s.total_discount),
+    (s.extra_charges || []).map((x) => [String(x.name || ''), n(x.nominal)]),
     (s.items || []).map((i) => [Number(i.good_unit_id), n(i.quantity), n(i.price), n(i.discount)]),
   ]);
 }
@@ -64,6 +65,10 @@ export function mergeServerSale(local, srv) {
     money_paid: n(srv.money_paid),
     money_returned: n(srv.money_returned),
     note: srv.note ? String(srv.note) : null,
+    // Biaya tambahan nota (server lama tidak mengirimnya: tetap yang di HP).
+    extra_charges: Array.isArray(srv.extra_charges)
+      ? srv.extra_charges.map((x) => ({ name: String(x.name || ''), nominal: n(x.nominal) }))
+      : local.extra_charges,
   };
   if (signature(next) === signature(local)) return null;
   next.edited_at = Date.now(); // ditampilkan di detail riwayat

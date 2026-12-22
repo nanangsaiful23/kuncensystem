@@ -424,6 +424,105 @@ class KasirHpApiTest extends StockTestCase
         $this->withHeader('Authorization', 'Bearer salah')->getJson('/api/pos/v1/transactions/changed')->assertUnauthorized();
     }
 
+    /** Transaksi HP dengan biaya tambahan nota: total = barang - potongan + biaya. */
+    private function saleWithExtra(int $pcs, array $extras, array $extra = []): array
+    {
+        $sale  = $this->sale([[$pcs, 2, 1500]], $extra);
+        $biaya = array_sum(array_map('floatval', array_column($extras, 'nominal')));
+        $sale['extra_charges'] = $extras;
+        $sale['total'] += $biaya;
+        $sale['money_paid'] = $extra['money_paid'] ?? $sale['total'];
+
+        return $sale;
+    }
+
+    public function test_katalog_mengirim_pilihan_biaya_tambahan_toko_perangkat(): void
+    {
+        DB::table('extra_charge_options')->insert([
+            ['store_id' => 1, 'name' => 'Kantong plastik', 'nominal' => 500, 'sort' => 0],
+            ['store_id' => 1, 'name' => 'Jasa kado', 'nominal' => 0, 'sort' => 1],
+            ['store_id' => 2, 'name' => 'Toko lain', 'nominal' => 1000, 'sort' => 0],
+        ]);
+
+        $this->api()->getJson('/api/pos/v1/catalog')->assertOk()->assertJsonPath('extra_charge_options', [
+            ['name' => 'Kantong plastik', 'nominal' => 500], ['name' => 'Jasa kado', 'nominal' => 0],
+        ]);
+    }
+
+    public function test_biaya_tambahan_dari_hp_tersimpan_dan_dijurnal_seperti_kasir_web(): void
+    {
+        [$good, $pcs] = $this->makeGood('Teh', 1000, 1500);
+        $this->load($pcs, 10, 1000);
+
+        $tunai = $this->saleWithExtra($pcs, [['name' => 'Kantong plastik x2', 'nominal' => 1000], ['name' => 'Jasa kado', 'nominal' => 5000]],
+            ['total_discount' => 500, 'money_paid' => 10000]);
+        $transfer = $this->saleWithExtra($pcs, [['name' => 'Kantong plastik', 'nominal' => 500]],
+            ['payment' => 'transfer', 'receipt_no' => 'HP1-' . date('Ymd') . '-0002']);
+        [$id] = array_column($this->send($tunai, $transfer)->assertOk()->assertJsonPath('results.0.status', 'saved')
+            ->assertJsonPath('results.1.status', 'saved')->json('results'), 'transaction_id');
+
+        $t = \App\Models\Transaction::findOrFail($id);
+        $this->assertEquals(8500, $t->total_sum_price);    // 3.000 - 500 + 6.000
+        $this->assertEquals(1500, $t->money_returned);
+        $this->assertEquals(6000, $t->extra_charge);
+        $this->assertSame([['name' => 'Kantong plastik x2', 'nominal' => 1000], ['name' => 'Jasa kado', 'nominal' => 5000]], $t->extra_charges);
+
+        // Penjualan (4101) hanya barang; biaya tambahan ke 6101 lewat jurnal harian kas/bank.
+        $this->assertEquals(-(2500 + 3000), $this->balance('4101'));
+        $this->assertEquals(-6500, $this->balance('6101'));
+        $this->assertEquals(8500, $this->balance('1111'));
+        $this->assertEquals(3500, $this->balance('1112'));
+        $jurnal = fn ($kas) => (float) DB::table('journals')->where('type', \App\Services\BiayaTambahan::JURNAL)
+            ->where('debit_account_id', $this->acc[$kas])->where('credit_account_id', $this->acc['6101'])->sum('debit');
+        $this->assertSame([6000.0, 500.0], [$jurnal('1111'), $jurnal('1112')]);
+        $this->assertEquals(6, $this->stock($good));
+
+        // Riwayat HP ikut menerima rinciannya.
+        $changed = collect($this->api()->getJson('/api/pos/v1/transactions/changed')->json('changed'))->firstWhere('transaction_id', $id);
+        $this->assertEquals([['name' => 'Kantong plastik x2', 'nominal' => 1000], ['name' => 'Jasa kado', 'nominal' => 5000]], $changed['extra_charges']);
+        $this->assertEquals(8500, $changed['total']);
+    }
+
+    public function test_biaya_tambahan_tidak_valid_ditolak(): void
+    {
+        [, $pcs] = $this->makeGood('Sabun', 1000, 1500);
+        $this->load($pcs, 10, 1000);
+
+        $cases = [
+            'tanpa nama'   => $this->saleWithExtra($pcs, [['name' => ' ', 'nominal' => 500]]),
+            'nol'          => $this->saleWithExtra($pcs, [['name' => 'Kantong', 'nominal' => 0]]),
+            'minus'        => $this->saleWithExtra($pcs, [['name' => 'Kantong', 'nominal' => -500]]),
+            'bukan angka'  => $this->saleWithExtra($pcs, [['name' => 'Kantong', 'nominal' => 'abc']]),
+            'bentuk salah' => array_merge($this->sale([[$pcs, 1, 1500]]), ['extra_charges' => 'kantong']),
+            'kebanyakan'   => $this->saleWithExtra($pcs, array_fill(0, 11, ['name' => 'Kantong', 'nominal' => 100])),
+            // total HP tidak memasukkan biaya tambahan
+            'total'        => array_merge($this->sale([[$pcs, 1, 1500]], ['money_paid' => 5000]), ['extra_charges' => [['name' => 'Kado', 'nominal' => 2000]]]),
+        ];
+
+        $results = $this->send(...array_values($cases))->assertOk()->json('results');
+        foreach (array_keys($cases) as $i => $name) {
+            $this->assertSame('rejected', $results[$i]['status'], $name);
+        }
+        $this->assertStringContainsString('tanpa nama', $results[0]['message']);
+        $this->assertStringNotContainsString('belum disimpan', $results[0]['message']);
+        $this->assertSame(0, DB::table('transactions')->count());
+        $this->assertSame(0, DB::table('journals')->where('type', \App\Services\BiayaTambahan::JURNAL)->count());
+    }
+
+    public function test_hp_lama_tanpa_biaya_tambahan_tetap_tersimpan(): void
+    {
+        [, $pcs] = $this->makeGood('Kopi', 1000, 1500);
+        $this->load($pcs, 10, 1000);
+
+        $id = $this->send($this->sale([[$pcs, 2, 1500]]), $this->sale([[$pcs, 1, 1500]], ['receipt_no' => 'X-2', 'extra_charges' => []]))
+            ->assertJsonPath('results.0.status', 'saved')->assertJsonPath('results.1.status', 'saved')->json('results.0.transaction_id');
+
+        $t = \App\Models\Transaction::findOrFail($id);
+        $this->assertEquals(3000, $t->total_sum_price);
+        $this->assertEquals(0, (float) $t->extra_charge);
+        $this->assertSame(0, DB::table('journals')->where('type', \App\Services\BiayaTambahan::JURNAL)->count());
+    }
+
     public function test_transaksi_hp_yang_membuat_stok_minus_dicatat_atas_nama_kasirnya(): void
     {
         [$good, $pcs] = $this->makeGood('Roti', 1000, 1500);

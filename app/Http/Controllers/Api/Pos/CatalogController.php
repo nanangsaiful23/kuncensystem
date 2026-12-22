@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Pos;
 use App\Http\Controllers\Controller;
 use App\Models\Good;
 use App\Models\GoodUnit;
+use App\Services\BiayaTambahan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -100,6 +101,11 @@ class CatalogController extends Controller
                     'selling_price' => (float) $u->selling_price,
                 ])->values(),
             ])->values(),
+            // Pilihan cepat biaya tambahan nota (kantong plastik, jasa kado) toko perangkat, selalu
+            // lengkap (daftarnya pendek): perangkat mengganti seluruh daftarnya. Dipakai saat offline.
+            'extra_charge_options' => BiayaTambahan::siapkan() ? array_map(
+                fn ($p) => ['name' => $p['name'], 'nominal' => $p['nominal']], BiayaTambahan::pilihan()
+            ) : [],
         ]);
     }
 

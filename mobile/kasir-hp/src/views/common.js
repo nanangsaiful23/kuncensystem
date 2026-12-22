@@ -48,6 +48,7 @@ export function saleDetailHtml(s) {
     ${items}
     <hr>
     ${s.total_discount ? `<div class="row-between"><span>Potongan</span><span>−${rp(s.total_discount)}</span></div>` : ''}
+    ${(s.extra_charges || []).map((x) => `<div class="row-between"><span>${esc(x.name)}</span><span>${rp(x.nominal)}</span></div>`).join('')}
     <div class="row-between big-row"><b>TOTAL</b><b>${rp(s.total)}</b></div>
     <div class="row-between"><span>${s.payment === 'transfer' ? 'Transfer' : 'Tunai'}</span><span>${rp(s.money_paid)}</span></div>
     ${s.payment === 'transfer' ? '' : `<div class="row-between"><span>Kembali</span><span>${rp(s.money_returned)}</span></div>`}

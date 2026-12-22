@@ -104,6 +104,8 @@ const toPayload = (s) => ({
   payment: s.payment,
   items: s.items.map((i) => ({ good_unit_id: i.good_unit_id, quantity: i.quantity, price: i.price, discount: i.discount || 0 })),
   total_discount: s.total_discount || 0,
+  // Hanya bila ada: server lama tidak mengenal field ini.
+  ...(s.extra_charges && s.extra_charges.length ? { extra_charges: s.extra_charges.map((x) => ({ name: x.name, nominal: x.nominal })) } : {}),
   total: s.total,
   money_paid: s.money_paid,
   money_returned: s.money_returned,
@@ -323,6 +325,10 @@ export async function pullData(full = false, onProgress = () => {}) {
   onProgress(`Menyimpan ${puts.length} barang…`);
   await db.bulk('goods', puts, dels, !!c.full);
   await db.setKv('catalogSince', c.server_time);
+  // Pilihan cepat biaya tambahan (server lama tidak mengirimnya: daftar lama dibiarkan).
+  if (Array.isArray(c.extra_charge_options)) {
+    await db.setKv('extraOptions', c.extra_charge_options.map((o) => ({ name: String(o.name || ''), nominal: Number(o.nominal) || 0 })).filter((o) => o.name));
+  }
 
   onProgress('Mengunduh data member…');
   const m = await api.members(full ? null : db.kv('membersSince'));
