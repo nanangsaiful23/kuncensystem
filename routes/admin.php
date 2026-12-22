@@ -36,6 +36,8 @@ Route::post('mutasi-bank/aturan/{id}/hapus', 'MutasiBankController@hapusAturan')
 // Transaksi > Biaya Tambahan (pilihan cepat kantong plastik, jasa kado, ...)
 Route::get('biaya-tambahan', 'BiayaTambahanController@index')->name('biaya-tambahan');
 Route::post('biaya-tambahan', 'BiayaTambahanController@simpan')->name('biaya-tambahan.simpan');
+// Barang > Harga Beli Antarsatuan Tidak Cocok (laporan)
+Route::get('harga-beli-tidak-cocok', 'HargaBeliTidakCocokController@index')->name('harga-beli-tidak-cocok');
 // Barang > Broadcast Harga WA
 Route::get('broadcast-harga', 'BroadcastHargaController@index')->name('broadcast-harga');
 Route::post('broadcast-harga', 'BroadcastHargaController@simpan')->name('broadcast-harga.simpan');

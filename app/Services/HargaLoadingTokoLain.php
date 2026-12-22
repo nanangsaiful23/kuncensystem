@@ -2,11 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\Account;
 use App\Models\GoodLoading;
 use App\Models\GoodPrice;
 use App\Models\GoodUnit;
-use App\Models\Journal;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -59,14 +57,21 @@ class HargaLoadingTokoLain
     /** @param array<int, array{0: float, 1: float}> $harga good_unit_id => [beli, jual] */
     private static function satuToko(array $harga, string $role, int $roleId, string $sumber): bool
     {
-        $ada  = false;
-        $laba = []; // satu jurnal per barang, seperti Ubah Harga
+        $ada   = false;
+        $dasar = []; // good_id => [lama, baru]: satu jurnal per barang, dari harga beli dasar (per kg/pcs)
 
         foreach ($harga as $goodUnitId => [$beli, $jual]) {
             $unit = GoodUnit::find($goodUnitId);
-            if (! $unit || ! $unit->good) {
+            if (! $unit || ! $unit->good || ! ((float) optional($unit->unit)->quantity > 0)) {
                 continue;
             }
+            $good = $unit->good;
+            if (! isset($dasar[$good->id])) {
+                // harga dasar toko ini sebelum diubah; yang baru dari baris loading
+                $dasar[$good->id] = [HargaBeliDasar::dariBarang($good), $beli / (float) $unit->unit->quantity, $good];
+            }
+            $beli = HargaBeliDasar::hargaSatuan($dasar[$good->id][1], (float) $unit->unit->quantity);
+
             $beliLama = (float) $unit->buy_price;
             $jualLama = (float) $unit->selling_price;
             if (abs($beliLama - $beli) < 0.005 && abs($jualLama - $jual) < 0.005) {
@@ -80,29 +85,14 @@ class HargaLoadingTokoLain
                 'reason' => 'Diubah dari ' . $sumber,
             ]);
 
-            $good = $unit->good;
-            if (abs($beliLama - $beli) >= 0.005 && ! in_array($good->id, $laba) && ($stok = $good->getStock()) > 0) {
-                $amount = $stok * (abs($beli - $beliLama) / $unit->unit->quantity);
-                $persediaan = Account::where('code', '1141')->first();
-                $selisih    = Account::where('code', '5215')->first();
-                $naik       = $beli > $beliLama;
-
-                Journal::create([
-                    'type'              => 'other_payment',
-                    'journal_date'      => date('Y-m-d'),
-                    'name'              => $naik
-                        ? 'Laba kenaikan harga barang ' . $good->getFullName() . ' id good unit ' . $unit->id . ' (' . $sumber . ')'
-                        : $selisih->name . ' (penyusutan harga barang ' . $good->getFullName() . ' id good unit ' . $unit->id . ' dari ' . $sumber . ')',
-                    'debit_account_id'  => $naik ? $persediaan->id : $selisih->id,
-                    'debit'             => $amount,
-                    'credit_account_id' => $naik ? $selisih->id : $persediaan->id,
-                    'credit'            => $amount,
-                ]);
-                $laba[] = $good->id;
-            }
-
             $unit->update(['buy_price' => $beli, 'selling_price' => $jual]);
             $ada = true;
+        }
+
+        foreach ($dasar as [$lama, $baru, $good]) {
+            if (HargaBeliDasar::jurnalSelisih($good, $lama, $baru, (float) $good->getStock(), $sumber)) {
+                $ada = true;
+            }
         }
 
         return $ada;

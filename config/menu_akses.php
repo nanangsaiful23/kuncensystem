@@ -120,6 +120,11 @@ return [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Harga Grosir Tidak Sesuai',
                 'bawaan' => $semua, 'paths' => ['good/wholesalePrice'],
             ],
+            'barang.harga_beli_satuan' => [
+                'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Harga Beli Antarsatuan Tidak Cocok',
+                'catatan' => 'barang yang harga beli satuannya tidak sama dengan harga per kg/pcs x isi satuan (laporan saja)',
+                'bawaan' => $supervisor, 'paths' => ['harga-beli-tidak-cocok'],
+            ],
             'barang.ganti_nama' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Ganti Nama Barang',
                 'bawaan' => $supervisor, 'paths' => ['good/changeNameImport'],

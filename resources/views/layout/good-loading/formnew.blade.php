@@ -381,6 +381,11 @@ var _uopts = '<option value="">Pilih satuan</option>'
 var _sup = @if(canMenu('info.harga_beli')) true @else false @endif;
 var _canEditUnit = @if(isSuperadmin()) true @else false @endif;   /* hanya superadmin yang boleh ubah satuan */
 var _canEditName = @if(isset($canEditName) && $canEditName) true @else false @endif;   /* ubah nama barang (klik nama) */
+/* Isi & dasar tiap satuan (units.quantity, units.base). Harga beli satuan = harga beli dasar
+   barang (per kg/pcs, group_map[gid].dasar) x isi satuan; lihat App\Services\HargaBeliDasar. */
+var _unitInfo = {!! json_encode((object) \App\Models\Unit::get(['id', 'quantity', 'base'])->mapWithKeys(fn ($u) => [$u->id => ['q' => (float) $u->quantity, 'b' => $u->base]])->all(), JSON_HEX_TAG) !!};
+var BATAS_DASAR = {{ (float) \App\Services\HargaBeliDasar::batasPersen() }};   /* % perubahan harga dasar yang harus dikonfirmasi; 0 = tidak */
+function unitQty(uid){ var u=_unitInfo[uid]; return u && u.q>0 ? u.q : 0; }
 
 function buildRow(i) {
     var ps = _sup ? '' : ' style="display:none"';
@@ -446,7 +451,10 @@ function fillItem(good, _u, idx, total) {
         }
         group_parity[gid] = (group_order%2===0)?'odd':'even';
         group_order++;
-        group_map[gid] = { rows:[], name:good.name, barcode:good.code, old_stock:good.old_stock };
+        var gp = good.getPcsSellingPrice, d0 = numParse(gp.base_buy_price)/(numParse(gp.base_qty)||1);
+        /* dasar: harga beli per kg/pcs sekarang di form; dasar_lama: di master; acuan: baris yang terakhir diketik */
+        group_map[gid] = { rows:[], name:good.name, barcode:good.code, old_stock:good.old_stock,
+                           dasar:d0, dasar_lama:d0, per:(_unitInfo[gp.unit_id]||{}).b || 'satuan dasar', acuan:null };
         total_real_item++; updateBadge();
     }
 
@@ -482,7 +490,7 @@ function populateRow(ri, good) {
     $('#new_stock-'+ri).val(parseInt(good.old_stock)+0);
     $('#base_qty-'+ri).val(gps.unit_qty);
     $('#quantity-'+ri).val(0);   /* default 0: isi manual; 0 tetap boleh (mis. hanya ganti harga, stok tetap) */
-    $('#price-'+ri).val(numFmt(numParse(gps.base_buy_price)*numParse(gps.unit_qty)));
+    $('#price-'+ri).val(numFmt(group_map[row_group[ri]].dasar*numParse(gps.unit_qty)));
     $('#sell_price-'+ri).val(numFmt(gps.selling_price));
     $('#unit-'+ri).val(gps.unit_id).trigger('change');
     editPrice(ri);
@@ -787,7 +795,7 @@ function processQueue(){
                 if (group_map[gid]) { dup.push(r[0].name); flashGroup(gid); continue; }
 
                 for (var i = 0; i < r.length; i++) {
-                    var gps = { unit_id:r[i].unit_id, unit_qty:r[i].unit_qty, base_buy_price:r[i].good_base_buy_price, selling_price:r[i].selling_price };
+                    var gps = { unit_id:r[i].unit_id, unit_qty:r[i].unit_qty, base_buy_price:r[i].good_base_buy_price, base_qty:r[i].good_base_qty, selling_price:r[i].selling_price };
                     fillItem({ id:r[i].good_id, name:r[i].name, code:r[i].code, getPcsSellingPrice:gps, old_stock:r[i].stock }, -1, i, r.length - 1);
                 }
                 added.push(gid);
@@ -1150,9 +1158,10 @@ function editPrice(i){
 
 function editBuyPrice(i){
     i=parseInt(i);
-    var bq=parseFloat($('#base_qty-'+i).val())||1;
+    var bq=parseFloat($('#base_qty-'+i).val())||1;   /* isi satuan baris ini (ikut diganti saat satuan diganti) */
     var bp=parseFloat(unf($('#price-'+i).val()))/bq;
     var gid=row_group[i];
+    if(gid&&group_map[gid]&&isFinite(bp)){ group_map[gid].dasar=bp; group_map[gid].acuan=i; }
     if(gid&&group_map[gid]){
         group_map[gid].rows.forEach(function(ri){
             if(parseInt(ri)!==i){
@@ -1179,18 +1188,22 @@ function changeTotal(){
         : '');
 }
 
+/* Satuan baris diganti (atau baris baru dimuat): isi satuannya ikut diganti, dan harga
+   belinya = harga dasar barang x isi satuan baru, jadi harga satuan lain tidak ikut rusak.
+   Harga jual diambil dari master satuan itu. */
 function changePriceByUnit(i){
+    var q=unitQty($('#unit-'+i).val()), gid=row_group[i], g=gid&&group_map[gid];
+    if(q>0) $('#base_qty-'+i).val(q);
     $.ajax({ url:"{!! url($role.'/good/getPriceUnit/') !!}/"+$('#name-'+i).val()+'/'+$('#unit-'+i).val(),
         success:function(res){
             var gu=res.good_unit;
+            var beli=(g && g.dasar>0 && q>0) ? g.dasar*q : (gu?numParse(gu.buy_price):0);
             /* harga beli & jual sekarang di master: pembanding naik/turun dan laba lama */
-            $('#price-'+i).data('lama', gu?numParse(gu.buy_price):0);
+            $('#price-'+i).data('lama', gu?numParse(gu.buy_price):((g && g.dasar_lama>0 && q>0) ? g.dasar_lama*q : 0));
             $('#sell_price-'+i).data('lama', gu?numParse(gu.selling_price):0);
-            $('#price-'+i).val(numFmt(gu?gu.buy_price:0));
+            $('#price-'+i).val(numFmt(beli));
             $('#sell_price-'+i).val(numFmt(gu?gu.selling_price:0));
-            $('#total_price-'+i).val(fmt(numParse(gu?gu.buy_price:0)*(numParse($('#quantity-'+i).val())||0)));
-            changeTotal();
-            checkRowPrice(i);
+            editPrice(i);
         }
     });
 }
@@ -1303,7 +1316,8 @@ function addNewGood(){
         data:{role:'{{ $role }}',category_id:$('#category_id').val(),type_id:$('#type_id').val(),code:$('#code').val(),name:$('#name').val(),brand_id:$('#brand_id').val(),unit_id:$('#unit_id').val(),price:numPlain($('#price').val()),selling_price:numPlain($('#selling_price').val())},
         success:function(res){
             var g=res.good;
-            var gps={unit_id:g.unit_id,unit_qty:1,base_buy_price:numParse(g.price),selling_price:numParse(g.selling_price)};
+            var uq=unitQty(g.unit_id)||1;
+            var gps={unit_id:g.unit_id,unit_qty:uq,base_buy_price:numParse(g.price),base_qty:uq,selling_price:numParse(g.selling_price)};
             fillItem({id:String(g.id),name:g.name,code:g.code,getPcsSellingPrice:gps,old_stock:0},-1,0,0);
             $('#code,#name,#price,#selling_price').val('');
             $('#modal-good').modal('hide');
@@ -1334,6 +1348,54 @@ function bigQtyRows(){
     return out;
 }
 
+/* barang yang harga beli dasarnya (per kg/pcs) berubah lebih dari BATAS_DASAR % */
+function bigBaseChanges(){
+    var out=[];
+    if(!(BATAS_DASAR>0)) return out;
+    for(var gid in group_map){
+        var g=group_map[gid];
+        if(!(g.dasar_lama>0) || !(g.dasar>0)) continue;
+        var p=(g.dasar-g.dasar_lama)/g.dasar_lama*100;
+        if(Math.abs(p)>BATAS_DASAR+1e-9) out.push('- '+g.name+': per '+g.per+' '+numFmt(g.dasar_lama)+' → '+numFmt(g.dasar)+' ('+(p>0?'naik ':'turun ')+Math.round(Math.abs(p))+'%)');
+    }
+    return out;
+}
+
+function setHidden(form, name, value){
+    var el=form.querySelector('input[type=hidden][name="'+name+'"]');
+    if(!el){ el=document.createElement('input'); el.type='hidden'; el.name=name; form.appendChild(el); }
+    el.value=value;
+}
+
+/* Semua baris dikirim sebagai SATU field JSON (rows_json) + jumlahnya (row_count), bukan
+   17 isian per baris: loading besar tidak terpotong batas max_input_vars PHP. Isian baris
+   aslinya dinonaktifkan supaya tidak ikut terkirim. */
+var ROW_FIELDS = { names:'name-', name_temps:'name_temp-', name_changed:'name_changed-', nota_names:'nota_name-',
+    nota_codes:'nota_code-', nota_unit_qtys:'nota_unit_qty-', nota_qtys:'nota_qty-', barcodes:'barcode-',
+    exp_dates:'exp-', quantities:'quantity-', units:'unit-', old_stocks:'old_stock-', new_stocks:'new_stock-',
+    prices:'price-', total_prices:'total_price-', sell_prices:'sell_price-', base_qtys:'base_qty-' };
+function packRows(form){
+    var cols={ acuan:[] }, n=0;
+    for(var k in ROW_FIELDS) cols[k]=[];
+    $('#table-transaction tr').each(function(){
+        var m=/^row-data-(\d+)$/.exec(this.id);
+        if(!m) return;
+        var idx=parseInt(m[1],10), gid=row_group[idx];
+        for(var k in ROW_FIELDS){ var el=document.getElementById(ROW_FIELDS[k]+idx); cols[k].push(el ? el.value : ''); }
+        cols.acuan.push(gid && group_map[gid] && group_map[gid].acuan===idx ? '1' : '');
+        n++;
+    });
+    for(var k in ROW_FIELDS){
+        $(form).find('[name="'+k+'[]"]').prop('disabled', true);
+    }
+    setHidden(form, 'rows_json', JSON.stringify(cols));
+    setHidden(form, 'row_count', String(n));
+}
+/* kembali ke halaman ini lewat tombol Back: isian baris aktif lagi */
+window.addEventListener('pageshow', function(){
+    for(var k in ROW_FIELDS) $('[name="'+k+'[]"]').prop('disabled', false);
+});
+
 /* ═══════ SUBMIT ═════════════════════════════════════════════════════════ */
 function submitForm(){
     var ok=true;
@@ -1351,11 +1413,19 @@ function submitForm(){
         if(big.length && !confirm('Jumlah sangat besar (mungkin barcode ter-scan ke kolom Jumlah):\n\n'+big.join('\n')+'\n\nTetap simpan?')) ok=false;
     }
     if(ok && !window._submitting && !confirmPrices(loadingPriceChecks())) ok=false;
+    if(ok && !window._submitting){
+        var bd=bigBaseChanges();
+        if(bd.length){
+            if(confirm('Harga beli dasar berubah lebih dari '+numFmt(BATAS_DASAR)+'% (salah satuan atau salah ketik?):\n\n'+bd.join('\n')+'\n\nTetap simpan?')) setHidden(document.getElementById('loading-form'), 'konfirmasi_harga', '1');
+            else ok=false;
+        }
+    }
     if(ok){
         if(window._submitting) return;
         window._submitting=true;
         $('.btn-submit.tambah').prop('disabled',true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
         numNormalizeForm(document.getElementById('loading-form'));
+        packRows(document.getElementById('loading-form'));
         document.getElementById('loading-form').submit();
     }
 }
@@ -1459,7 +1529,7 @@ window.ntnLoading = (function(){
             sr.adding = false;
             setBusy(false, false);
             if (sr.queue.length) processQueue();
-            if (rowsAdded) notify(rowsAdded + ' baris diisi dari nota. Periksa lalu klik Simpan.', 'success');
+            if (rowsAdded) notify(p.pesan || (rowsAdded + ' baris diisi dari nota. Periksa lalu klik Simpan.'), 'success');
             if (errors.length) notify(errors.length + ' catatan saat mengisi dari nota (lihat hasil fill)', 'warning');
             d.resolve({ ok: errors.length === 0, rows_added: rowsAdded, goods_added: goodsAdded, total: currentTotal(), errors: errors });
         }
@@ -1482,7 +1552,7 @@ window.ntnLoading = (function(){
                     });
                     if (!anyValid) return;
                     for (var i = 0; i < r.length; i++) {
-                        var gps = { unit_id:r[i].unit_id, unit_qty:r[i].unit_qty, base_buy_price:r[i].good_base_buy_price, selling_price:r[i].selling_price };
+                        var gps = { unit_id:r[i].unit_id, unit_qty:r[i].unit_qty, base_buy_price:r[i].good_base_buy_price, base_qty:r[i].good_base_qty, selling_price:r[i].selling_price };
                         fillItem({ id:r[i].good_id, name:r[i].name, code:r[i].code, getPcsSellingPrice:gps, old_stock:r[i].stock }, -1, i, r.length - 1);
                     }
                     group_map[gid].base_qty = numParse(r[0].good_base_qty);
@@ -1602,6 +1672,29 @@ window.ntnLoading = (function(){
 
     return { fill: fill, read: read };
 })();
+
+@php $barisLama = old('rows_json'); @endphp
+@if($barisLama)
+/* Simpan ditolak server: isi ulang baris yang tadi dikirim (rows_json), jadi isian tidak hilang. */
+$(function(){
+    var c=null;
+    try { c=JSON.parse(@json($barisLama)); } catch(e) { c=null; }
+    if(!c || !$.isArray(c.names)) return;
+    var col=function(k,i){ return c[k] && c[k][i]!==undefined && c[k][i]!==null ? c[k][i] : ''; }, items=[];
+    for(var i=0;i<c.names.length;i++){
+        if(!c.names[i]) continue;
+        items.push({ good_id:c.names[i], unit_id:col('units',i)||null, qty:col('quantities',i)||0,
+            buy_price:numParse(col('prices',i))>0 ? col('prices',i) : null, sell_price:numParse(col('sell_prices',i))>0 ? col('sell_prices',i) : null,
+            expired:col('exp_dates',i)||null, nota_name:col('nota_names',i), nota_code:col('nota_codes',i),
+            unit_qty:col('nota_unit_qtys',i), nota_qty:col('nota_qtys',i) });
+    }
+    window.ntnLoading.fill({
+        distributor_id: @json(old('distributor_id')), tanggal: @json(old('loading_date')), payment_account: @json(old('payment')),
+        cash_drawer: @json(old('cash_drawer')), pic: @json(old('checker')), catatan: @json(old('note')), potongan: @json(old('discount')),
+        items: items, pesan: 'Isian loading yang belum tersimpan dikembalikan (' + items.length + ' baris). Perbaiki lalu klik Simpan lagi.'
+    });
+});
+@endif
 
 @if($fotoNota)
 @include('layout.good-loading.foto-nota-js')

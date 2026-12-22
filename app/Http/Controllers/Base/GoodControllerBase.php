@@ -736,63 +736,60 @@ trait GoodControllerBase
         }
         abortOnBadPrices($checks);
 
+        // Satu harga beli dasar (per kg/pcs) untuk semua satuan: dari satuan dasar
+        // barang kalau ikut dikirim, kalau tidak dari satuan terbesar.
+        $ids  = array_values((array) $request->good_unit_ids);
+        $isi  = [];
+        $beli = [];
+        foreach ($ids as $i => $good_unit_id) {
+            $isi[$i]  = (float) optional(optional(GoodUnit::find($good_unit_id))->unit)->quantity;
+            $beli[$i] = (float) unformatNumber($request->buy_prices[$i]);
+        }
+        $acuan = array_search((int) optional($good->base_unit())->id, array_map('intval', $ids), true);
+        if ($acuan === false || $isi[$acuan] <= 0) {
+            arsort($isi);
+            $acuan = array_key_first($isi);
+            ksort($isi);
+        }
+        $dasar_baru = $isi[$acuan] > 0 ? $beli[$acuan] / $isi[$acuan] : 0.0;
+        $per        = \App\Services\HargaBeliDasar::namaDasar($good);
+        $salah      = [];
+        foreach ($ids as $i => $good_unit_id) {
+            if ($isi[$i] > 0 && ! \App\Services\HargaBeliDasar::cocok($beli[$i], $dasar_baru, $isi[$i])) {
+                $salah[] = 'Satuan ' . optional(optional(GoodUnit::find($good_unit_id))->unit)->name . ': harga beli ' . showRupiah($beli[$i])
+                    . ', seharusnya ' . showRupiah(\App\Services\HargaBeliDasar::hargaSatuan($dasar_baru, $isi[$i])) . ' (' . showRupiah($dasar_baru) . ' per ' . $per . ')';
+            }
+        }
+        if ($salah) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['buy_prices' => array_merge(
+                ['Harga beli antarsatuan tidak cocok. Harga beli tiap satuan harus = harga per ' . $per . ' x isi satuannya:'], $salah)]);
+        }
+        $dasar_lama = \App\Services\HargaBeliDasar::dariBarang($good);
+
         for($i = 0; $i < sizeof($request->good_unit_ids); $i++)
         {
             $good_unit = GoodUnit::find($request->good_unit_ids[$i]);
+            $buy_price = $isi[$i] > 0 ? \App\Services\HargaBeliDasar::hargaSatuan($dasar_baru, $isi[$i]) : $beli[$i];
 
             $data_price['role'] = $role;
             $data_price['role_id'] = $role_id;
             $data_price['good_unit_id'] = $good_unit->id;
             $data_price['old_buy_price'] = $good_unit->buy_price;
-            $data_price['recent_buy_price'] = unformatNumber($request->buy_prices[$i]);
+            $data_price['recent_buy_price'] = $buy_price;
             $data_price['old_price'] = $good_unit->selling_price;
             $data_price['recent_price'] = unformatNumber($request->selling_prices[$i]);
             $data_price['reason'] = $request->reason;
 
             GoodPrice::create($data_price);
 
-            $data_good_unit['buy_price'] = unformatNumber($request->buy_prices[$i]);
+            $data_good_unit['buy_price'] = $buy_price;
             $data_good_unit['selling_price'] = unformatNumber($request->selling_prices[$i]);
-
-            if((floatval($good_unit->buy_price) < floatval($data_good_unit['buy_price'])) && $good_unit->good->getStock() > 0 && !in_array($good_unit->good->id, $laba_goods))
-            {
-                $account_buy = Account::where('code', '1141')->first();
-
-                $amount = $good_unit->good->getStock() * (($data_good_unit['buy_price'] - $good_unit->buy_price) / $good_unit->unit->quantity);
-
-                $data_payment_buy['type']               = 'other_payment';
-                $data_payment_buy['journal_date']       = date('Y-m-d');
-                $data_payment_buy['name']               = 'Laba kenaikan harga barang ' . $good_unit->good->getFullName() . ' id good unit ' . $good_unit->id . ' (dari menu riwayat perubahan harga jual)';
-                $data_payment_buy['debit_account_id']   = $account_buy->id;
-                $data_payment_buy['debit']              = $amount;
-                $data_payment_buy['credit_account_id']  = Account::where('code', '5215')->first()->id;
-                $data_payment_buy['credit']             = $amount;
-
-                Journal::create($data_payment_buy);
-
-                array_push($laba_goods, $good_unit->good->id);
-            }
-            elseif((floatval($good_unit->buy_price) > floatval($data_good_unit['buy_price'])) && $good_unit->good->getStock() > 0 && !in_array($good_unit->good->id, $laba_goods)) #journal penyusutan kalau harga beli turun
-            {
-                $account_buy = Account::where('code', '5215')->first();
-
-                $amount = $good_unit->good->getStock() * (($good_unit->buy_price - $data_good_unit['buy_price']) / $good_unit->unit->quantity);
-
-                $data_payment_buy['type']               = 'other_payment';
-                $data_payment_buy['journal_date']       = date('Y-m-d');
-                $data_payment_buy['name']               = $account_buy->name . ' (penyusutan harga barang ' . $good_unit->good->getFullName() . ' id good unit ' . $good_unit->id . '(dari menu riwayat perubahan harga jual)';
-                $data_payment_buy['debit_account_id']   = $account_buy->id;
-                $data_payment_buy['debit']              = $amount;
-                $data_payment_buy['credit_account_id']  = Account::where('code', '1141')->first()->id;
-                $data_payment_buy['credit']             = $amount;
-
-                Journal::create($data_payment_buy);
-
-                array_push($laba_goods, $good_unit->good->id);
-            }
 
             $good_unit->update($data_good_unit);
         }
+
+        // Selisih nilai persediaan dari harga dasar lama ke baru (satu jurnal per barang).
+        \App\Services\HargaBeliDasar::jurnalSelisih($good, $dasar_lama, $dasar_baru, (float) $good->getStock(), 'menu ubah harga barang');
 
         return $good;
     }

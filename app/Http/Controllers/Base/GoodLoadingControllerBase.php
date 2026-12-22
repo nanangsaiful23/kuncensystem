@@ -23,6 +23,175 @@ use Illuminate\Validation\ValidationException;
 
 trait GoodLoadingControllerBase
 {
+    /**
+     * Kolom per baris di form Tambah Loading. Form mengirim semuanya sebagai
+     * satu field JSON (rows_json) supaya loading besar tidak terpotong batas
+     * max_input_vars PHP (bawaan 1000 isian: 17 kolom x 60 baris sudah lewat).
+     */
+    private static array $kolomBarisLoading = [
+        'names', 'name_temps', 'name_changed', 'nota_names', 'nota_codes', 'nota_unit_qtys', 'nota_qtys',
+        'barcodes', 'exp_dates', 'quantities', 'units', 'old_stocks', 'new_stocks', 'prices', 'total_prices',
+        'sell_prices', 'base_qtys', 'acuan',
+    ];
+
+    /** Baris terbanyak dalam satu loading. */
+    private static int $maksBarisLoading = 2000;
+
+    /**
+     * rows_json (kolom => daftar nilai per baris) dibongkar menjadi array
+     * names[], prices[], ... seperti kiriman form biasa. Jumlah baris yang
+     * sampai harus sama dengan row_count dari form, dan semua kolom utama
+     * harus sama panjang: kalau tidak, data terpotong dan tidak ada yang
+     * disimpan (isian form dikembalikan).
+     */
+    private function bongkarBarisLoading(Request $request): void
+    {
+        $terpotong = 'Tidak ada yang disimpan; isian form dikembalikan, klik Simpan sekali lagi.';
+
+        if ($request->has('rows_json')) {
+            $kolom = json_decode((string) $request->input('rows_json'), true);
+            if (! is_array($kolom)) {
+                throw ValidationException::withMessages(['rows' => 'Data barang loading tidak terbaca (rusak atau terpotong di jalan). ' . $terpotong]);
+            }
+            $merge = [];
+            foreach (self::$kolomBarisLoading as $k) {
+                if (! array_key_exists($k, $kolom)) {
+                    continue;
+                }
+                if (! is_array($kolom[$k]) || ! array_is_list($kolom[$k])) {
+                    throw ValidationException::withMessages(['rows' => 'Data barang loading tidak terbaca (kolom ' . $k . '). ' . $terpotong]);
+                }
+                // seperti middleware TrimStrings + ConvertEmptyStringsToNull pada isian form biasa
+                $merge[$k] = array_map(function ($v) {
+                    if (is_string($v)) {
+                        $v = trim($v);
+
+                        return $v === '' ? null : $v;
+                    }
+
+                    return is_scalar($v) ? $v : null;
+                }, $kolom[$k]);
+            }
+            $request->merge($merge);
+
+            $sampai  = count($merge['names'] ?? []);
+            $dikirim = (int) $request->input('row_count', -1);
+            if ($sampai !== $dikirim) {
+                throw ValidationException::withMessages(['rows' =>
+                    "Baris barang yang sampai di server ($sampai) tidak sama dengan yang dikirim form ($dikirim). " . $terpotong]);
+            }
+        }
+
+        $jumlah = count((array) $request->input('names', []));
+        if ($jumlah > self::$maksBarisLoading) {
+            throw ValidationException::withMessages(['rows' =>
+                "Terlalu banyak baris barang ($jumlah); maksimal " . self::$maksBarisLoading . ' baris per loading. Pecah menjadi dua loading.']);
+        }
+        foreach (['units', 'quantities', 'prices', 'sell_prices'] as $k) {
+            $ada = count((array) $request->input($k, []));
+            if ($ada !== $jumlah) {
+                throw ValidationException::withMessages(['rows' =>
+                    "Data barang terpotong: $jumlah baris barang tetapi $ada isian $k (biasanya karena baris terlalu banyak untuk batas server). " . $terpotong]);
+            }
+        }
+    }
+
+    /**
+     * Harga beli dasar (per kg/pcs, lihat HargaBeliDasar) tiap barang di form.
+     * Sumbernya baris acuan dari form (acuan=1: baris yang harga belinya
+     * terakhir diketik), lalu baris satuan dasar barang, lalu baris satuan
+     * terbesar: harga dasar = harga baris itu / isi satuannya. Semua baris
+     * barang itu harus = harga dasar x isi satuannya. Perubahan lebih dari
+     * batas persen harus dikonfirmasi (konfirmasi_harga=1).
+     *
+     * @return array<int, array{good: Good, lama: float, baru: float, isi: array<int, float>}> good_id => ...
+     */
+    private function hargaDasarLoading(array $data, array $rows, bool $konfirmasi): array
+    {
+        $units = Unit::whereIn('id', array_filter(array_column($rows, 1)))->get(['id', 'name', 'quantity'])->keyBy('id');
+
+        $perBarang = [];
+        foreach ($rows as $i => [$name, $unit_id]) {
+            $unit = $units[$unit_id] ?? null;
+            $isi  = (float) optional($unit)->quantity;
+            if ($isi <= 0) {
+                throw ValidationException::withMessages(['units' => trim($name) . ': satuan belum dipilih atau isi satuannya 0.']);
+            }
+            $perBarang[(int) $data['names'][$i]][] = [
+                'isi' => $isi, 'harga' => (float) ($data['prices'][$i] ?? 0), 'acuan' => (string) ($data['acuan'][$i] ?? '') === '1',
+                'unit_id' => (int) $unit_id,
+                'label' => trim($name) . ' (' . $unit->name . ')',
+            ];
+        }
+
+        $hasil = [];
+        $salah = [];
+        $besar = [];
+        foreach ($perBarang as $gid => $baris) {
+            $good  = Good::find($gid);
+            $acuan = collect($baris)->first(fn ($b) => $b['acuan'])
+                ?? collect($baris)->first(fn ($b) => $b['unit_id'] === (int) optional($good->base_unit())->unit_id)
+                ?? collect($baris)->sortByDesc('isi')->first();
+            $dasar = $acuan['harga'] / $acuan['isi'];
+
+            $per  = \App\Services\HargaBeliDasar::namaDasar($good);
+            foreach ($baris as $b) {
+                if (! \App\Services\HargaBeliDasar::cocok($b['harga'], $dasar, $b['isi'])) {
+                    $salah[] = $b['label'] . ': harga beli ' . showRupiah($b['harga']) . ', seharusnya '
+                        . showRupiah(\App\Services\HargaBeliDasar::hargaSatuan($dasar, $b['isi'])) . ' (' . showRupiah($dasar) . ' per ' . $per . ')';
+                }
+            }
+
+            $lama = \App\Services\HargaBeliDasar::dariBarang($good);
+            if (\App\Services\HargaBeliDasar::melewatiBatas($lama, $dasar)) {
+                $persen  = \App\Services\HargaBeliDasar::persenBerubah($lama, $dasar);
+                $besar[] = trim($baris[0]['label']) . ': per ' . $per . ' ' . showRupiah($lama) . ' → ' . showRupiah($dasar)
+                    . ' (' . ($persen > 0 ? 'naik ' : 'turun ') . round(abs($persen)) . '%)';
+            }
+            $hasil[$gid] = ['good' => $good, 'lama' => $lama, 'baru' => $dasar];
+        }
+
+        if ($salah) {
+            throw ValidationException::withMessages(['harga' => array_merge(
+                ['Harga beli antarsatuan tidak cocok. Harga beli tiap satuan harus = harga per kg/pcs x isi satuannya:'], $salah)]);
+        }
+        if ($besar && ! $konfirmasi) {
+            throw ValidationException::withMessages(['konfirmasi_harga' => array_merge(
+                ['Harga beli dasar berubah lebih dari ' . \App\Services\HargaBeliDasar::batasPersen() . '%. Periksa satuan dan harga belinya; kalau sudah benar, simpan lagi lalu setujui peringatannya:'], $besar)]);
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Isi barang $data sama persis dengan loading $loading (barang, satuan,
+     * jumlah, harga beli)? Dipakai untuk menolak simpan ganda (klik Simpan
+     * dua kali), bukan dua pembelian berbeda dengan catatan yang sama.
+     */
+    private function isiLoadingSama(GoodLoading $loading, array $data): bool
+    {
+        $kunci = fn ($good, $unit, $qty, $price) => (int) $good . '|' . (int) $unit . '|' . round((float) $qty, 2) . '|' . round((float) $price, 2);
+
+        $baru = [];
+        foreach ($data['names'] ?? [] as $i => $good_id) {
+            if ($good_id != null) {
+                $baru[] = $kunci($good_id, $data['units'][$i] ?? 0, $data['quantities'][$i] ?? 0, $data['prices'][$i] ?? 0);
+            }
+        }
+        $lama = \Illuminate\Support\Facades\DB::table('good_loading_details')
+            ->join('good_units', 'good_units.id', '=', 'good_loading_details.good_unit_id')
+            ->where('good_loading_details.good_loading_id', $loading->id)
+            ->whereNull('good_loading_details.deleted_at')
+            ->get(['good_units.good_id', 'good_units.unit_id', 'good_loading_details.quantity', 'good_loading_details.price'])
+            ->map(fn ($d) => $kunci($d->good_id, $d->unit_id, $d->quantity, $d->price))
+            ->all();
+
+        sort($baru);
+        sort($lama);
+
+        return $baru === $lama;
+    }
+
     /** Buy value of the goods in a loading: sum of quantity x price of its lines. */
     private function loadingGoodsValue(GoodLoading $good_loading): float
     {
@@ -236,6 +405,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
 
     public function storeGoodLoadingBase($role, $role_id, $type, Request $request)
     {
+        $this->bongkarBarisLoading($request);
         $this->normalizeLoadingNumbers($request);
         $data = $request->input();
 
@@ -246,6 +416,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
             }
         }
         $this->checkLoadingPrices($data, $rows);
+        $harga_dasar = $this->hargaDasarLoading($data, $rows, $request->boolean('konfirmasi_harga'));
         $cash_drawer = $this->laciLoadingDariForm($request, true);
 
         // if($type == 'internal')
@@ -298,11 +469,16 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
             $data_loading['cash_drawer'] = $cash_drawer;
         }
 
+        // Simpan ganda (Simpan terklik dua kali): kepala DAN isi barang sama persis
+        // dengan loading terakhir. Ditolak dengan pesan, bukan diam-diam membuka
+        // loading lama; pembelian kedua dengan catatan sama tapi barang beda tetap tersimpan.
         $last_loading = GoodLoading::orderBy('id', 'desc')->first();
 
-        if($last_loading->distributor_id == $data_loading['distributor_id'] && $last_loading->loading_date == $data_loading['loading_date'] && $last_loading->total_item_price == $data_loading['total_item_price'] && $last_loading->note == $data_loading['note'])
+        if($last_loading && $last_loading->distributor_id == $data_loading['distributor_id'] && $last_loading->loading_date == $data_loading['loading_date'] && $last_loading->total_item_price == $data_loading['total_item_price'] && $last_loading->note == $data_loading['note'] && $this->isiLoadingSama($last_loading, $data))
         {
-            return $last_loading;
+            throw ValidationException::withMessages(['ganda' =>
+                'Loading tidak disimpan: sama persis dengan loading ID ' . $last_loading->id . ' yang sudah tersimpan (distributor, tanggal, total, catatan, dan semua barangnya sama). '
+                . 'Buka /admin/good-loading/' . $last_loading->id . '/detail untuk memeriksanya. Kalau ini memang pembelian kedua, ubah catatannya lalu simpan lagi.']);
         }
         else
         {
@@ -349,6 +525,20 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                                          ->where('unit_id', $data['units'][$i])
                                          ->first();
 
+                    // Harga beli satuan = harga beli dasar barang (per kg/pcs) x isi satuan.
+                    $dasar     = $harga_dasar[(int) $data['names'][$i]];
+                    $isi       = (float) Unit::where('id', $data['units'][$i])->value('quantity');
+                    $buy_price = \App\Services\HargaBeliDasar::hargaSatuan($dasar['baru'], $isi);
+
+                    // Selisih nilai persediaan dari harga dasar lama ke baru: sekali per barang.
+                    if (! in_array($good->id, $laba_goods)) {
+                        \App\Services\HargaBeliDasar::jurnalSelisih(
+                            $good, $dasar['lama'], $dasar['baru'], (float) $good->getStockWoLastLoad($good_loading->id),
+                            'loading barang ' . $good_loading->distributor->name . ' tanggal ' . displayDate($good_loading->loading_date) . ', ID loading ' . $good_loading->id
+                        );
+                        $laba_goods[] = $good->id;
+                    }
+
                     if($good_unit)
                     {
                         if($good_unit->selling_price != $data['sell_prices'][$i])
@@ -357,7 +547,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                             $data_price['role_id']      = $role_id;
                             $data_price['good_unit_id'] = $good_unit->id;
                             $data_price['old_buy_price']    = $good_unit->buy_price;
-                            $data_price['recent_buy_price'] = $data['prices'][$i];
+                            $data_price['recent_buy_price'] = $buy_price;
                             $data_price['old_price']    = $good_unit->selling_price;
                             $data_price['recent_price'] = $data['sell_prices'][$i];
                             $data_price['reason']       = 'Diubah saat loading';
@@ -365,71 +555,9 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                             GoodPrice::create($data_price);
                         }
 
-                        #journal penambahan barang kalau harga beli naik
-                        if((floatval($good_unit->buy_price) < floatval($data['prices'][$i])) && $good_unit->good->getStockWoLastLoad($good_loading->id) > 0 && !in_array($good_unit->good->id, $laba_goods))
-                        {
-                            $account_buy = Account::where('code', '1141')->first();
-
-                            // $payment_buy = Journal::whereDate('journal_date', date('Y-m-d'))->where('debit_account_id', $account_buy->id)->first();
-
-                            $amount = $good_unit->good->getStockWoLastLoad($good_loading->id) * (($data['prices'][$i] - $good_unit->buy_price) / $good_unit->unit->quantity);
-
-                            // if($payment_buy != null)
-                            // {
-                            //     $data_payment_buy['debit'] = floatval($payment_buy->debit) + floatval($amount);
-                            //     $data_payment_buy['credit'] = floatval($payment_buy->credit) + floatval($amount);
-
-                            //     $payment_buy->update($data_payment_buy);
-                            // }
-                            // else
-                            // {
-                                $data_payment_buy['type']               = 'other_payment';
-                                $data_payment_buy['journal_date']       = date('Y-m-d');
-                                $data_payment_buy['name']               = 'Laba kenaikan harga barang ' . $good_unit->good->getFullName() . ' id good unit ' . $good_unit->id . ' (Loading barang ' . $good_loading->distributor->name . ' tanggal ' . displayDate($good_loading->loading_date) . ')';
-                                $data_payment_buy['debit_account_id']   = $account_buy->id;
-                                $data_payment_buy['debit']              = $amount;
-                                $data_payment_buy['credit_account_id']  = Account::where('code', '5215')->first()->id;
-                                $data_payment_buy['credit']             = $amount;
-
-                                Journal::create($data_payment_buy);
-                            // }
-
-                            array_push($laba_goods, $good_unit->good->id);
-                        }
-                        elseif((floatval($good_unit->buy_price) > floatval($data['prices'][$i])) && $good_unit->good->getStockWoLastLoad($good_loading->id) > 0 && !in_array($good_unit->good->id, $laba_goods)) #journal penyusutan kalau harga beli turun
-                        {
-                            $account_buy = Account::where('code', '5215')->first();
-
-                            // $payment_buy = Journal::whereDate('journal_date', date('Y-m-d'))->where('debit_account_id', $account_buy->id)->first();
-
-                            $amount = $good_unit->good->getStockWoLastLoad($good_loading->id) * (($good_unit->buy_price - $data['prices'][$i]) / $good_unit->unit->quantity);
-
-                            // if($payment_buy != null)
-                            // {
-                            //     $data_payment_buy['debit'] = floatval($payment_buy->debit) + floatval($amount);
-                            //     $data_payment_buy['credit'] = floatval($payment_buy->credit) + floatval($amount);
-
-                            //     $payment_buy->update($data_payment_buy);
-                            // }
-                            // else
-                            // {
-                                $data_payment_buy['type']               = 'other_payment';
-                                $data_payment_buy['journal_date']       = date('Y-m-d');
-                                $data_payment_buy['name']               = $account_buy->name . ' (penyusutan harga barang ' . $good_unit->good->getFullName() . ' id good unit ' . $good_unit->id . ' dari loading barang ' . $good_loading->distributor->name . ' tanggal ' . displayDate($good_loading->loading_date) . ')';
-                                $data_payment_buy['debit_account_id']   = $account_buy->id;
-                                $data_payment_buy['debit']              = $amount;
-                                $data_payment_buy['credit_account_id']  = Account::where('code', '1141')->first()->id;
-                                $data_payment_buy['credit']             = $amount;
-
-                                Journal::create($data_payment_buy);
-                            // }
-
-                            array_push($laba_goods, $good_unit->good->id);
-                        }
-
                         $data_unit['good_id']       = $data['names'][$i];
                         $data_unit['unit_id']       = $data['units'][$i];
-                        $data_unit['buy_price']     = $data['prices'][$i];
+                        $data_unit['buy_price']     = $buy_price;
                         $data_unit['selling_price'] = $data['sell_prices'][$i];
 
                         $good_unit->update($data_unit);
@@ -438,7 +566,7 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                     {
                         $data_unit['good_id']       = $data['names'][$i];
                         $data_unit['unit_id']       = $data['units'][$i];
-                        $data_unit['buy_price']     = $data['prices'][$i];
+                        $data_unit['buy_price']     = $buy_price;
                         $data_unit['selling_price'] = $data['sell_prices'][$i];
 
                         $good_unit = GoodUnit::create($data_unit);
@@ -492,6 +620,16 @@ public function indexGoodLoadingBase($start_date, $end_date, $distributor_id, $p
                             'discontinued_reason' => null,
                             'discontinued_by'     => null,
                         ]);
+                    }
+                }
+            }
+
+            // Satuan lain barang itu yang tidak ada di form ikut harga dasar baru.
+            foreach ($harga_dasar as $dasar) {
+                foreach (GoodUnit::with('unit')->where('good_id', $dasar['good']->id)->get() as $lain) {
+                    $isi = (float) optional($lain->unit)->quantity;
+                    if ($isi > 0 && abs((float) $lain->buy_price - \App\Services\HargaBeliDasar::hargaSatuan($dasar['baru'], $isi)) >= 0.005) {
+                        $lain->update(['buy_price' => \App\Services\HargaBeliDasar::hargaSatuan($dasar['baru'], $isi)]);
                     }
                 }
             }
