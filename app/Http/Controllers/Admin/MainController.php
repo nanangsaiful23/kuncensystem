@@ -80,44 +80,11 @@ class MainController extends Controller
         $cash_in = Journal::where('debit_account_id', $cash_account->id)->get();
         $cash_out = Journal::where('credit_account_id', $cash_account->id)->get();
 
-        $activa_debits = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->where('accounts.activa', 'aktiva')
-                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->orderBy('accounts.code')
-                        ->get();
-        $this->saldoAwalToko($activa_debits);
-
-        $activa_credits = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->where('accounts.activa', 'aktiva')
-                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->orderBy('accounts.code')
-                        ->get();
-
-        $pasiva_debits = $this->jurnalAkun('debit')->select(DB::raw('SUM(journals.debit) as debit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->where('accounts.activa', 'pasiva')
-                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->orderBy('accounts.code')
-                        ->get();
-        $this->saldoAwalToko($pasiva_debits);
-
-        $pasiva_credits = $this->jurnalAkun('credit')->select(DB::raw('SUM(journals.credit) as credit'), 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->where('accounts.activa', 'pasiva')
-                        ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.balance')
-                        ->orderBy('accounts.code')
-                        ->get();
-
-        #count total neraca dari laba rugi
-        [$kas_di_ins, $kas_di_outs] = $this->getPayment('111%');
-        [$utang_dagang, $utang_dagang_debit, $utang_dagang_credit] = $this->getPenjualanHpp('2101');
-        [$modal_pemilik, $modal_pemilik_debit, $modal_pemilik_credit] = $this->getPenjualanHpp('3001');
-        [$penjualan_account, $penjualan_debit, $penjualan_credit] = $this->getPenjualanHpp('4101');
-        [$hpp_account, $hpp_debit, $hpp_credit] = $this->getPenjualanHpp('5101');
-        [$payment_ins, $payment_outs] = $this->getPayment('52%');
-        [$other_debits, $other_credits] = $this->getPayment('610%');
-
-        $total = $penjualan_account->balance - $hpp_account->balance + ($penjualan_credit->sum('credit') - $penjualan_debit->sum('debit')) - ($hpp_debit->sum('debit') - $hpp_credit->sum('credit')) - ($payment_ins->sum('balance') + $payment_ins->sum('debit') - $payment_outs->sum('credit')) - ($other_debits->sum('balance') + $other_debits->sum('debit') - $other_credits->sum('credit'));
-
-        $total = $total - ($activa_debits->sum('balance') + $activa_debits->sum('debit') - $activa_credits->sum('credit')) + $utang_dagang->balance - ($utang_dagang->balance + $utang_dagang_debit->sum('debit') - $utang_dagang_credit->sum('credit')) + $modal_pemilik->balance - ($modal_pemilik->balance + $modal_pemilik_debit->sum('debit') - $modal_pemilik_credit->sum('credit')) + $kas_di_ins->sum('balance');
+        // Neraca = selisih Neraca Bulanan (Laporan Keuangan) bulan ini: aktiva + akun lain
+        // - kewajiban - ekuitas (termasuk laba). Satu sumber dengan laporan, jadi
+        // semua akun dan saldo awal ikut terhitung; 0 berarti seimbang.
+        $neraca = (new \App\Models\FinancialReportRepository)->getMonthlyBalanceSheet((int) date('Y'));
+        $total = $neraca['difference'][(int) date('n')] ?? 0;
 
         $yesterday = Carbon::yesterday();
         $last_cash_flow = Journal::where('type', 'cash_draw')->whereDate('journal_date', $yesterday)->first();
