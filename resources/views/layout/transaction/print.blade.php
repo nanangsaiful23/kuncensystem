@@ -92,6 +92,16 @@
 						</td>
 					</tr>
 				@endif
+				@foreach(\App\Services\BiayaTambahan::rincian($transaction) as $biaya)
+					<tr>
+						<td style="text-align: right !important">
+							{{ $biaya['name'] }}
+						</td>
+						<td style="text-align: right !important">
+							{{ showRupiah($biaya['nominal']) }}
+						</td>
+					</tr>
+				@endforeach
 				<tr style="margin-top: 10px;">
 					<td colspan="2"><hr></td>
 				</tr>

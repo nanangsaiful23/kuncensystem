@@ -87,6 +87,9 @@
             </div>
         </div>
 
+        {{-- BIAYA TAMBAHAN: kantong plastik, jasa kado (tercetak di nota) --}}
+        @include('layout.transaction.biaya-tambahan', ['btTata' => 'bar'])
+
         {{-- INFO TRANSAKSI: member, jenis pembayaran, promo, keterangan (satu baris di bawah tabel, jauh dari tombol Proses) --}}
         <div class="pos-info">
             <div class="info-field f-member">
@@ -152,6 +155,7 @@
                     <span class="vc-amt" id="vc-amt"></span>
                     <button type="button" class="vc-del" onclick="removeVoucher()" title="Hapus voucher" tabindex="-1">&times;</button>
                 </div>
+                <div class="pos-sum-line bt-sum-line" style="display:none;margin-top:6px"><span>Biaya tambahan</span><span class="bt-sum-out"></span></div>
             </div>
 
             <div class="sidebar-card pos-pay">
@@ -347,7 +351,7 @@ function recalc(){
     });
     var fd = num($('#total_discount_price').val());
     var vn = paintVoucher(r2(sale - fd));
-    var total = r2(sum - fd - vn);
+    var total = r2(sum - fd - vn + (window.btTotal ? btTotal() : 0));   /* + biaya tambahan (kantong plastik, kado) */
 
     $('#total_item_price').val(fmt(item));
     $('#total_discount_items_price').val(fmt(disc));

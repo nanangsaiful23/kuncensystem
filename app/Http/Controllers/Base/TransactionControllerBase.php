@@ -19,6 +19,7 @@ use App\Models\PiutangPayment;
 use App\Models\ReturItem;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Services\BiayaTambahan;
 use App\Services\StockService;
 use App\Services\VoucherService;
 
@@ -341,6 +342,13 @@ trait TransactionControllerBase
         $data_transaction['total_discount_price'] = unformatNumber($request->total_discount_price);
         $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         [$data_transaction['voucher'], $data_transaction['voucher_nominal']] = $this->transactionVoucher($request, $data_transaction['member_id']);
+        // Biaya tambahan (kantong plastik, jasa kado): sudah termasuk total_sum_price,
+        // dijurnal ke 6101 Pendapatan Lain-lain (BiayaTambahan).
+        [$extra_lines, $extra_total] = BiayaTambahan::dariRequest($request);
+        if ($extra_lines) {
+            $data_transaction['extra_charge']  = $extra_total;
+            $data_transaction['extra_charges'] = $extra_lines;
+        }
         // $data_transaction['total_sum_price'] = unformatNumber($request->total_sum_price);
         $data_transaction['money_paid'] = unformatNumber($request->money_paid);
         $data_transaction['money_returned'] = unformatNumber($request->money_returned);
@@ -389,6 +397,8 @@ trait TransactionControllerBase
         }
 
         $sum = $sum - checkNull($data_transaction['total_discount_price']) - checkNull($data_transaction['voucher_nominal']);
+
+        BiayaTambahan::jurnal($extra_total, (string) $request->payment, $today);
 
         #tabel journal transaksi
         if($request->payment == 'cash')
@@ -493,8 +503,8 @@ trait TransactionControllerBase
             if($piutang != null)
             {
                 $data_piutang['name']   = $piutang->name . ', ' . $transaction->id;
-                $data_piutang['debit']  = floatval($piutang->debit) + floatval($sum);
-                $data_piutang['credit'] = floatval($piutang->credit) + floatval($sum);
+                $data_piutang['debit']  = floatval($piutang->debit) + floatval($sum + $extra_total);
+                $data_piutang['credit'] = floatval($piutang->credit) + floatval($sum + $extra_total);
 
                 $piutang->update($data_piutang);
             }
@@ -504,8 +514,8 @@ trait TransactionControllerBase
                 $data_piutang['journal_date']       = $today;
                 $data_piutang['name']               = 'Piutang dagang member ' . $transaction->member->name . ' (ID member ' . $transaction->member->id . ') -> ID transaksi ' . $transaction->id;
                 $data_piutang['debit_account_id']   = Account::where('code', '1131')->first()->id;
-                $data_piutang['debit']              = $sum;
-                $data_piutang['credit']             = $sum;
+                $data_piutang['debit']              = $sum + $extra_total;
+                $data_piutang['credit']             = $sum + $extra_total;
 
                 Journal::create($data_piutang);
             }
@@ -851,6 +861,8 @@ trait TransactionControllerBase
                 ]);
             }
         }
+
+        BiayaTambahan::batal($transaction, $status);
 
         $transaction->update(['type' => $status]);
 

@@ -59,7 +59,7 @@
         <li><a href="{{ url('/' . $role . '/cashFlow/' . date('Y-m-d') . '/' . date('Y-m-d') . '/15') }}"><i class="fa fa-dollar"></i> Riwayat Kas di Tangan</a></li>
       @endif
       @if(canInduk('Transaksi Barang'))
-      <li class="treeview {{ (Request::segment(2) == 'transaction' ) ? 'active' : ''  }}">
+      <li class="treeview {{ (Request::segment(2) == 'transaction' || Request::is('admin/biaya-tambahan*')) ? 'active' : ''  }}">
         <a href="#">
             <i class="fa fa-money"></i><span> Transaksi Barang</span>
           <span class="pull-right-container">
@@ -84,6 +84,9 @@
             @endif
             @if(canMenu('transaksi.resume_barang'))
               <li class="{{ Request::segment(2) == 'transaction' && Request::segment(3) == 'resume' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/transaction/resume/normal/all/all/' . date('Y-m-d') . '/' . date('Y-m-d') . '/100') }}"><i class="fa fa-circle-o"></i> Resume Transaksi Per Barang</a></li>
+            @endif
+            @if($role == 'admin' && canMenu('transaksi.biaya_tambahan'))
+              <li class="{{ Request::is('admin/biaya-tambahan*') ? 'active' : '' }}"><a href="{{ route('admin.biaya-tambahan') }}"><i class="fa fa-shopping-bag"></i> Biaya Tambahan</a></li>
             @endif
         </ul>
       </li>

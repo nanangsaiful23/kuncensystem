@@ -471,8 +471,10 @@ class TutupKasir
                 }
 
                 // Penjualan & retur kasir (jurnal harian tanpa type_id): dibandingkan totalnya di bawah.
+                // Biaya tambahan nota (kantong plastik, kado) ikut di total_sum_price, jadi ikut dibandingkan di sini.
                 $jurnalJual = ($j->type === 'transaction' && $j->type_id === null && $j->debit_account_id == $kas->id)
-                    || ($j->type === 'good_loading' && $j->type_id === null && $j->credit_account_id == $kas->id);
+                    || ($j->type === 'good_loading' && $j->type_id === null && $j->credit_account_id == $kas->id)
+                    || ($j->type === BiayaTambahan::JURNAL && $j->type_id === null);
                 if ($hariIni && $jurnalJual) {
                     $jurnalPenjualan += $net;
                     continue;

@@ -635,6 +635,8 @@
           </tbody>
         </table>
       </div>
+      {{-- Biaya tambahan (kantong plastik, kado), tercetak di nota --}}
+      @include('layout.transaction.biaya-tambahan', ['btTata' => 'bar', 'btFlat' => true])
     </div>{{-- /pos-table-panel --}}
 
     {{-- ── Panel kanan: Sidebar ── --}}
@@ -722,6 +724,7 @@
           </div>
         </div>
       </div>
+
 
       {{-- Hidden fields --}}
       <div style="display:none;">
@@ -901,7 +904,7 @@
     }
     var disc    = parseInt((document.getElementById('total_discount_price').value || '0').replace(/,/g,'')) || 0;
     var voucher = parseInt($('#voucher_nominal').val() || 0) || 0;
-    tsum = tsum - disc - voucher;
+    tsum = tsum - disc - voucher + (window.btTotal ? Math.round(btTotal()) : 0);   // + biaya tambahan
 
     document.getElementById('total_item_price').value           = tip;
     document.getElementById('total_discount_items_price').value = tdisc;

@@ -19,7 +19,12 @@ class Transaction extends Model
     use \App\Models\Concerns\MilikToko;
     
     protected $fillable = [
-        'type', 'role', 'role_id', 'member_id', 'total_item_price', 'total_discount_price', 'total_sum_price', 'voucher', 'voucher_nominal', 'money_paid', 'money_returned', 'payment', 'note', 'is_promo', 'loss_reason'
+        'type', 'role', 'role_id', 'member_id', 'total_item_price', 'total_discount_price', 'total_sum_price', 'voucher', 'voucher_nominal', 'money_paid', 'money_returned', 'payment', 'note', 'is_promo', 'loss_reason', 'extra_charge', 'extra_charges'
+    ];
+
+    // Rincian biaya tambahan [{name, nominal}] (App\Services\BiayaTambahan).
+    protected $casts = [
+        'extra_charges' => 'array',
     ];
 
     protected $hidden = [

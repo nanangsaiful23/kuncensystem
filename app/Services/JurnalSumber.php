@@ -280,6 +280,9 @@ class JurnalSumber
             return [];
         }
 
+        // Biaya tambahan nota ini pindah ke jurnal harian akun yang baru.
+        BiayaTambahan::pindahPembayaran($transaksi, $dari, $bayar);
+
         // Loading barang retur dari transaksi ini dibayar dengan cara yang sama.
         $lama = $bayar === 'cash' ? $bank : $kas;
         $baru = $bayar === 'cash' ? $kas : $bank;

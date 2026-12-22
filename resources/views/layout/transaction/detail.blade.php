@@ -30,6 +30,9 @@
         @if($transaction->voucher != null)
           <div class="info-card"><div class="k">Voucher {{ $transaction->voucher }}</div><div class="v">{{ showRupiah($transaction->voucher_nominal) }}</div></div>
         @endif
+        @foreach(\App\Services\BiayaTambahan::rincian($transaction) as $biaya)
+          <div class="info-card"><div class="k">+ {{ $biaya['name'] }}</div><div class="v">{{ showRupiah($biaya['nominal']) }}</div></div>
+        @endforeach
         <div class="info-card big"><div class="k">Total Akhir</div><div class="v">{{ showRupiah($transaction->total_sum_price) }}</div></div>
         <div class="info-card"><div class="k">Uang Dibayar</div><div class="v">{{ showRupiah($transaction->money_paid) }}</div></div>
         <div class="info-card"><div class="k">Kembalian</div><div class="v">{{ showRupiah($transaction->money_returned) }}</div></div>

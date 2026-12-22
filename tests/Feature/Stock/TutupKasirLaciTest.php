@@ -256,6 +256,21 @@ class TutupKasirLaciTest extends StockTestCase
         $this->resume()->assertSee('Nota dibatalkan hari ini')->assertDontSee('belum dialokasikan ke laci');
     }
 
+    public function test_biaya_tambahan_nota_cash_ikut_penjualan_laci(): void
+    {
+        $this->kemarin();
+
+        // Nota 20.000 + kantong plastik 500: total_sum_price 20.500, jurnal 4101 20.000 + jurnal biaya tambahan 500.
+        $this->jualCash($this->m->id, 20500, $this->today);
+        $this->jurnalPenjualan($this->today, 20000);
+        \App\Services\BiayaTambahan::jurnal(500, 'cash', $this->today);
+
+        $laci = collect(TutupKasir::daftarLaci($this->today))->keyBy('key');
+        $cek = TutupKasir::cekJumlahLaci($this->today, $laci->values()->all(), TutupKasir::saldoKasDiTangan($this->today));
+        $this->assertTrue($cek['cocok']);
+        $this->assertSame([], $cek['luar'], 'biaya tambahan tidak tampil sebagai belum dialokasikan');
+    }
+
     public function test_nota_hari_sebelumnya_dibatalkan_hari_ini_tetap_belum_dialokasikan(): void
     {
         $this->kemarin();

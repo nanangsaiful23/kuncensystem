@@ -201,6 +201,7 @@
                 <label class="mtx-label" for="total_discount_price">Potongan harga akhir</label>
                 <input type="text" name="total_discount_price" class="mtx-input mtx-right" id="total_discount_price" value="0" autocomplete="off"
                        inputmode="numeric" oninput="recalc()" onfocus="this.select()" onblur="fmtField('total_discount_price')">
+                @include('layout.transaction.biaya-tambahan')
             </div>
 
             <div class="mtx-card">
@@ -408,7 +409,7 @@ function recalc(){
         disc += d;
     });
     var fd = num($('#total_discount_price').val());
-    var total = r2(sum - fd);
+    var total = r2(sum - fd + (window.btTotal ? btTotal() : 0));   /* + biaya tambahan (kantong plastik, kado) */
 
     $('#total_item_price').val(fmt(item));
     $('#total_discount_items_price').val(fmt(disc));
