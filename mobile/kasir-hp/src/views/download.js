@@ -4,13 +4,15 @@ import * as db from '../db.js';
 import { go } from '../router.js';
 import { esc } from '../util.js';
 import { pullData, startMonitor } from '../sync.js';
+import { punyaBeranda, goHome } from '../menu.js';
 
 export function downloadView(root) {
   startMonitor();
+  const atas = punyaBeranda();
   const device = db.kv('device') || {};
   root.innerHTML = `
   <div class="screen">
-    <header class="topbar"><div class="tb-left"><div class="tb-title">Unduh data toko</div>
+    <header class="topbar">${atas ? '<button type="button" class="icon-btn" data-a="back" aria-label="Kembali">←</button>' : ''}<div class="tb-left"><div class="tb-title">Unduh data toko</div>
       <div class="tb-sub">${esc(device.name || '')} (${esc(device.code || '')})</div></div></header>
     <div class="content">
       <div class="card center">
@@ -59,7 +61,8 @@ export function downloadView(root) {
     if (!a) return;
     if (a.dataset.a === 'retry') run();
     if (a.dataset.a === 'settings') go('pengaturan');
+    if (a.dataset.a === 'back') goHome();
   });
   run();
-  return { cleanup: () => (alive = false) };
+  return { cleanup: () => (alive = false), back: atas ? goHome : undefined };
 }

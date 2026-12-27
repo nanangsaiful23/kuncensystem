@@ -9,7 +9,7 @@ import { restoreDraft } from '../cart.js';
 import { conn } from '../sync.js';
 import { connBadgeHtml } from '../status.js';
 import { bus } from '../bus.js';
-import { hasMenu } from '../menu.js';
+import { punyaBeranda, goHome } from '../menu.js';
 
 const MAX_FAIL = 5;
 const LOCK_SECONDS = 60;
@@ -152,14 +152,16 @@ function passwordToggle(input, btn) {
 
 export function lockView(root) {
   session.cashier = null;
+  const atas = punyaBeranda();
   const device = db.kv('device') || {};
   root.innerHTML = `
   <div class="screen">
     <header class="topbar">
-      <div class="tb-left"><div class="tb-title">Kasir HP <span class="dev-code">${esc(device.code || '')}</span></div>
+      ${atas ? '<button type="button" class="icon-btn" data-a="back" aria-label="Kembali">←</button>' : ''}
+      <div class="tb-left"><div class="tb-title">${atas ? 'Masuk kasir' : 'Kasir HP'} <span class="dev-code">${esc(device.code || '')}</span></div>
         <div class="tb-sub">${esc(device.name || '')}</div></div>
       <div class="tb-right"><span data-conn>${connBadgeHtml()}</span>
-        <button type="button" class="icon-btn" data-a="settings" aria-label="Pengaturan">⚙</button></div>
+        ${atas ? '' : '<button type="button" class="icon-btn" data-a="settings" aria-label="Pengaturan">⚙</button>'}</div>
     </header>
     <div class="content">
       <div class="card">
@@ -167,7 +169,6 @@ export function lockView(root) {
         <div id="list" class="cashier-list"></div>
         <button type="button" class="btn btn-block" data-a="add">+ Tambah kasir / lupa PIN (perlu internet)</button>
       </div>
-      ${hasMenu('absen') ? '<button type="button" class="btn btn-block big" data-a="absen">🕒 Absen</button>' : ''}
     </div>
   </div>`;
 
@@ -186,7 +187,7 @@ export function lockView(root) {
     const a = e.target.closest('[data-a]');
     if (a && a.dataset.a === 'add') return go('addCashier', { canCancel: true });
     if (a && a.dataset.a === 'settings') return go('pengaturan');
-    if (a && a.dataset.a === 'absen') return go('absen');
+    if (a && a.dataset.a === 'back') return goHome();
     const c = e.target.closest('.cashier');
     if (c) openPin(Number(c.dataset.id));
   });
@@ -231,17 +232,19 @@ export function lockView(root) {
     );
   }
 
-  return { cleanup: off };
+  return { cleanup: off, back: atas ? goHome : undefined };
 }
 
 // Batas percobaan login dari server (429): disimpan di luar layar supaya hitung mundur tetap jalan bila layar dibuka ulang.
 let loginWaitUntil = 0;
 
 export function addCashierView(root, { canCancel = false, email = '', resetPin = false } = {}) {
+  const atas = punyaBeranda();
+  const back = canCancel ? () => go('lock') : atas ? goHome : undefined;
   root.innerHTML = `
   <div class="screen">
     <header class="topbar">
-      ${canCancel ? '<button type="button" class="icon-btn" data-a="back">←</button>' : ''}
+      ${back ? '<button type="button" class="icon-btn" data-a="back" aria-label="Kembali">←</button>' : ''}
       <div class="tb-left"><div class="tb-title">${resetPin ? 'Buat PIN baru' : 'Tambah kasir'}</div><div class="tb-sub">Login akun kasir (perlu internet)</div></div>
       <div class="tb-right"><span data-conn>${connBadgeHtml()}</span></div>
     </header>
@@ -263,7 +266,7 @@ export function addCashierView(root, { canCancel = false, email = '', resetPin =
         </div>
         <div id="err" class="error" hidden></div>
         <button type="submit" class="btn btn-primary btn-block" id="go">Masuk</button>
-        ${canCancel ? '' : '<button type="button" class="btn btn-block" data-a="settings">Pengaturan</button>'}
+        ${back ? '' : '<button type="button" class="btn btn-block" data-a="settings">Pengaturan</button>'}
       </form>
     </div>
   </div>`;
@@ -298,7 +301,7 @@ export function addCashierView(root, { canCancel = false, email = '', resetPin =
 
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]');
-    if (a && a.dataset.a === 'back') go('lock');
+    if (a && a.dataset.a === 'back') back();
     if (a && a.dataset.a === 'settings') go('pengaturan');
   });
 
@@ -382,6 +385,6 @@ export function addCashierView(root, { canCancel = false, email = '', resetPin =
       off();
       clearInterval(waitTimer);
     },
-    back: canCancel ? () => go('lock') : undefined,
+    back,
   };
 }

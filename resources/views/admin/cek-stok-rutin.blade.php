@@ -31,7 +31,7 @@
   <p>Tugas cek stok fisik yang muncul sendiri di aplikasi <b>Kasir HP</b> setiap hari jadwal, mulai jam yang diatur
      (mis. menjelang tutup toko). Cukup diatur sekali; tugas berulang terus sampai diubah atau dimatikan.
      Setiap hari daftarnya berisi <b>barang tetap</b> ditambah beberapa <b>barang acak</b> yang masih berstok.
-     Siapa saja pegawai yang dicentang dan sedang login di HP kasir toko ini bisa mengerjakannya.
+     Siapa saja pegawai yang dicentang bisa mengerjakannya, kasir maupun bukan.
      Pegawai tidak melihat stok sistem (hitung buta). Hasilnya masuk ke <a href="{{ route('admin.sidak.index') }}">Sidak Stok</a>; stok tidak diubah.</p>
   <p><a href="{{ route('admin.kasir-hp.index') }}">&larr; Kasir HP</a></p>
 
@@ -111,11 +111,12 @@
       <div style="flex:1">
         <span class="cs-label">Pegawai yang bisa membuka menu Cek Stok di Kasir HP</span>
         @forelse($pegawai as $p)
-          <label class="cs-check"><input type="checkbox" name="cashier_ids[]" value="{{ $p->id }}" @checked(in_array($p->id, array_map('intval', (array) $pegawaiPilih)))> {{ $p->name }}</label>
+          <label class="cs-check"><input type="checkbox" name="cashier_ids[]" value="{{ $p->id }}" @checked(in_array($p->id, array_map('intval', (array) $pegawaiPilih)))> {{ $p->name }}{{ $p->isKasir() ? '' : ' (non-kasir)' }}</label>
         @empty
-          <div class="cs-muted">Belum ada pegawai kasir aktif di toko ini.</div>
+          <div class="cs-muted">Belum ada pegawai aktif di toko ini.</div>
         @endforelse
-        <div class="cs-muted">Menu muncul di HP kasir toko ini (menu ☰) saat pegawai yang dicentang sedang login.</div>
+        <div class="cs-muted">Menu <b>Cek Stok</b> muncul di halaman depan aplikasi: di HP toko yang bermenu Kasir (pengecek memilih namanya),
+          dan di HP pribadi yang pemiliknya dicentang di sini. Butuh aplikasi Kasir HP 1.4.0 atau lebih baru.</div>
       </div>
     </div>
 

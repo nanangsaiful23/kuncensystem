@@ -11,7 +11,7 @@ Kasir tidak pernah menunggu server.
 
 ### 1. Pasang aplikasi di HP
 
-1. Salin file `KasirHP-1.0.0.apk` ke HP (kabel USB, WhatsApp ke diri sendiri, Google Drive, dsb.).
+1. Salin file `KasirHP-<versi>.apk` (hasil build disimpan di `mobile/kasir-hp/release/`) ke HP (kabel USB, WhatsApp ke diri sendiri, Google Drive, dsb.).
 2. Buka file itu di HP. Android akan bertanya soal **sumber tidak dikenal** →
    pilih **Setelan** → aktifkan **Izinkan dari sumber ini** → kembali → **Pasang**.
 3. Kalau muncul peringatan Play Protect ("aplikasi tidak dikenal"), pilih **Tetap pasang**.
@@ -40,6 +40,16 @@ Update berikutnya: cukup pasang APK versi baru di atasnya. Data & transaksi di H
 3. Berikutnya cukup pilih nama kasir + PIN — **tetap bisa walau offline**.
 4. Satu HP bisa dipakai beberapa kasir. Lupa PIN → **Tambah kasir / lupa PIN** (login ulang online).
 5. Salah PIN 5 kali → tunggu 1 menit.
+
+### Susunan menu (sejak 1.4.0)
+
+- **Beranda** berisi Kasir, Absen, dan Cek stok, sesuai yang aktif di HP itu. Kalau hanya satu yang
+  aktif, layar itu langsung menjadi layar depan.
+- **←** dan tombol kembali Android selalu naik satu tingkat sampai Beranda. **⚙ Pengaturan** ada di layar depan
+  (dan di menu ☰ kasir).
+- Kembali ke Beranda tidak mengeluarkan kasir; tekan **Kunci / ganti kasir** kalau HP mau dipakai orang lain.
+- **Cek stok** tidak dicentang per HP. Admin mencentang pegawainya di **Pengaturan › Kasir HP › Cek Stok Rutin**
+  (kasir maupun non-kasir). Di HP toko pengecek memilih namanya; di HP pribadi menu muncul kalau pemiliknya dicentang.
 
 ### 4. Melayani pembeli
 

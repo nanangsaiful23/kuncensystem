@@ -107,6 +107,8 @@ export function closeTopSheet() {
   return true;
 }
 
+export const hasSheet = () => stack.length > 0;
+
 export function closeAllSheets() {
   while (stack.length) stack[stack.length - 1].close();
 }

@@ -94,7 +94,7 @@ class CekStokRutinController extends Controller
             return back()->withInput()->withErrors(['random_count' => 'Daftar kosong: pilih barang tetap atau isi jumlah barang acak.']);
         }
 
-        // Hanya pegawai kasir aktif toko ini yang bisa dicentang.
+        // Hanya pegawai aktif toko ini (kasir maupun non-kasir) yang bisa dicentang.
         $bolehIds = $this->pegawaiToko($storeId)->pluck('id')->all();
         $pegawai  = array_values(array_intersect($bolehIds, array_map('intval', $data['cashier_ids'] ?? [])));
 
@@ -133,10 +133,10 @@ class CekStokRutinController extends Controller
         return response()->json(['goods' => $goods->map(fn ($g) => ['id' => $g->id, 'code' => $g->code, 'name' => $g->getFullName()])->values()]);
     }
 
-    /** Pegawai kasir aktif yang bekerja di toko ini (toko utama atau toko tambahan). */
+    /** Pegawai aktif (kasir & non-kasir) yang bekerja di toko ini (toko utama atau toko tambahan). */
     private function pegawaiToko(int $storeId)
     {
-        return Cashier::whereNull('deleted_at')->where('is_active', 1)->kasir()->orderBy('name')->get()
+        return Cashier::whereNull('deleted_at')->where('is_active', 1)->orderBy('name')->get()
             ->filter(fn ($c) => $c->bolehDiToko($storeId))->values();
     }
 

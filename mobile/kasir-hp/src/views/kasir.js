@@ -11,7 +11,7 @@ import { mountStatus } from '../status.js';
 import { bus } from '../bus.js';
 import { scan, isScanning, pauseScan, setScanText } from '../scanner.js';
 import { syncNow, adminChanged, adminNote, canReachServer, lookupOnServer } from '../sync.js';
-import { bolehCekStok, cekStokWaktunya } from '../menu.js';
+import { bolehCekStok, cekStokWaktunya, punyaBeranda, goHome } from '../menu.js';
 import { extrasHtml, handleExtrasClick } from './extras.js';
 
 const BARCODE_RE = /^\d{6,}$/; // angka >= 6 digit = barcode (bukan nama barang)
@@ -38,8 +38,9 @@ export function kasirView(root) {
   root.innerHTML = `
   <div class="screen kasir">
     <header class="topbar">
+      ${punyaBeranda() ? '<button type="button" class="icon-btn" data-a="back" aria-label="Kembali">←</button>' : ''}
       <div class="tb-left">
-        <div class="tb-title">Kasir HP <span class="dev-code">${esc(device.code || '')}</span></div>
+        <div class="tb-title">Kasir <span class="dev-code">${esc(device.code || '')}</span></div>
         <div class="tb-sub">👤 ${esc(session.cashier.name)} · <span data-status="printer"></span></div>
       </div>
       <div class="tb-right">
@@ -211,6 +212,7 @@ export function kasirView(root) {
       if (await confirmBox('Kosongkan keranjang?', { ok: 'Kosongkan', danger: true })) resetCart();
     }
     if (act === 'menu') openMenu();
+    if (act === 'back') goHome();
     if (act === 'conn') go('pengaturan');
     if (act === 'cekstok') go('cekstok');
   });
@@ -442,14 +444,13 @@ export function kasirView(root) {
 
   function openMenu() {
     const s = openSheet({
-      title: 'Menu',
+      title: 'Menu kasir',
       html: `
         <div class="menu">
           <button type="button" data-m="riwayat">🧾 Riwayat transaksi</button>
-          ${bolehCekStok(session.cashier) ? '<button type="button" data-m="cekstok">📋 Cek stok (tugas harian)</button>' : ''}
           <button type="button" data-m="sync">🔄 Sinkronkan sekarang</button>
           <button type="button" data-m="pengaturan">⚙ Pengaturan (sambungan, printer)</button>
-          <button type="button" data-m="lock">🔒 Ganti kasir / kunci</button>
+          <button type="button" data-m="lock">🔒 Kunci / ganti kasir</button>
         </div>`,
     });
     s.body.addEventListener('click', async (e) => {
@@ -457,7 +458,6 @@ export function kasirView(root) {
       if (!m) return;
       s.close();
       if (m.dataset.m === 'riwayat') go('riwayat');
-      if (m.dataset.m === 'cekstok') go('cekstok');
       if (m.dataset.m === 'pengaturan') go('pengaturan');
       if (m.dataset.m === 'lock') go('lock');
       if (m.dataset.m === 'sync') {
@@ -500,7 +500,8 @@ export function kasirView(root) {
         results.hidden = true;
         return;
       }
-      App.minimizeApp();
+      if (punyaBeranda()) goHome();
+      else App.minimizeApp();
     },
   };
 }

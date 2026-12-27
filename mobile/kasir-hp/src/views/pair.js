@@ -2,15 +2,16 @@
 
 import * as db from '../db.js';
 import { api, setToken } from '../api.js';
-import { go } from '../router.js';
+import { go, session } from '../router.js';
 import { busy, toast, confirmBox } from '../ui.js';
 import { esc, normalizeServer } from '../util.js';
 import { scan } from '../scanner.js';
 import { startMonitor, syncInfo, ping } from '../sync.js';
 import { loadCatalog, loadMembers } from '../catalog.js';
-import { hasMenu } from '../menu.js';
+import { goHome } from '../menu.js';
 
-export function pairView(root, { canCancel = false } = {}) {
+export function pairView(root, { canCancel = false, from = null } = {}) {
+  const back = canCancel ? () => go('pengaturan', { from }) : undefined;
   root.innerHTML = `
   <div class="screen">
     <header class="topbar">
@@ -69,7 +70,6 @@ export function pairView(root, { canCancel = false } = {}) {
     try {
       const r = await api.pair(server, code);
       if (!r.token || !r.device) throw new Error('Jawaban server tidak lengkap.');
-      const oldDevice = db.kv('device');
       if (oldServer !== server) {
         // Server lain: data barang, member, dan akun kasir lama tidak berlaku.
         await Promise.all([db.clear('goods'), db.clear('members'), db.clear('cashiers')]);
@@ -85,10 +85,8 @@ export function pairView(root, { canCancel = false } = {}) {
       toast(`Terpasang sebagai ${r.device.name} (${r.device.code})`, 'ok', 3500);
       startMonitor();
       ping(); // status sambungan langsung diperbarui (mis. dari "Ditolak" ke "Online")
-      // HP absen (tanpa menu Kasir) tidak mengunduh data toko.
-      if (!hasMenu('kasir')) go('absen');
-      else if (oldServer === server && oldDevice && db.kv('catalogSince')) go('lock');
-      else go('download');
+      session.cashier = null;
+      goHome(); // data toko diunduh saat menu Kasir pertama kali dibuka
     } catch (e) {
       b.done();
       showErr(e.message);
@@ -98,7 +96,7 @@ export function pairView(root, { canCancel = false } = {}) {
   root.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-a]');
     if (!a) return;
-    if (a.dataset.a === 'back') go('pengaturan');
+    if (a.dataset.a === 'back') back();
     if (a.dataset.a === 'pair') doPair($('#server').value, $('#code').value);
     if (a.dataset.a === 'scan') {
       try {
@@ -130,5 +128,5 @@ export function pairView(root, { canCancel = false } = {}) {
     }
   });
 
-  return { back: canCancel ? () => go('pengaturan') : undefined };
+  return { back };
 }

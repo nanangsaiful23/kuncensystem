@@ -10,12 +10,18 @@ import { printer } from '../native.js';
 import { printTest } from '../sales.js';
 import { mountStatus, CONN_LABEL } from '../status.js';
 import { bus } from '../bus.js';
-import { hasMenu, menus, owner } from '../menu.js';
+import { hasMenu, menus, owner, goHome, bukaKasir, pegawaiCekStok } from '../menu.js';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
-export function pengaturanView(root) {
-  const backTo = !hasMenu('kasir') ? 'absen' : session.cashier ? 'kasir' : goodsCount() ? 'lock' : 'download';
+export function pengaturanView(root, params = {}, prev = null) {
+  // Kembali ke layar yang membuka Pengaturan.
+  const from = prev === 'pair' ? params.from : prev;
+  const back = () => {
+    if (hasMenu('kasir') && session.cashier && (from === 'kasir' || from === 'riwayat')) return go(from);
+    if (hasMenu('kasir') && ['lock', 'download', 'addCashier'].includes(from)) return bukaKasir();
+    return goHome();
+  };
 
   root.innerHTML = `
   <div class="screen">
@@ -62,7 +68,7 @@ export function pengaturanView(root) {
         <div class="row-between"><span>Kode perangkat</span><b>${esc(d.code || '-')}</b></div>
         <div class="row-between"><span>Nama perangkat</span><span>${esc(d.name || '-')}</span></div>
         ${d.store && d.store.name ? `<div class="row-between"><span>Toko</span><b>${esc(d.store.name)}</b></div>` : ''}
-        <div class="row-between"><span>Menu</span><span>${esc(menus().map((m) => (m === 'kasir' ? 'Kasir' : m === 'absen' ? 'Absen' : m)).join(', ') || '-')}</span></div>
+        <div class="row-between"><span>Menu</span><span>${esc(menus().map((m) => (m === 'kasir' ? 'Kasir' : m === 'absen' ? 'Absen' : m)).concat(pegawaiCekStok().length ? 'Cek stok' : []).join(', ') || '-')}</span></div>
         ${hasMenu('absen') ? `<div class="row-between"><span>Pemilik HP</span><span>${esc((owner() || {}).name || 'belum dipilih admin')}</span></div>` : ''}
         <div class="row-between"><span>Dicek</span><span>${conn.checkedAt ? ago(conn.checkedAt) : '-'}</span></div>
         ${conn.state !== 'online' && conn.error && !testResult ? `<div class="alert a-red">${esc(conn.error)}</div>` : ''}
@@ -224,7 +230,7 @@ export function pengaturanView(root) {
     }
     if (!a) return;
     const act = a.dataset.a;
-    if (act === 'back') go(session.cashier ? 'kasir' : goodsCount() ? 'lock' : 'download');
+    if (act === 'back') back();
     if (act === 'test') {
       const b = busy('Menghubungi server…');
       const r = await ping();
@@ -290,7 +296,7 @@ export function pengaturanView(root) {
       const msg = syncInfo.pending
         ? `Masih ada ${syncInfo.pending} transaksi belum terkirim. Transaksi tetap disimpan dan akan dikirim setelah HP terpasang lagi. Lanjut pasang ulang?`
         : 'Pasang ulang perangkat dengan kode baru dari admin?';
-      if (await confirmBox(msg, { ok: 'Pasang ulang' })) go('pair', { canCancel: true });
+      if (await confirmBox(msg, { ok: 'Pasang ulang' })) go('pair', { canCancel: true, from });
     }
   });
 
@@ -308,6 +314,6 @@ export function pengaturanView(root) {
       offStatus();
       offs.forEach((o) => o());
     },
-    back: () => go(backTo),
+    back,
   };
 }

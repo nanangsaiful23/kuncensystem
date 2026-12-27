@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Cashier;
 use App\Services\TokoAktif;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Database\QueryException;
  *
  * Diatur sekali oleh owner, berlaku terus sampai diubah/dimatikan. Pada hari
  * jadwal, sesudah jam check_time, pegawai yang boleh (cashier_ids) membuka
- * menu Cek Stok -> dibuat SATU sesi Sidak untuk hari itu berisi barang tetap
+ * menu Cek Stok (kasir atau bukan) -> dibuat SATU sesi Sidak untuk hari itu berisi barang tetap
  * (fixed_good_ids) + random_count barang acak yang masih berstok. Sesi yang
  * sama dipakai semua pegawai toko itu (siapa saja yang jaga).
  *
@@ -74,13 +75,18 @@ class StockCheckSchedule extends Model
         return $now->format('H:i') >= $this->check_time;
     }
 
-    /** Data jadwal untuk aplikasi Kasir HP (respons ping): menu & pengingat. */
+    /**
+     * Data jadwal untuk aplikasi Kasir HP (respons ping): menu & pengingat.
+     * pegawai: nama untuk pilihan "Siapa yang mengecek?" di HP bersama (aplikasi lama mengabaikannya).
+     */
     public function untukAplikasi(): array
     {
         return [
             'time'        => $this->check_time,
             'days'        => $this->daftarHari(),
             'cashier_ids' => $this->pegawai(),
+            'pegawai'     => Cashier::whereIn('id', $this->pegawai())->where('is_active', 1)->orderBy('name')
+                ->get(['id', 'name'])->map(fn ($c) => ['id' => (int) $c->id, 'name' => $c->name])->all(),
         ];
     }
 

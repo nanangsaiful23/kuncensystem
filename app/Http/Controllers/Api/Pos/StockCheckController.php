@@ -22,6 +22,9 @@ use Illuminate\Http\Request;
  * (hitung buta, supaya angka tidak disalin). Selisih dicatat di sesi Sidak dan
  * dilihat owner di Sidak Stok / halaman Cek Stok Rutin. Stok tidak diubah.
  *
+ * Pengecek tidak harus kasir: siapa saja yang dicentang di jadwal. Di HP bersama (menu Kasir)
+ * nama pengecek dipilih di aplikasi; di HP pribadi (tanpa menu Kasir) hanya pemilik HP.
+ *
  * Kesalahan izin dijawab 422 (bukan 403): aplikasi menganggap 403 = perangkat dinonaktifkan.
  */
 class StockCheckController extends Controller
@@ -135,6 +138,11 @@ class StockCheckController extends Controller
         }
         if (! $cashier->bolehDiToko(TokoAktif::id()) || ! $schedule->bolehDibuka($cashier->id)) {
             return $tolak('Akun ' . $cashier->name . ' tidak diberi akses menu Cek Stok. Minta admin mencentangnya di Cek Stok Rutin.');
+        }
+
+        $device = $request->attributes->get('pos_device');
+        if (! $device->punyaMenu('kasir') && (int) $device->cashier_id !== (int) $cashier->id) {
+            return $tolak('HP pribadi hanya bisa dipakai cek stok oleh pemiliknya.');
         }
 
         $request->attributes->set('cek_stok_cashier', $cashier);

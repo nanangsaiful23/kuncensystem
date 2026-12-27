@@ -10,7 +10,7 @@ let byDigits = new Map(); // barcode angka tanpa 0 di depan -> barang (null = le
 // Barcode yang sama bisa terbaca/tersimpan dengan jumlah angka 0 di depan yang berbeda:
 // UPC-A "089686010947" (Indomie) dibaca kamera sebagai EAN-13 "0089686010947", atau disimpan
 // tanpa 0 ("53314502111"). Hanya untuk kode angka >= 6 digit supaya kode toko pendek tidak tertukar.
-const digitsKey = (code) => (/^\d{6,}$/.test(code) ? code.replace(/^0+/, '') : null);
+export const digitsKey = (code) => (/^\d{6,}$/.test(code) ? code.replace(/^0+/, '') : null);
 let members = [];
 let membersById = new Map();
 

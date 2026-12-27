@@ -8,7 +8,7 @@ import { bus } from '../bus.js';
 import { esc, fmtTime } from '../util.js';
 import { confirmBox, toast } from '../ui.js';
 import { connBadgeHtml } from '../status.js';
-import { hasMenu, owner } from '../menu.js';
+import { owner, punyaBeranda, goHome } from '../menu.js';
 import { LABEL, absenInfo, todayList, stateOf, tap, send, pullToday, refreshPending } from '../absen.js';
 import { canReachServer, startMonitor } from '../sync.js';
 
@@ -24,14 +24,14 @@ function menit(ms) {
 export function absenView(root) {
   startMonitor();
   const device = db.kv('device') || {};
-  const kasir = hasMenu('kasir');
+  const atas = punyaBeranda();
   root.innerHTML = `
   <div class="screen">
     <header class="topbar">
-      ${kasir ? '<button type="button" class="icon-btn" data-a="back" aria-label="Kembali">←</button>' : ''}
+      ${atas ? '<button type="button" class="icon-btn" data-a="back" aria-label="Kembali">←</button>' : ''}
       <div class="tb-left"><div class="tb-title">Absen</div><div class="tb-sub">${esc(device.name || '')}</div></div>
       <div class="tb-right"><span data-conn>${connBadgeHtml()}</span>
-        <button type="button" class="icon-btn" data-a="settings" aria-label="Pengaturan">⚙</button></div>
+        ${atas ? '' : '<button type="button" class="icon-btn" data-a="settings" aria-label="Pengaturan">⚙</button>'}</div>
     </header>
     <div class="content" id="body"></div>
   </div>`;
@@ -137,7 +137,7 @@ export function absenView(root) {
     const a = e.target.closest('[data-a]');
     if (!a) return;
     if (a.dataset.a === 'settings') go('pengaturan');
-    if (a.dataset.a === 'back') go('lock');
+    if (a.dataset.a === 'back') goHome();
     if (a.dataset.a === 'reload') pullToday().then(draw);
   });
 
@@ -162,6 +162,6 @@ export function absenView(root) {
       offConn();
       clearInterval(timer);
     },
-    back: kasir ? () => go('lock') : undefined,
+    back: atas ? goHome : undefined,
   };
 }

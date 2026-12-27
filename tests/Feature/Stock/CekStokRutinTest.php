@@ -182,6 +182,41 @@ class CekStokRutinTest extends StockTestCase
         $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $this->rina)->assertOk()->assertJsonPath('status', 'libur');
     }
 
+    public function test_pengecek_non_kasir_di_hp_pribadi_tanpa_menu_kasir(): void
+    {
+        $barang = $this->siapkanBarang();
+        $gudang = DB::table('cashiers')->insertGetId(['store_id' => 1, 'name' => 'Agus Gudang', 'jenis' => 'non_kasir', 'email' => null, 'password' => null, 'is_active' => 1]);
+        $hp = PosDevice::forceCreate(['store_id' => 1, 'name' => 'HP Agus', 'code' => 'HP' . random_int(1000, 9999), 'is_active' => true, 'menus' => 'absen', 'cashier_id' => $gudang]);
+        $tokenAgus = $hp->issueToken();
+
+        // Pegawai non-kasir tampil dan bisa dicentang
+        $this->actingAs($this->admin('superadmin'), 'admin')->get('/admin/kasir-hp/cek-stok?toko=1')->assertOk()->assertSee('Agus Gudang (non-kasir)');
+        $this->simpanJadwal($barang, [$this->rina, $gudang])->assertRedirect();
+        $this->assertEqualsCanonicalizing([$this->rina, $gudang], StockCheckSchedule::untukToko(1)->pegawai());
+
+        Carbon::setTestNow('2026-12-21 20:35:00');
+        $agus = fn () => $this->withHeader('Authorization', 'Bearer ' . $tokenAgus);
+        $agus()->getJson('/api/pos/v1/ping')->assertOk()->assertJsonPath('device.menus', ['absen'])
+            ->assertJsonPath('device.cek_stok.pegawai', [['id' => $gudang, 'name' => 'Agus Gudang'], ['id' => $this->rina, 'name' => 'Rina']]);
+
+        // HP pribadi tanpa menu Kasir: pemiliknya bisa mengerjakan sampai selesai
+        $r = $agus()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $gudang)->assertOk()->assertJsonPath('task.total', 4);
+        $id = $r->json('task.id');
+        foreach ($r->json('task.items') as $item) {
+            $agus()->postJson("/api/pos/v1/stock-check/$id/count", ['cashier_id' => $gudang, 'good_id' => $item['good_id'], 'real_stock' => 2])->assertOk();
+        }
+
+        // ... tetapi tidak atas nama pegawai lain
+        $agus()->postJson("/api/pos/v1/stock-check/$id/finish", ['cashier_id' => $this->rina])->assertStatus(422)->assertJsonPath('code', 'cek_stok_denied');
+        $agus()->postJson("/api/pos/v1/stock-check/$id/finish", ['cashier_id' => $gudang])->assertOk()->assertJsonPath('task.counted_by', 'Agus Gudang');
+
+        // Data kasir tetap tertutup untuk HP pribadi
+        $agus()->getJson('/api/pos/v1/catalog')->assertStatus(403)->assertJsonPath('code', 'menu_off');
+
+        // HP bersama (menu Kasir): pegawai non-kasir juga boleh dipilih sebagai pengecek
+        $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $gudang)->assertOk()->assertJsonPath('task.id', $id);
+    }
+
     public function test_jadwal_nonaktif_dan_daftar_kosong(): void
     {
         $barang = $this->siapkanBarang();

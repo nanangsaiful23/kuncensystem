@@ -465,3 +465,17 @@ body.scanning #app, body.scanning .overlay, body.scanning #toast { display: none
 .cs-label { display: block; font-weight: 700; margin: 12px 0 6px; }
 .cs-input { width: 100%; font-size: 28px; padding: 10px; text-align: center; border: 2px solid var(--muted); border-radius: 10px; }
 .cs-remind { display: block; width: calc(100% - 24px); text-align: left; border: 0; font: inherit; cursor: pointer; }
+.cs-who { display: flex; justify-content: space-between; align-items: center; margin: 0 12px 4px; min-height: 36px; }
+
+/* ---- Beranda ---- */
+.tile { display: flex; align-items: center; width: 100%; min-height: 92px; padding: 14px; margin-bottom: 12px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); cursor: pointer; }
+.tile:active { background: #f7faf8; }
+.tile-icon { width: 52px; font-size: 32px; text-align: center; flex: none; }
+.tile-main { flex: 1; min-width: 0; margin-left: 12px; }
+.tile-main b { display: block; font-size: 20px; }
+.tile-main small { display: block; font-size: 14px; color: var(--muted); }
+.tile-go { font-size: 28px; color: var(--muted); margin-left: 8px; }
+.tile-warn { background: var(--yellow-bg); border-color: #f5d58a; }
+.tile-warn small { color: var(--yellow); font-weight: 600; }
+.tile-sub { display: block; min-height: 44px; margin: -6px auto 12px; padding: 8px 16px; border: 0; background: transparent; color: var(--muted); font-size: 14.5px; cursor: pointer; }

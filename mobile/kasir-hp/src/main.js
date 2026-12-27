@@ -6,8 +6,8 @@ import { getToken } from './api.js';
 import { loadCatalog, loadMembers } from './catalog.js';
 import { startMonitor, refreshCounts, pruneOldSales } from './sync.js';
 import { printer, isNative } from './native.js';
-import { register, go, currentView } from './router.js';
-import { closeTopSheet, toast } from './ui.js';
+import { register, go, currentView, session } from './router.js';
+import { closeTopSheet, hasSheet, toast } from './ui.js';
 import { bus } from './bus.js';
 import { isScanning, stopScan } from './scanner.js';
 
@@ -21,7 +21,8 @@ import { riwayatView } from './views/riwayat.js';
 import { pengaturanView } from './views/pengaturan.js';
 import { absenView } from './views/absen.js';
 import { cekStokView } from './views/cekstok.js';
-import { hasMenu, goHome, KASIR_VIEWS } from './menu.js';
+import { homeView } from './views/home.js';
+import { hasMenu, goHome, menuUtama, punyaBeranda, KASIR_VIEWS } from './menu.js';
 import { pruneAbsen } from './absen.js';
 
 register('pair', pairView);
@@ -35,10 +36,14 @@ register('riwayat', riwayatView);
 register('pengaturan', pengaturanView);
 register('absen', absenView);
 register('cekstok', cekStokView);
+register('home', homeView);
+
+let menuTerakhir = '';
 
 async function boot() {
   await db.openDb();
   await db.loadKv();
+  menuTerakhir = menuUtama().join();
   await Promise.all([loadCatalog(), loadMembers()]);
   pruneOldSales().catch(() => {});
   pruneAbsen().catch(() => {});
@@ -54,9 +59,12 @@ async function boot() {
   goHome();
 }
 
-// Admin mengubah menu perangkat ini (Kasir / Absen): pindah ke layar yang sesuai.
+// Admin mengubah menu perangkat ini (Kasir / Absen / Cek Stok): pindah ke layar yang sesuai.
 bus.on('device', () => {
   const cur = currentView();
+  const berubah = menuTerakhir !== menuUtama().join();
+  menuTerakhir = menuUtama().join();
+  if (!hasMenu('kasir')) session.cashier = null;
   if (!cur) return;
   if (KASIR_VIEWS.includes(cur.name) && !hasMenu('kasir')) {
     toast('Menu Kasir dimatikan admin untuk perangkat ini.', 'warn', 4000);
@@ -64,6 +72,10 @@ bus.on('device', () => {
   } else if (cur.name === 'absen' && !hasMenu('absen')) {
     toast('Menu Absen dimatikan admin untuk perangkat ini.', 'warn', 4000);
     goHome();
+  } else if (berubah && !hasSheet()) {
+    // Beranda baru ada / tidak ada lagi: gambar ulang layar depan supaya tombol ← dan ⚙ sesuai.
+    if (cur.name === 'home' && !punyaBeranda()) goHome();
+    else if (cur.name === 'absen' || cur.name === 'lock') go(cur.name);
   }
 });
 
