@@ -38,6 +38,13 @@ Route::get('biaya-tambahan', 'BiayaTambahanController@index')->name('biaya-tamba
 Route::post('biaya-tambahan', 'BiayaTambahanController@simpan')->name('biaya-tambahan.simpan');
 // Barang > Harga Beli Antarsatuan Tidak Cocok (laporan)
 Route::get('harga-beli-tidak-cocok', 'HargaBeliTidakCocokController@index')->name('harga-beli-tidak-cocok');
+// Barang > Ubah Harga Massal
+Route::get('ubah-harga-massal', 'UbahHargaMassalController@index')->name('ubah-harga-massal');
+Route::get('ubah-harga-massal/cari', 'UbahHargaMassalController@cari')->name('ubah-harga-massal.cari');
+Route::get('ubah-harga-massal/barang', 'UbahHargaMassalController@barang')->name('ubah-harga-massal.barang');
+Route::post('ubah-harga-massal', 'UbahHargaMassalController@simpan')->name('ubah-harga-massal.simpan');
+Route::post('ubah-harga-massal/pengaturan', 'UbahHargaMassalController@pengaturan')->name('ubah-harga-massal.pengaturan');
+Route::post('ubah-harga-massal/{id}/kembalikan', 'UbahHargaMassalController@kembalikan')->name('ubah-harga-massal.kembalikan')->whereNumber('id');
 // Barang > Broadcast Harga WA
 Route::get('broadcast-harga', 'BroadcastHargaController@index')->name('broadcast-harga');
 Route::post('broadcast-harga', 'BroadcastHargaController@simpan')->name('broadcast-harga.simpan');

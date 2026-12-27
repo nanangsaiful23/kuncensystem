@@ -132,9 +132,9 @@ class HargaBeliDasar
         return Journal::create([
             'type'              => 'other_payment',
             'journal_date'      => $tanggal ?? date('Y-m-d'),
-            'name'              => $naik
+            'name'              => mb_strimwidth($naik
                 ? 'Laba kenaikan harga barang ' . $good->getFullName() . ' id good unit ' . $unitId . ' (' . $sumber . '; ' . $rincian . ')'
-                : $selisih->name . ' (penyusutan harga barang ' . $good->getFullName() . ' id good unit ' . $unitId . ' dari ' . $sumber . '; ' . $rincian . ')',
+                : $selisih->name . ' (penyusutan harga barang ' . $good->getFullName() . ' id good unit ' . $unitId . ' dari ' . $sumber . '; ' . $rincian . ')', 0, 255, '…'),
             'debit_account_id'  => $naik ? $persediaan->id : $selisih->id,
             'debit'             => $amount,
             'credit_account_id' => $naik ? $selisih->id : $persediaan->id,

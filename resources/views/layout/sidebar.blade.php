@@ -161,6 +161,9 @@
             @if(canMenu('barang.grosir'))
               <li class="{{ Request::segment(2) == 'good' && Request::segment(3) == 'wholesalePrice' ? 'active' : ''  }}"><a href="{{ url('/' . $role . '/good/wholesalePrice') }}"><i class="fa fa-circle-o"></i> Harga Grosir Tidak Sesuai</a></li>
             @endif
+            @if($role == 'admin' && canMenu('barang.ubah_harga_massal') && canMenu('info.harga_beli'))
+              <li class="{{ Request::is('admin/ubah-harga-massal*') ? 'active' : '' }}"><a href="{{ route('admin.ubah-harga-massal') }}"><i class="fa fa-circle-o"></i> Ubah Harga Massal</a></li>
+            @endif
             @if($role == 'admin' && canMenu('barang.harga_beli_satuan') && canMenu('info.harga_beli'))
               <li class="{{ Request::is('admin/harga-beli-tidak-cocok') ? 'active' : '' }}"><a href="{{ route('admin.harga-beli-tidak-cocok') }}"><i class="fa fa-circle-o"></i> Harga Beli Antarsatuan Tidak Cocok</a></li>
             @endif

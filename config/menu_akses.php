@@ -125,6 +125,11 @@ return [
                 'catatan' => 'barang yang harga beli satuannya tidak sama dengan harga per kg/pcs x isi satuan (laporan saja)',
                 'bawaan' => $supervisor, 'paths' => ['harga-beli-tidak-cocok'],
             ],
+            'barang.ubah_harga_massal' => [
+                'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Ubah Harga Massal',
+                'catatan' => 'ubah harga beli & jual banyak barang sekaligus tanpa loading, dengan riwayat dan tombol kembalikan (perlu juga Lihat & ubah harga beli)',
+                'bawaan' => $supervisor, 'paths' => ['ubah-harga-massal', 'ubah-harga-massal/*'],
+            ],
             'barang.ganti_nama' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Ganti Nama Barang',
                 'bawaan' => $supervisor, 'paths' => ['good/changeNameImport'],
