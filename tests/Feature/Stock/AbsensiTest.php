@@ -278,4 +278,79 @@ class AbsensiTest extends StockTestCase
         $this->assertEqualsWithDelta(110.3695, AttendancePlace::where('name', 'Toko')->value('lng'), 0.00001);
         $this->actingAs($super, 'admin')->post('/admin/absensi/lokasi', ['name' => 'Salah', 'koordinat' => 'jalan kuncen', 'radius' => 150])->assertSessionHasErrors('koordinat');
     }
+
+    /** Kumpul di toko utama, berangkat ke toko lain, kembali ke toko utama, pulang. */
+    public function test_rekap_perjalanan_terpisah_dari_lama_kerja(): void
+    {
+        $now  = Carbon::parse('2026-12-08 08:20');
+        $hari = Carbon::parse('2026-12-07');
+        $r = (new RekapAbsen(null, $now))->hari(collect([
+            $this->c('masuk', '2026-12-07 08:00'),
+            $this->c('perjalanan', '2026-12-07 08:10'),
+            $this->c('perjalanan', '2026-12-07 08:11'), // tekan dua kali
+            $this->c('sampai', '2026-12-07 08:40'),
+            $this->c('istirahat', '2026-12-07 12:00'),
+            $this->c('kembali', '2026-12-07 13:00'),
+            $this->c('perjalanan', '2026-12-07 16:20'),
+            $this->c('sampai', '2026-12-07 17:00'),
+            $this->c('pulang', '2026-12-07 17:10'),
+        ]), $hari);
+        $this->assertSame(70 * 60, $r['perjalanan']);
+        $this->assertSame(2, $r['jumlah_perjalanan']);
+        $this->assertSame(3600, $r['istirahat']);
+        $this->assertSame(7 * 3600, $r['kerja']); // 9 j 10 m - 1 j istirahat - 1 j 10 m perjalanan
+        $this->assertSame('pulang', $r['status']);
+        $this->assertSame(['9 catatan tanpa lokasi.'], $r['catatan']);
+
+        // Hari ini, masih di jalan.
+        $r = (new RekapAbsen(null, $now))->hari(collect([
+            $this->c('masuk', '2026-12-08 08:00'),
+            $this->c('perjalanan', '2026-12-08 08:05'),
+        ]), Carbon::parse('2026-12-08'));
+        $this->assertSame('perjalanan', $r['status']);
+        $this->assertSame('08:05', $r['perjalanan_sejak']->format('H:i'));
+        $this->assertSame(15 * 60, $r['perjalanan']);
+        $this->assertSame(5 * 60, $r['kerja']);
+
+        // Lupa tekan "Sampai": tidak ditebak.
+        $lupa = [$this->c('masuk', '2026-12-07 08:00'), $this->c('perjalanan', '2026-12-07 08:10')];
+        $r = (new RekapAbsen(null, $now))->hari(collect([...$lupa, $this->c('pulang', '2026-12-07 17:00')]), $hari);
+        $this->assertNull($r['kerja']);
+        $this->assertStringContainsString('Pulang 17:00 tanpa tekan "Sampai"', implode(' ', $r['catatan']));
+        $r = (new RekapAbsen(null, $now))->hari(collect([...$lupa, $this->c('istirahat', '2026-12-07 12:00'), $this->c('kembali', '2026-12-07 12:30'), $this->c('pulang', '2026-12-07 17:00')]), $hari);
+        $this->assertNull($r['kerja']);
+        $this->assertSame(1800, $r['istirahat']);
+        $r = (new RekapAbsen(null, $now))->hari(collect($lupa), $hari);
+        $this->assertNull($r['kerja']);
+        $this->assertContains('Perjalanan 08:10 tidak ditutup "Sampai".', $r['catatan']);
+    }
+
+    public function test_perjalanan_hanya_untuk_pegawai_toko_yang_dicentang_owner(): void
+    {
+        $lain  = DB::table('stores')->where('id', '!=', 1)->where('is_active', 1)->value('id')
+            ?? DB::table('stores')->insertGetId(['code' => 'UJI', 'name' => 'Toko Uji', 'is_active' => 1]);
+        $super = $this->admin('superadmin');
+        $ping  = fn () => $this->api()->getJson('/api/pos/v1/ping')->assertOk();
+        $atur  = fn (array $toko) => $this->actingAs($super, 'admin')->post('/admin/absensi/perjalanan', ['toko' => $toko]);
+
+        $ping()->assertJsonPath('device.absen.perjalanan', false);
+        $this->actingAs($this->admin('admin'), 'admin')->post('/admin/absensi/perjalanan', ['toko' => [1]])->assertForbidden();
+
+        // Toko lain dicentang: Budi (toko 1) belum memakainya sampai toko itu juga menjadi tokonya.
+        $atur([$lain])->assertRedirect()->assertSessionHasNoErrors();
+        $ping()->assertJsonPath('device.absen.perjalanan', false);
+        DB::table('cashier_stores')->insert(['cashier_id' => $this->budi, 'store_id' => $lain]);
+        $ping()->assertJsonPath('device.absen.perjalanan', true);
+
+        Carbon::setTestNow('2026-12-08 08:10:00');
+        $this->kirim([$this->log('masuk', '2026-12-08T08:00:00+07:00'), $this->log('perjalanan')])->assertOk()
+             ->assertJsonPath('results.1.status', 'saved')->assertJsonPath('today.1.type', 'perjalanan');
+        Carbon::setTestNow('2026-12-08 08:30:00');
+        $this->actingAs($super, 'admin')->get('/admin/absensi')->assertOk()->assertSee('Perjalanan sejak 08:10');
+        $this->kirim([$this->log('sampai')])->assertOk()->assertJsonPath('results.0.status', 'saved');
+        $this->actingAs($super, 'admin')->get('/admin/absensi')->assertOk()->assertSee('Sedang kerja')->assertSee('20 m');
+
+        $atur([])->assertRedirect();
+        $ping()->assertJsonPath('device.absen.perjalanan', false);
+    }
 }

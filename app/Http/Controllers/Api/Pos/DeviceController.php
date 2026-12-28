@@ -105,6 +105,8 @@ class DeviceController extends Controller
             'name'  => $device->name,
             'menus' => $device->daftarMenu(),
             'owner' => $owner ? ['id' => $owner->id, 'name' => $owner->name] : null,
+            // absen.perjalanan: tampilkan tombol Perjalanan & Sampai (diatur per toko di halaman Absensi Pegawai).
+            'absen' => ['perjalanan' => $owner !== null && \App\Models\AttendanceLog::pakaiPerjalanan($owner)],
             'store' => $device->dataToko(),
             // cek_stok: jadwal tugas cek stok rutin toko ini (menu Cek Stok & pengingat), null = tidak ada.
             'cek_stok' => $this->jadwalCekStok($device),

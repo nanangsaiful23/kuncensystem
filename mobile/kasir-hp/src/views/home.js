@@ -53,9 +53,11 @@ export function homeView(root) {
         ? `Sedang kerja${st.masukAt ? ' sejak ' + fmtTime(st.masukAt) : ''}`
         : st.status === 'istirahat'
           ? `Istirahat sejak ${fmtTime(st.breakStart)}`
-          : st.status === 'pulang'
-            ? 'Sudah pulang'
-            : 'Belum mulai kerja';
+          : st.status === 'perjalanan'
+            ? `Dalam perjalanan sejak ${fmtTime(st.tripStart)}`
+            : st.status === 'pulang'
+              ? 'Sudah pulang'
+              : 'Belum mulai kerja';
     return tile('absen', '🕒', 'Absen', `${esc(who.name)} · ${status}`);
   }
 

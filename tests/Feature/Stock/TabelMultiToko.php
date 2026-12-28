@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * stok), 2026_12_18_000001 (pencocokan barang), 2026_12_19_000001 (warna toko) dan
  * 2026_12_19_000002 (pemindahan barang), 2026_12_20_000001 (logo toko), 2026_12_21_000001
  * (toko tambahan pegawai), 2026_12_23_000001 (mutasi bank), 2026_12_24_000001
- * (broadcast harga WA), 2026_12_25_000001 (biaya tambahan nota).
+ * (broadcast harga WA), 2026_12_25_000001 (biaya tambahan nota),
+ * 2026_12_29_000001 (absen perjalanan per toko).
  * Semua migrasinya aman dijalankan ulang.
  *
  * Dipanggil StockTestCase::setUp() sekali per kelas tes, sesudah kelas itu
@@ -73,6 +74,7 @@ trait TabelMultiToko
             '2026_12_23_000001_mutasi_bank.php',
             '2026_12_24_000001_broadcast_harga.php',
             '2026_12_25_000001_biaya_tambahan.php',
+            '2026_12_29_000001_add_absen_perjalanan_to_stores.php',
         ] as $file) {
             (require database_path('migrations/' . $file))->up();
         }

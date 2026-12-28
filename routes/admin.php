@@ -392,6 +392,7 @@ Route::post('transfer-stok/{id}/batal', 'TransferStokController@batal')->name('t
 Route::get('absensi', 'AbsensiController@index')->name('absensi.index');
 Route::post('absensi/catatan', 'AbsensiController@storeLog')->name('absensi.log.store');
 Route::post('absensi/catatan/{log}/hapus', 'AbsensiController@destroyLog')->name('absensi.log.destroy');
+Route::post('absensi/perjalanan', 'AbsensiController@storePerjalanan')->name('absensi.perjalanan.store');
 Route::post('absensi/lokasi', 'AbsensiController@storePlace')->name('absensi.place.store');
 Route::post('absensi/lokasi/{place}/hapus', 'AbsensiController@destroyPlace')->name('absensi.place.destroy');
 

@@ -11,6 +11,8 @@ export const LABEL = {
   masuk: 'Mulai kerja',
   istirahat: 'Istirahat',
   kembali: 'Kembali kerja',
+  perjalanan: 'Perjalanan',
+  sampai: 'Sampai',
   pulang: 'Pulang',
 };
 
@@ -58,14 +60,17 @@ export async function todayList() {
 }
 
 /**
- * Status dari urutan catatan: belum | kerja | istirahat | pulang,
- * plus total istirahat hari ini (detik; istirahat yang sedang berjalan dihitung sampai sekarang).
+ * Status dari urutan catatan: belum | kerja | istirahat | perjalanan | pulang,
+ * plus total istirahat & perjalanan hari ini (ms; yang sedang berjalan dihitung sampai sekarang).
  */
 export function stateOf(list, now = Date.now()) {
   let status = 'belum';
   let breakStart = null;
   let istirahat = 0;
   let jumlah = 0;
+  let tripStart = null;
+  let perjalanan = 0;
+  let jumlahPerjalanan = 0;
   let masukAt = null;
   for (const x of list) {
     const t = Date.parse(x.at);
@@ -77,18 +82,34 @@ export function stateOf(list, now = Date.now()) {
         breakStart = t;
         jumlah++;
       }
+      tripStart = null;
       status = 'istirahat';
     } else if (x.type === 'kembali') {
       if (status === 'istirahat' && breakStart) istirahat += t - breakStart;
       breakStart = null;
       status = 'kerja';
+    } else if (x.type === 'perjalanan') {
+      if (status !== 'perjalanan') {
+        tripStart = t;
+        jumlahPerjalanan++;
+      }
+      breakStart = null;
+      status = 'perjalanan';
+    } else if (x.type === 'sampai') {
+      if (status === 'perjalanan' && tripStart) {
+        perjalanan += t - tripStart;
+        status = 'kerja';
+      }
+      tripStart = null;
     } else if (x.type === 'pulang') {
+      tripStart = null;
       breakStart = null; // istirahat tanpa "kembali kerja": tidak dihitung (owner yang mengoreksi)
       status = 'pulang';
     }
   }
   if (status === 'istirahat' && breakStart) istirahat += Math.max(0, now - breakStart);
-  return { status, istirahatMs: istirahat, jumlah, breakStart, masukAt };
+  if (status === 'perjalanan' && tripStart) perjalanan += Math.max(0, now - tripStart);
+  return { status, istirahatMs: istirahat, jumlah, breakStart, perjalananMs: perjalanan, jumlahPerjalanan, tripStart, masukAt };
 }
 
 export async function refreshPending() {

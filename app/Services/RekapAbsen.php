@@ -10,6 +10,8 @@ use Illuminate\Support\Collection;
 /**
  * Rekap absen pegawai per hari dari urutan tekan tombol:
  * masuk -> istirahat -> kembali -> ... -> pulang (boleh lebih dari satu kali masuk/pulang).
+ * Toko yang memakai perjalanan: perjalanan -> sampai di antara masuk dan pulang (mis. toko utama ->
+ * toko lain, lalu kembali lagi). Lama perjalanan dicatat terpisah, tidak ikut lama kerja.
  *
  * Yang tidak jelas TIDAK ditebak: lama kerja dikosongkan (null) dan diberi catatan, supaya
  * owner menambah koreksi (mis. lupa tekan "Kembali kerja" atau "Pulang").
@@ -31,6 +33,7 @@ class RekapAbsen
      * Rekap satu pegawai satu hari. $logs: catatan hari itu (urutan bebas).
      *
      * @return array{masuk: ?Carbon, pulang: ?Carbon, kerja: ?int, istirahat: int, jumlah_istirahat: int,
+     *               perjalanan: int, jumlah_perjalanan: int, perjalanan_sejak: ?Carbon,
      *               status: string, istirahat_sejak: ?Carbon, catatan: string[], logs: Collection}
      */
     public function hari(Collection $logs, Carbon $tanggal): array
@@ -40,11 +43,15 @@ class RekapAbsen
 
         $working = false;
         $onBreak = false;
+        $onTrip  = false;
         $sessionStart = null;
         $breakStart   = null;
-        $kotor     = 0; // detik dari mulai kerja sampai pulang (termasuk istirahat)
+        $tripStart    = null;
+        $kotor     = 0; // detik dari mulai kerja sampai pulang (termasuk istirahat & perjalanan)
         $istirahat = 0;
         $jumlah    = 0;
+        $perjalanan       = 0;
+        $jumlahPerjalanan = 0;
         $kerjaJelas = true;
         $masuk  = null;
         $pulang = null;
@@ -67,6 +74,11 @@ class RekapAbsen
                     if ($onBreak) {
                         break; // tekan dua kali: abaikan
                     }
+                    if ($onTrip) {
+                        $catatan[] = 'Istirahat ' . $at->format('H:i') . ' tanpa tekan "Sampai": lama perjalanan terakhir tidak diketahui.';
+                        $kerjaJelas = false;
+                        $onTrip = false;
+                    }
                     if (! $working) {
                         $catatan[] = 'Istirahat ' . $at->format('H:i') . ' tanpa "Mulai kerja" sebelumnya.';
                         $kerjaJelas = false;
@@ -85,7 +97,39 @@ class RekapAbsen
                     $onBreak = false;
                     break;
 
+                case 'perjalanan':
+                    if ($onTrip) {
+                        break; // tekan dua kali: abaikan
+                    }
+                    if ($onBreak) {
+                        $catatan[] = 'Perjalanan ' . $at->format('H:i') . ' tanpa tekan "Kembali kerja": lama istirahat terakhir tidak diketahui.';
+                        $kerjaJelas = false;
+                        $onBreak = false;
+                    }
+                    if (! $working) {
+                        $catatan[] = 'Perjalanan ' . $at->format('H:i') . ' tanpa "Mulai kerja" sebelumnya.';
+                        $kerjaJelas = false;
+                    }
+                    $onTrip    = true;
+                    $tripStart = $at;
+                    $jumlahPerjalanan++;
+                    break;
+
+                case 'sampai':
+                    if (! $onTrip) {
+                        $catatan[] = '"Sampai" ' . $at->format('H:i') . ' tanpa "Perjalanan" sebelumnya.';
+                        break;
+                    }
+                    $perjalanan += $tripStart->diffInSeconds($at);
+                    $onTrip = false;
+                    break;
+
                 case 'pulang':
+                    if ($onTrip) {
+                        $catatan[] = 'Pulang ' . $at->format('H:i') . ' tanpa tekan "Sampai": lama perjalanan terakhir tidak diketahui.';
+                        $kerjaJelas = false;
+                        $onTrip = false;
+                    }
                     if ($onBreak) {
                         $catatan[] = 'Pulang ' . $at->format('H:i') . ' tanpa tekan "Kembali kerja": lama istirahat terakhir tidak diketahui.';
                         $kerjaJelas = false;
@@ -115,10 +159,21 @@ class RekapAbsen
                 $kerjaJelas = false;
             }
         }
+        $perjalananSejak = null;
+        if ($onTrip) {
+            if ($isToday) {
+                $perjalanan += $tripStart->diffInSeconds($this->now);
+                $status = 'perjalanan';
+                $perjalananSejak = $tripStart;
+            } else {
+                $catatan[] = 'Perjalanan ' . $tripStart->format('H:i') . ' tidak ditutup "Sampai".';
+                $kerjaJelas = false;
+            }
+        }
         if ($working) {
             if ($isToday) {
                 $kotor += $sessionStart->diffInSeconds($this->now);
-                if ($status !== 'istirahat') {
+                if (! in_array($status, ['istirahat', 'perjalanan'], true)) {
                     $status = 'kerja';
                 }
             } else {
@@ -155,9 +210,12 @@ class RekapAbsen
         return [
             'masuk'            => $masuk,
             'pulang'           => $working ? null : $pulang,
-            'kerja'            => $kerjaJelas && $masuk ? max(0, (int) round($kotor - $istirahat)) : null,
+            'kerja'            => $kerjaJelas && $masuk ? max(0, (int) round($kotor - $istirahat - $perjalanan)) : null,
             'istirahat'        => (int) round($istirahat),
             'jumlah_istirahat' => $jumlah,
+            'perjalanan'        => (int) round($perjalanan),
+            'jumlah_perjalanan' => $jumlahPerjalanan,
+            'perjalanan_sejak'  => $perjalananSejak,
             'status'           => $status,
             'istirahat_sejak'  => $istirahatSejak,
             'catatan'          => $catatan,

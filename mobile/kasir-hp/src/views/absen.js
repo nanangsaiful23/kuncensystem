@@ -1,5 +1,7 @@
 // Layar absen (menu Absen, HP pribadi pegawai): satu tombol besar yang berganti sendiri
 // Mulai kerja -> Istirahat -> Kembali kerja -> ... -> Pulang.
+// Toko yang memakai perjalanan (diatur admin): saat kerja ada tombol Perjalanan, lalu tombol besar
+// menjadi Sampai. Tombol Sampai mengikuti status, jadi tetap ada walau admin mematikannya di tengah jalan.
 // Pegawai hanya melihat catatannya sendiri hari ini dan lama istirahatnya.
 
 import * as db from '../db.js';
@@ -8,7 +10,7 @@ import { bus } from '../bus.js';
 import { esc, fmtTime } from '../util.js';
 import { confirmBox, toast } from '../ui.js';
 import { connBadgeHtml } from '../status.js';
-import { owner, punyaBeranda, goHome } from '../menu.js';
+import { owner, punyaBeranda, goHome, pakaiPerjalanan } from '../menu.js';
 import { LABEL, absenInfo, todayList, stateOf, tap, send, pullToday, refreshPending } from '../absen.js';
 import { canReachServer, startMonitor } from '../sync.js';
 
@@ -64,10 +66,15 @@ export function absenView(root) {
     if (st.status === 'kerja') {
       statusText = `Sedang kerja${st.masukAt ? ` sejak <b>${fmtTime(st.masukAt)}</b>` : ''}`;
       main = { type: 'istirahat', cls: 'btn-istirahat', text: 'Istirahat' };
-      side = '<button type="button" class="btn btn-block" data-tap="pulang">Pulang</button>';
+      side =
+        (pakaiPerjalanan() ? `<button type="button" class="btn btn-block btn-perjalanan" data-tap="perjalanan" ${busyTap ? 'disabled' : ''}>Perjalanan</button>` : '') +
+        '<button type="button" class="btn btn-block" data-tap="pulang">Pulang</button>';
     } else if (st.status === 'istirahat') {
       statusText = `Istirahat sejak <b>${fmtTime(st.breakStart)}</b> · ${menit(now - st.breakStart)}`;
       main = { type: 'kembali', cls: 'btn-primary', text: 'Kembali kerja' };
+    } else if (st.status === 'perjalanan') {
+      statusText = `Dalam perjalanan sejak <b>${fmtTime(st.tripStart)}</b> · ${menit(now - st.tripStart)}`;
+      main = { type: 'sampai', cls: 'btn-perjalanan', text: 'Sampai' };
     } else if (st.status === 'pulang') {
       const last = list[list.length - 1];
       statusText = `Sudah pulang <b>${fmtTime(last && last.at)}</b>. Terima kasih!`;
@@ -96,6 +103,11 @@ export function absenView(root) {
       ${alert}
       <div class="card">
         <div class="row-between"><span>Istirahat hari ini</span><b>${menit(st.istirahatMs)}${st.jumlah ? ` <small class="muted">(${st.jumlah}x)</small>` : ''}</b></div>
+        ${
+          pakaiPerjalanan() || st.jumlahPerjalanan
+            ? `<div class="row-between"><span>Perjalanan hari ini</span><b>${menit(st.perjalananMs)}${st.jumlahPerjalanan ? ` <small class="muted">(${st.jumlahPerjalanan}x)</small>` : ''}</b></div>`
+            : ''
+        }
       </div>
       <div class="card">
         <div class="card-title">Catatan hari ini</div>

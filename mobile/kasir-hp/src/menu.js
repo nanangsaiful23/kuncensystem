@@ -29,6 +29,9 @@ export const hasMenu = (m) => menus().includes(m);
 /** Pemilik HP (pegawai) untuk menu Absen: { id, name } atau null. */
 export const owner = () => (db.kv('device') || {}).owner || null;
 
+/** Absen memakai Perjalanan & Sampai? (diatur admin per toko; server lama tidak mengirimnya = tidak) */
+export const pakaiPerjalanan = () => !!((db.kv('device') || {}).absen || {}).perjalanan;
+
 /** Menu yang bisa dibuka di perangkat ini, urut tampil. */
 export function menuUtama() {
   const out = ['kasir', 'absen'].filter(hasMenu);

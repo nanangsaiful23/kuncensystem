@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceLog;
 use App\Models\AttendancePlace;
 use App\Models\PosDevice;
+use App\Models\Store;
 use App\Services\RekapAbsen;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -14,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Absensi Pegawai (khusus superadmin/owner): siapa sedang kerja/istirahat, lama kerja
- * dan lama istirahat per hari, koreksi absen, dan lokasi toko.
+ * dan lama istirahat per hari, koreksi absen, lokasi toko, dan toko yang memakai perjalanan.
  */
 class AbsensiController extends Controller
 {
@@ -35,6 +36,8 @@ class AbsensiController extends Controller
         if (! Cashier::pastikanKolom() || ! AttendanceLog::pastikanTabel()) {
             return view('admin.absensi', ['tabelAda' => false]);
         }
+
+        $kolomPerjalanan = AttendanceLog::pastikanKolomPerjalanan();
 
         $dari   = $this->tanggal($request->get('dari')) ?? today();
         $sampai = $this->tanggal($request->get('sampai')) ?? $dari->copy();
@@ -76,11 +79,12 @@ class AbsensiController extends Controller
                 $r = $rekap->hari($isi, $d->copy());
                 $baris[] = ['pegawai' => $p, 'tanggal' => $d->copy(), 'r' => $r];
 
-                $t = $total[$p->id] ?? ['pegawai' => $p, 'hari' => 0, 'kerja' => 0, 'kerja_kosong' => 0, 'istirahat' => 0, 'jumlah_istirahat' => 0];
+                $t = $total[$p->id] ?? ['pegawai' => $p, 'hari' => 0, 'kerja' => 0, 'kerja_kosong' => 0, 'istirahat' => 0, 'jumlah_istirahat' => 0, 'perjalanan' => 0];
                 if ($isi->isNotEmpty()) {
                     $t['hari']++;
                     $t['istirahat'] += $r['istirahat'];
                     $t['jumlah_istirahat'] += $r['jumlah_istirahat'];
+                    $t['perjalanan'] += $r['perjalanan'];
                     if ($r['kerja'] === null) {
                         $t['kerja_kosong']++;
                     } else {
@@ -91,15 +95,25 @@ class AbsensiController extends Controller
             }
         }
 
+        // Toko yang memakai perjalanan + pegawainya (toko utama atau tambahan) yang tombolnya ikut muncul.
+        $toko       = Store::aktif();
+        $semua      = Cashier::whereNull('deleted_at')->where('is_active', 1)->orderBy('name')->get();
+        $pegawaiPer = $toko->mapWithKeys(fn ($t) => [$t->id => $semua->filter(fn ($p) => $p->bolehDiToko((int) $t->id))->pluck('name')->implode(', ')]);
+        $adaPerjalanan = $logs->contains(fn ($l) => in_array($l->type, ['perjalanan', 'sampai'], true))
+            || ($kolomPerjalanan && $toko->contains(fn ($t) => $t->absen_perjalanan));
+
         return view('admin.absensi', [
             'tabelAda' => true,
+            'toko'            => $toko,
+            'pegawaiPerToko'  => $pegawaiPer,
+            'kolomPerjalanan' => $kolomPerjalanan,
+            'adaPerjalanan'   => $adaPerjalanan,
             'dari'     => $dari,
             'sampai'   => $sampai,
             'satuHari' => $satuHari,
             'baris'    => $baris,
             'total'    => collect($total)->filter(fn ($t) => $t['hari'] > 0)->sortBy(fn ($t) => $t['pegawai']->name)->values(),
             'places'   => $places,
-            'semuaPegawai' => Cashier::whereNull('deleted_at')->where('is_active', 1)->orderBy('name')->get(['id', 'name']),
             'adaHpAbsen'   => $pemilikHp->isNotEmpty(),
         ]);
     }
@@ -153,6 +167,24 @@ class AbsensiController extends Controller
         AttendancePlace::create(['name' => $data['name'], 'lat' => $lat, 'lng' => $lng, 'radius' => $data['radius']]);
 
         return redirect()->back()->with('absensi_ok', 'Lokasi ' . $data['name'] . ' disimpan.');
+    }
+
+    /** Toko mana saja yang memakai absen perjalanan (tombol Perjalanan & Sampai di HP pegawainya). */
+    public function storePerjalanan(Request $request)
+    {
+        $data = $request->validate([
+            'toko'   => 'nullable|array',
+            'toko.*' => ['integer', Store::aturanAktif()],
+        ]);
+        abort_unless(AttendanceLog::kolomPerjalananAda(), 422, 'Kolom perjalanan belum ada. Buka halaman Absensi Pegawai sekali lagi.');
+
+        $pilih = array_map('intval', $data['toko'] ?? []);
+        foreach (Store::aktif() as $toko) {
+            $toko->absen_perjalanan = in_array((int) $toko->id, $pilih, true);
+            $toko->save();
+        }
+
+        return redirect()->back()->with('absensi_ok', 'Pengaturan perjalanan disimpan. HP pegawai mengikuti setelah terhubung ke internet.');
     }
 
     public function destroyPlace(AttendancePlace $place)

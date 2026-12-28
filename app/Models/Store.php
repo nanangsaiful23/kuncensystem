@@ -18,7 +18,7 @@ class Store extends Model
 
     protected $fillable = ['code', 'name', 'color', 'logo', 'address', 'phone', 'receipt_footer', 'is_active'];
 
-    protected $casts = ['is_active' => 'boolean'];
+    protected $casts = ['is_active' => 'boolean', 'absen_perjalanan' => 'boolean'];
 
     /** Pilihan warna di Pengaturan > Warna Toko; urutannya juga warna bawaan toko per id. */
     public const WARNA_PILIHAN = [

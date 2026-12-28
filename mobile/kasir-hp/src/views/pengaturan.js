@@ -12,7 +12,7 @@ import { mountStatus, CONN_LABEL } from '../status.js';
 import { bus } from '../bus.js';
 import { hasMenu, menus, owner, goHome, bukaKasir, pegawaiCekStok } from '../menu.js';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.6.0';
 
 export function pengaturanView(root, params = {}, prev = null) {
   // Kembali ke layar yang membuka Pengaturan.

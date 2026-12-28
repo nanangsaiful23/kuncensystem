@@ -15,6 +15,7 @@
   .ab-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
   .ab-kerja { background: #dff0d8; color: #3c763d; }
   .ab-istirahat { background: #fcf8e3; color: #8a6d3b; }
+  .ab-perjalanan { background: #d9edf7; color: #31708f; }
   .ab-pulang { background: #eee; color: #555; }
   .ab-belum { background: #f2dede; color: #a94442; }
   .ab-flag { color: #a94442; font-size: 12px; }
@@ -72,7 +73,7 @@
       <h4 style="margin-top:0">Ringkasan {{ $dari->format('d-m-Y') }} s/d {{ $sampai->format('d-m-Y') }}</h4>
       <div class="ab-scroll">
       <table class="ab-table">
-        <thead><tr><th>Pegawai</th><th class="ab-num">Hari masuk</th><th class="ab-num">Total kerja</th><th class="ab-num">Total istirahat</th><th class="ab-num">Rata-rata istirahat/hari</th><th class="ab-num">Kali istirahat</th></tr></thead>
+        <thead><tr><th>Pegawai</th><th class="ab-num">Hari masuk</th><th class="ab-num">Total kerja</th><th class="ab-num">Total istirahat</th><th class="ab-num">Rata-rata istirahat/hari</th><th class="ab-num">Kali istirahat</th>@if($adaPerjalanan)<th class="ab-num">Total perjalanan</th>@endif</tr></thead>
         <tbody>
           @foreach($total as $t)
             <tr>
@@ -83,6 +84,7 @@
               <td class="ab-num">{{ RekapAbsen::durasi($t['istirahat']) }}</td>
               <td class="ab-num">{{ RekapAbsen::durasi(intdiv($t['istirahat'], max(1, $t['hari']))) }}</td>
               <td class="ab-num">{{ $t['jumlah_istirahat'] }}</td>
+              @if($adaPerjalanan)<td class="ab-num">{{ RekapAbsen::durasi($t['perjalanan']) }}</td>@endif
             </tr>
           @endforeach
         </tbody>
@@ -98,7 +100,7 @@
       <thead>
         <tr>
           @unless($satuHari)<th>Tanggal</th>@endunless
-          <th>Pegawai</th><th>Status</th><th>Mulai kerja</th><th>Pulang</th><th class="ab-num">Lama kerja</th><th class="ab-num">Istirahat</th><th>Catatan</th><th></th>
+          <th>Pegawai</th><th>Status</th><th>Mulai kerja</th><th>Pulang</th><th class="ab-num">Lama kerja</th><th class="ab-num">Istirahat</th>@if($adaPerjalanan)<th class="ab-num">Perjalanan</th>@endif<th>Catatan</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -111,6 +113,7 @@
               @switch($r['status'])
                 @case('kerja') <span class="ab-badge ab-kerja">Sedang kerja</span> @break
                 @case('istirahat') <span class="ab-badge ab-istirahat">Istirahat sejak {{ $r['istirahat_sejak']->format('H:i') }}</span> @break
+                @case('perjalanan') <span class="ab-badge ab-perjalanan">Perjalanan sejak {{ $r['perjalanan_sejak']->format('H:i') }}</span> @break
                 @case('pulang') <span class="ab-badge ab-pulang">Pulang</span> @break
                 @default <span class="ab-badge ab-belum">Belum absen</span>
               @endswitch
@@ -119,11 +122,12 @@
             <td>{{ $r['pulang'] ? $r['pulang']->format('H:i') : '-' }}</td>
             <td class="ab-num">{{ RekapAbsen::durasi($r['kerja']) }}</td>
             <td class="ab-num">{{ RekapAbsen::durasi($r['istirahat']) }}@if($r['jumlah_istirahat'])<div class="ab-muted">{{ $r['jumlah_istirahat'] }}x</div>@endif</td>
+            @if($adaPerjalanan)<td class="ab-num">{{ RekapAbsen::durasi($r['perjalanan']) }}@if($r['jumlah_perjalanan'])<div class="ab-muted">{{ $r['jumlah_perjalanan'] }}x</div>@endif</td>@endif
             <td>@foreach($r['catatan'] as $c)<div class="ab-flag">{{ $c }}</div>@endforeach</td>
             <td><button type="button" class="btn btn-xs btn-default" onclick="abToggle({{ $i }})">Detail</button></td>
           </tr>
           <tr id="ab-d-{{ $i }}" class="ab-detail" style="{{ old('_baris') === (string) $i ? '' : 'display:none' }}">
-            <td colspan="{{ $satuHari ? 8 : 9 }}">
+            <td colspan="{{ ($satuHari ? 8 : 9) + ($adaPerjalanan ? 1 : 0) }}">
               @forelse($r['logs'] as $log)
                 <div class="ab-log">
                   <span class="ab-log-time">{{ $log->at->format('H:i:s') }}</span>
@@ -168,13 +172,33 @@
             </td>
           </tr>
         @empty
-          <tr><td colspan="9" class="ab-muted">Tidak ada absen di rentang ini.</td></tr>
+          <tr><td colspan="10" class="ab-muted">Tidak ada absen di rentang ini.</td></tr>
         @endforelse
       </tbody>
     </table>
     </div>
     @if(! $satuHari)
       <div class="ab-muted" style="margin-top:6px">Pegawai yang tidak absen sama sekali pada suatu hari tidak ditampilkan. Untuk menambah absen hari kosong, buka tanggal itu saja.</div>
+    @endif
+  </div>
+
+  <div class="ab-card">
+    <h4 style="margin-top:0">Perjalanan antar toko</h4>
+    <p class="ab-muted" style="font-size:13px">Centang toko yang pegawainya berkumpul di toko utama dulu, lalu berangkat ke toko itu (dan kembali lagi sebelum pulang).
+      Di HP pegawainya muncul tombol <b>Perjalanan</b> dan <b>Sampai</b>. Lama perjalanan dicatat terpisah, tidak ikut <b>Lama kerja</b>. Perlu aplikasi Kasir HP 1.6.0.</p>
+    @if($kolomPerjalanan)
+      <form method="POST" action="{{ route('admin.absensi.perjalanan.store') }}">
+        {{ csrf_field() }}
+        @foreach($toko as $t)
+          <div style="margin-bottom:6px">
+            <label style="font-weight:normal;margin:0"><input type="checkbox" name="toko[]" value="{{ $t->id }}" @checked($t->absen_perjalanan)> <b>{{ $t->name }}</b> pakai perjalanan</label>
+            <div class="ab-muted" style="margin-left:18px">Pegawai: {{ $pegawaiPerToko[$t->id] ?: 'belum ada' }}</div>
+          </div>
+        @endforeach
+        <button class="btn btn-primary">Simpan</button>
+      </form>
+    @else
+      <div class="alert alert-warning" style="margin:0">Kolom pengaturan gagal dibuat otomatis. Jalankan sekali <code>docs/sql/2026-12-29-absen-perjalanan.sql</code> di phpMyAdmin, lalu buka halaman ini lagi.</div>
     @endif
   </div>
 

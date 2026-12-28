@@ -16,10 +16,12 @@ class AttendanceLog extends Model
     use SoftDeletes;
 
     public const TYPES = [
-        'masuk'     => 'Mulai kerja',
-        'istirahat' => 'Istirahat',
-        'kembali'   => 'Kembali kerja',
-        'pulang'    => 'Pulang',
+        'masuk'      => 'Mulai kerja',
+        'istirahat'  => 'Istirahat',
+        'kembali'    => 'Kembali kerja',
+        'perjalanan' => 'Perjalanan', // berangkat ke toko lain di tengah jam kerja
+        'sampai'     => 'Sampai',
+        'pulang'     => 'Pulang',
     ];
 
     /** Tertahan di HP lebih lama dari ini = ditandai "offline" di rekap. */
@@ -61,6 +63,33 @@ class AttendanceLog extends Model
         }
 
         return self::tabelAda();
+    }
+
+    /** Kolom stores.absen_perjalanan (toko yang memakai Perjalanan & Sampai) sudah ada? */
+    public static function kolomPerjalananAda(): bool
+    {
+        return Schema::hasColumn('stores', 'absen_perjalanan');
+    }
+
+    /** Buat kolom itu kalau belum ada. Hanya dari request GET, seperti pastikanTabel(). */
+    public static function pastikanKolomPerjalanan(): bool
+    {
+        if (! self::kolomPerjalananAda()) {
+            try {
+                (require database_path('migrations/2026_12_29_000001_add_absen_perjalanan_to_stores.php'))->up();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return self::kolomPerjalananAda();
+    }
+
+    /** Pegawai ini memakai absen perjalanan? (salah satu tokonya dicentang owner di halaman Absensi) */
+    public static function pakaiPerjalanan(\App\Cashier $pegawai): bool
+    {
+        return self::kolomPerjalananAda()
+            && Store::whereIn('id', $pegawai->tokoIds())->where('is_active', true)->where('absen_perjalanan', true)->exists();
     }
 
     public function cashier()

@@ -448,6 +448,9 @@ body.scanning #app, body.scanning .overlay, body.scanning #toast { display: none
 .absen-main:disabled { opacity: 0.6; }
 .btn-istirahat { background: #d97706; border-color: #d97706; color: #fff; }
 .btn-istirahat:active { background: #b45309; }
+.btn-perjalanan { background: #0369a1; border-color: #0369a1; color: #fff; }
+.btn-perjalanan:active { background: #075985; }
+.absen-card .btn-perjalanan:not(.absen-main) { margin-bottom: 12px; }
 .absen-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .absen-row:last-child { border-bottom: 0; }
 
