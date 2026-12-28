@@ -116,8 +116,7 @@ class DeviceController extends Controller
         if (! \App\Services\SkemaCekStokRutin::ada()) {
             return null;
         }
-        $jadwal = \App\Models\StockCheckSchedule::untukToko(\App\Services\TokoAktif::id());
 
-        return $jadwal && $jadwal->is_active ? $jadwal->untukAplikasi() : null;
+        return \App\Models\StockCheckSchedule::untukAplikasi(\App\Services\TokoAktif::id(), now());
     }
 }

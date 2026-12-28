@@ -73,6 +73,9 @@ class CekStokRutinTest extends StockTestCase
         }
         $jalankan('2026-12-23-cek-stok-rutin.sql', fn ($s) => (str_contains($s, 'ALTER TABLE `stock_inspections`') && $punya('stock_inspections', 'stock_check_schedule_id'))
             || (str_contains($s, 'ALTER TABLE `stock_inspection_details`') && $punya('stock_inspection_details', 'cashier_id')));
+        if (! $punya('stock_check_schedules', 'name')) {
+            $jalankan('2026-12-28-beberapa-tugas-cek-stok.sql', fn ($s) => false);
+        }
     }
 
     private function api(): self
@@ -107,7 +110,7 @@ class CekStokRutinTest extends StockTestCase
         $barang = $this->siapkanBarang();
         $this->simpanJadwal($barang, [$this->rina, $this->doni])->assertRedirect();
 
-        $jadwal = StockCheckSchedule::untukToko(1);
+        $jadwal = StockCheckSchedule::semuaToko(1)->first();
         $this->assertSame([$barang['Susu B'], $barang['Rokok A']], $jadwal->barangTetap());
         $this->assertSame('1,2,3,4,5,6', $jadwal->days);
 
@@ -174,7 +177,7 @@ class CekStokRutinTest extends StockTestCase
         $this->assertEquals(6, $this->stock($barang['Susu B']));
 
         // Owner melihat hasil hari ini dan hari jadwal yang tidak dikerjakan (Sabtu kemarin dulu; Minggu libur)
-        $this->actingAs($this->admin('superadmin'), 'admin')->get('/admin/kasir-hp/cek-stok?toko=1')->assertOk()
+        $this->actingAs($this->admin('superadmin'), 'admin')->get('/admin/kasir-hp/cek-stok?toko=1&tugas=' . $jadwal->id)->assertOk()
             ->assertSee('Selesai')->assertSee('Doni, Rina')->assertSee('Susu B');
 
         // Minggu (bukan hari jadwal): libur
@@ -192,7 +195,7 @@ class CekStokRutinTest extends StockTestCase
         // Pegawai non-kasir tampil dan bisa dicentang
         $this->actingAs($this->admin('superadmin'), 'admin')->get('/admin/kasir-hp/cek-stok?toko=1')->assertOk()->assertSee('Agus Gudang (non-kasir)');
         $this->simpanJadwal($barang, [$this->rina, $gudang])->assertRedirect();
-        $this->assertEqualsCanonicalizing([$this->rina, $gudang], StockCheckSchedule::untukToko(1)->pegawai());
+        $this->assertEqualsCanonicalizing([$this->rina, $gudang], StockCheckSchedule::semuaToko(1)->first()->pegawai());
 
         Carbon::setTestNow('2026-12-21 20:35:00');
         $agus = fn () => $this->withHeader('Authorization', 'Bearer ' . $tokenAgus);
@@ -228,5 +231,146 @@ class CekStokRutinTest extends StockTestCase
         Carbon::setTestNow('2026-12-22 21:00:00');
         $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $this->rina)->assertOk()->assertJsonPath('status', 'off');
         $this->api()->getJson('/api/pos/v1/ping')->assertOk()->assertJsonPath('device.cek_stok', null);
+    }
+
+    /** Admin menekan "Selesai Sidak" saat belum ada yang dihitung: tugas hari itu harus tetap bisa dibuka di HP. */
+    public function test_selesai_sidak_kosong_tidak_mengunci_tugas_hari_ini(): void
+    {
+        $barang = $this->siapkanBarang();
+        $this->simpanJadwal($barang, [$this->rina])->assertRedirect();
+        Carbon::setTestNow('2026-12-21 20:35:00');
+        $buka = fn () => $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $this->rina);
+        $id   = $buka()->assertOk()->json('task.id');
+
+        $this->actingAs($this->admin('superadmin'), 'admin')->post("/admin/sidak-stok/$id/selesai")->assertRedirect();
+        $buka()->assertOk()->assertJsonPath('status', 'ada')->assertJsonPath('task.id', $id)->assertJsonPath('task.finished_at', null);
+
+        // Sesi yang telanjur dibuang oleh versi lama (penyebab "jadwal tidak bisa dibuka lagi") dipulihkan
+        DB::table('stock_inspections')->where('id', $id)->update(['deleted_at' => now()]);
+        $buka()->assertOk()->assertJsonPath('task.id', $id)->assertJsonPath('task.total', 4);
+    }
+
+    /** Tugas yang keliru diselesaikan bisa dibuka lagi (hari ini) atau dibuang (hari lalu); tidak kalau sudah jadi opname. */
+    public function test_tugas_keliru_selesai_bisa_dibatalkan_admin(): void
+    {
+        $barang = $this->siapkanBarang();
+        $this->simpanJadwal($barang, [$this->rina], ['random_count' => 0])->assertRedirect();
+        Carbon::setTestNow('2026-12-21 20:35:00');
+        $buka = fn () => $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $this->rina)->assertOk();
+        $id   = $buka()->json('task.id');
+        $isi  = function () use ($id, $barang) {
+            foreach (['Susu B', 'Rokok A'] as $nama) {
+                $this->api()->postJson("/api/pos/v1/stock-check/$id/count", ['cashier_id' => $this->rina, 'good_id' => $barang[$nama], 'real_stock' => 0])->assertOk();
+            }
+            $this->api()->postJson("/api/pos/v1/stock-check/$id/finish", ['cashier_id' => $this->rina])->assertOk();
+        };
+        $admin = fn () => $this->actingAs($this->admin('superadmin'), 'admin');
+
+        $isi();
+        $admin()->get("/admin/sidak-stok/$id")->assertOk()->assertSee('Buka lagi, lanjutkan hitungan');
+        $admin()->post("/admin/sidak-stok/$id/buka-lagi")->assertRedirect();
+        $buka()->assertJsonPath('task.id', $id)->assertJsonPath('task.finished_at', null)->assertJsonPath('task.counted', 2);
+
+        $this->api()->postJson("/api/pos/v1/stock-check/$id/finish", ['cashier_id' => $this->rina])->assertOk();
+        $admin()->post("/admin/sidak-stok/$id/buka-lagi", ['ulang' => 1])->assertRedirect();
+        $buka()->assertJsonPath('task.id', $id)->assertJsonPath('task.counted', 0)->assertJsonPath('task.total', 2);
+
+        // Sudah dijadikan Stock Opname: tidak bisa dibatalkan
+        $isi();
+        DB::table('stock_inspections')->where('id', $id)->update(['stock_opname_id' => 1]);
+        $admin()->post("/admin/sidak-stok/$id/buka-lagi", ['ulang' => 1])->assertStatus(409);
+        $this->assertSame(2, DB::table('stock_inspection_details')->where('stock_inspection_id', $id)->count());
+        DB::table('stock_inspections')->where('id', $id)->update(['stock_opname_id' => null]);
+
+        // Besoknya: hasil keliru hanya bisa dibuang, tugas hari baru tidak terganggu
+        Carbon::setTestNow('2026-12-22 20:35:00');
+        $admin()->get("/admin/sidak-stok/$id")->assertOk()->assertSee('Buang hasil ini')->assertDontSee('Buka lagi, lanjutkan hitungan');
+        $admin()->post("/admin/sidak-stok/$id/buka-lagi")->assertRedirect(route('admin.sidak.index'));
+        $this->assertNotNull(DB::table('stock_inspections')->where('id', $id)->value('deleted_at'));
+        $this->assertNotSame($id, $buka()->json('task.id'));
+        $this->assertEquals(10, $this->stock($barang['Rokok A'])); // stok tidak pernah berubah
+
+        // Sidak biasa (bukan tugas rutin) tidak ikut bisa dibuka lagi
+        $biasa = DB::table('stock_inspections')->insertGetId(['store_id' => 1, 'role' => 'admin', 'role_id' => 1, 'finished_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $admin()->post("/admin/sidak-stok/$biasa/buka-lagi")->assertStatus(409);
+    }
+
+    public function test_beberapa_tugas_sehari_pegawai_memilih_dan_bisa_diganti(): void
+    {
+        $barang = $this->siapkanBarang();
+        $this->simpanJadwal($barang, [$this->rina], ['name' => 'Rokok', 'fixed_good_ids' => [$barang['Rokok A']], 'random_count' => 1, 'check_time' => '08:00'])->assertRedirect();
+        $this->simpanJadwal($barang, [$this->rina, $this->doni], ['name' => 'Minuman', 'fixed_good_ids' => [$barang['Susu B'], $barang['Kopi C']], 'random_count' => 1, 'check_time' => '09:00'])->assertRedirect();
+        $this->simpanJadwal($barang, [$this->rina, $this->doni], ['name' => 'Malam', 'fixed_good_ids' => [$barang['Teh D']], 'random_count' => 0, 'check_time' => '20:30'])->assertRedirect();
+        $semua = StockCheckSchedule::semuaToko(1);
+        $this->assertSame(['Rokok', 'Minuman', 'Malam'], $semua->pluck('name')->all());
+        // Pegawai sama untuk semua tugas, termasuk tugas yang dibuat lebih dulu
+        $this->assertEqualsCanonicalizing([$this->rina, $this->doni], $semua[0]->pegawai());
+        [$rokok, $minuman, $malam] = $semua->pluck('id')->all();
+
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $daftar = fn ($siapa) => $this->api()->getJson('/api/pos/v1/stock-check/tasks?cashier_id=' . $siapa)->assertOk()->json('tasks');
+        $buka   = fn ($siapa, $tugas = null) => $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $siapa . ($tugas ? '&schedule_id=' . $tugas : ''))->assertOk();
+
+        $this->assertSame([['Rokok', 'siap', 2, 0], ['Minuman', 'siap', 3, 0], ['Malam', 'belum', 1, 0]],
+            array_map(fn ($t) => [$t['name'], $t['status'], $t['total'], $t['counted']], $daftar($this->rina)));
+        $this->assertSame(0, DB::table('stock_inspections')->whereNotNull('stock_check_schedule_id')->count(), 'melihat daftar belum membuat sesi');
+
+        // Rina memilih Minuman; acaknya bukan barang tetap tugas lain (sisa hanya Gula E)
+        $r  = $buka($this->rina, $minuman)->assertJsonPath('task.total', 3);
+        $id = $r->json('task.id');
+        $this->assertSame([$barang['Susu B'], $barang['Kopi C'], $barang['Gula E']], array_column($r->json('task.items'), 'good_id'));
+        $this->api()->postJson("/api/pos/v1/stock-check/$id/count", ['cashier_id' => $this->rina, 'good_id' => $barang['Susu B'], 'real_stock' => 6])->assertOk();
+
+        // Rina batal: Doni melihat kemajuannya dan melanjutkan sesi yang sama
+        $t = $daftar($this->doni)[1];
+        $this->assertSame(['berjalan', 1, 3, 'Rina'], [$t['status'], $t['counted'], $t['total'], $t['by']]);
+        $buka($this->doni, $minuman)->assertJsonPath('task.id', $id)->assertJsonPath('task.items.0.by', 'Rina');
+        foreach (['Kopi C', 'Gula E'] as $nama) {
+            $this->api()->postJson("/api/pos/v1/stock-check/$id/count", ['cashier_id' => $this->doni, 'good_id' => $barang[$nama], 'real_stock' => 1])->assertOk();
+        }
+        $this->api()->postJson("/api/pos/v1/stock-check/$id/finish", ['cashier_id' => $this->doni])->assertOk()->assertJsonPath('task.counted_by', 'Doni, Rina');
+
+        // Tugas lain tidak ikut selesai. Gula E sudah dicek hari ini, jadi Rokok tidak mendapat barang acak lagi
+        $this->assertSame(['siap', 'selesai', 'belum'], array_column($daftar($this->doni), 'status'));
+        $buka($this->doni, $rokok)->assertJsonPath('task.total', 1);
+        $buka($this->doni, $malam)->assertJsonPath('status', 'belum')->assertJsonPath('task', null);
+
+        // Ping: tiap tugas + tanda selesai; time/days gabungan untuk aplikasi lama
+        $cek = $this->api()->getJson('/api/pos/v1/ping')->assertOk()->json('device.cek_stok');
+        $this->assertSame('08:00', $cek['time']);
+        $this->assertSame([[$rokok, null], [$minuman, '2026-12-21'], [$malam, null]], array_map(fn ($t) => [$t['id'], $t['selesai']], $cek['tugas']));
+
+        // Aplikasi lama (tanpa schedule_id) mendapat tugas yang belum selesai
+        $lama = $buka($this->rina)->assertJsonPath('task.total', 1)->json('task.items.0.good_id');
+        $this->assertSame($barang['Rokok A'], $lama);
+
+        // Ubah satu tugas tidak menyentuh tugas lain; riwayat menampilkan nama tugas
+        $this->simpanJadwal($barang, [$this->rina], ['id' => $malam, 'name' => 'Tutup toko', 'fixed_good_ids' => [$barang['Teh D']], 'random_count' => 0])->assertRedirect();
+        $this->assertSame(['Rokok', 'Minuman', 'Tutup toko'], StockCheckSchedule::semuaToko(1)->pluck('name')->all());
+        $this->actingAs($this->admin('superadmin'), 'admin')->get('/admin/kasir-hp/cek-stok?toko=1')->assertOk()
+            ->assertSee('Tutup toko')->assertSee('+ Tugas baru')->assertDontSee('Simpan tugas');
+
+        // Tugas dihapus: hasilnya tetap ada, HP mendapat pesan jelas
+        $this->actingAs($this->admin('superadmin'), 'admin')->post("/admin/kasir-hp/cek-stok/$minuman/hapus")->assertRedirect();
+        $this->assertNotNull(DB::table('stock_inspections')->where('id', $id)->whereNull('deleted_at')->first());
+        $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $this->rina . '&schedule_id=' . $minuman)->assertStatus(422);
+    }
+
+    public function test_bagi_satu_tugas_menjadi_beberapa(): void
+    {
+        $barang = $this->siapkanBarang();
+        $isi    = array_values(array_intersect_key($barang, array_flip(['Rokok A', 'Susu B', 'Kopi C', 'Teh D', 'Gula E'])));
+        $this->simpanJadwal($barang, [$this->rina], ['name' => 'Harian', 'fixed_good_ids' => $isi, 'random_count' => 3])->assertRedirect();
+        $id = StockCheckSchedule::semuaToko(1)->first()->id;
+
+        $this->post("/admin/kasir-hp/cek-stok/$id/bagi", ['jumlah' => 6])->assertSessionHasErrors('jumlah');
+        $this->post("/admin/kasir-hp/cek-stok/$id/bagi", ['jumlah' => 2])->assertRedirect()->assertSessionHas('cek_stok_ok');
+
+        $semua = StockCheckSchedule::semuaToko(1);
+        $this->assertSame(['Harian 1', 'Harian 2'], $semua->pluck('name')->all());
+        $this->assertSame([array_slice($isi, 0, 3), array_slice($isi, 3)], $semua->map(fn ($s) => $s->barangTetap())->all());
+        $this->assertSame([2, 1], $semua->pluck('random_count')->all());
+        $this->assertSame([[$this->rina], [$this->rina]], $semua->map(fn ($s) => $s->pegawai())->all());
+        $this->assertSame($id, $semua[0]->id);
     }
 }

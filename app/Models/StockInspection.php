@@ -49,6 +49,18 @@ class StockInspection extends Model
         return $this->finished_at !== null;
     }
 
+    /** Sesi tugas cek stok rutin (dikerjakan di Kasir HP)? Lihat StockCheckSchedule. */
+    public function isTugasRutin(): bool
+    {
+        return $this->stock_check_schedule_id !== null;
+    }
+
+    /** Tugas cek stok rutin hari ini (masih bisa dibuka di Kasir HP)? */
+    public function isTugasHariIni(): bool
+    {
+        return $this->isTugasRutin() && substr((string) $this->task_date, 0, 10) === now()->toDateString();
+    }
+
     /** Ringkasan sesi: jumlah barang dicek, yang selisih, dan nilai selisihnya. */
     public function summary(): array
     {

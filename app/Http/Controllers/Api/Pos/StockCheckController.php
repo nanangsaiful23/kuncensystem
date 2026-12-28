@@ -12,11 +12,14 @@ use App\Models\StockInspectionDetail;
 use App\Services\SkemaCekStokRutin;
 use App\Services\StockService;
 use App\Services\TokoAktif;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * Menu Cek Stok di Kasir HP: tugas cek stok rutin hari ini (lihat StockCheckSchedule).
+ * Satu toko boleh punya beberapa tugas; pegawai memilih dari daftar (tasks), lalu
+ * membukanya (today + schedule_id). Tugas tidak dikunci ke satu pegawai.
  *
  * Pegawai menghitung fisik barang di daftar; stok sistem TIDAK dikirim ke HP
  * (hitung buta, supaya angka tidak disalin). Selisih dicatat di sesi Sidak dan
@@ -29,26 +32,68 @@ use Illuminate\Http\Request;
  */
 class StockCheckController extends Controller
 {
-    /** Tugas hari ini untuk toko perangkat (dibuat kalau sudah waktunya). */
-    public function today(Request $request)
+    /** Daftar tugas hari ini untuk dipilih pegawai. Hanya membaca: sesi baru dibuat saat tugas dibuka. */
+    public function tasks(Request $request)
     {
         $request->validate(['cashier_id' => 'required|integer']);
 
         if (! SkemaCekStokRutin::pastikan()) {
             return response()->json(['message' => 'Fitur cek stok belum siap di server.'], 503);
         }
-        [$schedule, $error] = $this->jadwalDanIzin($request);
+        [$semua, $error] = $this->jadwalDanIzin($request);
         if ($error) {
             return $error;
         }
 
-        $now  = now();
+        $now    = now();
+        $daftar = [];
+        foreach ($semua as $schedule) {
+            $sesi   = $schedule->tugasPada($now);
+            $status = $schedule->statusPada($now, $sesi);
+            if (in_array($status, ['off', 'libur'], true)) {
+                continue;
+            }
+            $daftar[] = [
+                'schedule_id' => (int) $schedule->id,
+                'name'        => $schedule->namaTugas(),
+                'time'        => $schedule->check_time,
+                'status'      => $status,
+                'total'       => $sesi ? $sesi->targets()->count() : count($schedule->barangTetap()) + $schedule->random_count,
+                'counted'     => $sesi ? $sesi->targets()->whereIn('good_id', $sesi->details()->reorder()->select('good_id'))->count() : 0,
+                'by'          => $sesi ? $this->namaPenghitung($sesi) : '',
+            ];
+        }
+
+        return response()->json(['date' => $now->toDateString(), 'tasks' => $daftar]);
+    }
+
+    /**
+     * Isi satu tugas hari ini (dibuat kalau sudah waktunya).
+     * Tanpa schedule_id (aplikasi sebelum 1.5.0): tugas pertama yang belum selesai.
+     */
+    public function today(Request $request)
+    {
+        $request->validate(['cashier_id' => 'required|integer', 'schedule_id' => 'nullable|integer']);
+
+        if (! SkemaCekStokRutin::pastikan()) {
+            return response()->json(['message' => 'Fitur cek stok belum siap di server.'], 503);
+        }
+        [$semua, $error] = $this->jadwalDanIzin($request);
+        if ($error) {
+            return $error;
+        }
+
+        $now      = now();
+        $schedule = $request->filled('schedule_id')
+            ? $semua->firstWhere('id', (int) $request->schedule_id)
+            : $this->tugasBerikutnya($semua, $now);
+        if ($schedule === null) {
+            return response()->json(['message' => 'Tugas ini sudah dihapus admin. Kembali lalu pilih tugas lain.'], 422);
+        }
         $task = $schedule->ambilAtauBuatTugas($now);
 
         if ($task === null) {
-            $status = ! $schedule->is_active ? 'off' : (! $schedule->hariJadwal($now) ? 'libur' : 'belum');
-
-            return response()->json(['status' => $status, 'time' => $schedule->check_time, 'task' => null]);
+            return response()->json(['status' => $schedule->statusPada($now, null), 'time' => $schedule->check_time, 'task' => null]);
         }
 
         return response()->json(['status' => 'ada', 'time' => $schedule->check_time, 'task' => $this->taskData($task)]);
@@ -111,24 +156,36 @@ class StockCheckController extends Controller
             return response()->json(['message' => 'Masih ada ' . ($data['total'] - $data['counted']) . ' barang yang belum dihitung.'], 422);
         }
 
-        $nama = Cashier::whereIn('id', $task->details()->whereNotNull('cashier_id')->pluck('cashier_id')->unique())
-            ->orderBy('name')->pluck('name')->implode(', ');
-
         $task->role_id     = $cashier->id;
         $task->finished_at = now();
-        $task->counted_by  = mb_substr($nama ?: $cashier->name, 0, 100);
+        $task->counted_by  = mb_substr($this->namaPenghitung($task) ?: $cashier->name, 0, 100);
         $task->save();
 
         return response()->json(['task' => $this->taskData($task->fresh())]);
     }
 
-    /** @return array{0: ?StockCheckSchedule, 1: ?JsonResponse} */
+    /** Tugas untuk aplikasi lama: yang belum selesai dulu, lalu yang selesai, belum jamnya, libur, nonaktif. */
+    private function tugasBerikutnya(Collection $semua, $now): ?StockCheckSchedule
+    {
+        $urutan = array_flip(['berjalan', 'siap', 'selesai', 'belum', 'libur', 'off']);
+
+        return $semua->sortBy(fn ($s) => $urutan[$s->statusPada($now, $s->tugasPada($now))])->first();
+    }
+
+    /** Nama pegawai yang sudah menghitung di sesi ini, urut abjad. */
+    private function namaPenghitung(StockInspection $task): string
+    {
+        return Cashier::whereIn('id', $task->details()->whereNotNull('cashier_id')->pluck('cashier_id')->unique())
+            ->orderBy('name')->pluck('name')->implode(', ');
+    }
+
+    /** Semua tugas toko perangkat, kalau pegawainya boleh. @return array{0: ?Collection, 1: ?JsonResponse} */
     private function jadwalDanIzin(Request $request): array
     {
         $tolak = fn (string $pesan, string $code = 'cek_stok_denied') => [null, response()->json(['message' => $pesan, 'code' => $code], 422)];
 
-        $schedule = StockCheckSchedule::untukToko(TokoAktif::id());
-        if ($schedule === null) {
+        $semua = StockCheckSchedule::semuaToko(TokoAktif::id());
+        if ($semua->isEmpty()) {
             return $tolak('Tugas cek stok belum diatur untuk toko ini. Minta admin mengaturnya di Pengaturan › Kasir HP › Cek Stok Rutin.', 'cek_stok_off');
         }
 
@@ -136,7 +193,7 @@ class StockCheckController extends Controller
         if ($cashier === null || ! $cashier->is_active) {
             return $tolak('Akun pegawai tidak aktif.');
         }
-        if (! $cashier->bolehDiToko(TokoAktif::id()) || ! $schedule->bolehDibuka($cashier->id)) {
+        if (! $cashier->bolehDiToko(TokoAktif::id()) || ! $semua->contains(fn ($s) => $s->bolehDibuka($cashier->id))) {
             return $tolak('Akun ' . $cashier->name . ' tidak diberi akses menu Cek Stok. Minta admin mencentangnya di Cek Stok Rutin.');
         }
 
@@ -147,7 +204,7 @@ class StockCheckController extends Controller
 
         $request->attributes->set('cek_stok_cashier', $cashier);
 
-        return [$schedule, null];
+        return [$semua, null];
     }
 
     /** @return array{0: ?StockInspection, 1: ?Cashier, 2: ?JsonResponse} */
@@ -156,13 +213,13 @@ class StockCheckController extends Controller
         if (! SkemaCekStokRutin::ada()) {
             return [null, null, response()->json(['message' => 'Fitur cek stok belum siap di server.'], 503)];
         }
-        [$schedule, $error] = $this->jadwalDanIzin($request);
+        [$semua, $error] = $this->jadwalDanIzin($request);
         if ($error) {
             return [null, null, $error];
         }
 
         // Global scope toko: sesi toko lain tidak ditemukan.
-        $task = StockInspection::where('id', (int) $id)->where('stock_check_schedule_id', $schedule->id)->first();
+        $task = StockInspection::where('id', (int) $id)->whereIn('stock_check_schedule_id', $semua->pluck('id'))->first();
         if ($task === null) {
             return [null, null, response()->json(['message' => 'Tugas cek stok tidak ditemukan. Buka ulang menu Cek Stok.'], 422)];
         }

@@ -50,6 +50,8 @@ Update berikutnya: cukup pasang APK versi baru di atasnya. Data & transaksi di H
 - Kembali ke Beranda tidak mengeluarkan kasir; tekan **Kunci / ganti kasir** kalau HP mau dipakai orang lain.
 - **Cek stok** tidak dicentang per HP. Admin mencentang pegawainya di **Pengaturan › Kasir HP › Cek Stok Rutin**
   (kasir maupun non-kasir). Di HP toko pengecek memilih namanya; di HP pribadi menu muncul kalau pemiliknya dicentang.
+- Sejak 1.5.0 satu hari bisa punya beberapa tugas cek stok (diatur di halaman yang sama); pegawai memilih dari daftar.
+  Batal di tengah jalan cukup tekan ←: hitungan tersimpan dan bisa dilanjutkan pegawai lain (tombol **Ganti**, atau dari HP lain).
 
 ### 4. Melayani pembeli
 

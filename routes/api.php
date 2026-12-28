@@ -93,6 +93,7 @@ Route::prefix('pos/v1')->group(function () {
 
         // Tugas cek stok rutin (menu Cek Stok). Tanpa pos.menu: pengecek tidak harus kasir, izinnya
         // dari pegawai yang dicentang admin (StockCheckController::jadwalDanIzin).
+        Route::get('stock-check/tasks', [PosStockCheckController::class, 'tasks']);
         Route::get('stock-check/today', [PosStockCheckController::class, 'today']);
         Route::post('stock-check/{id}/count', [PosStockCheckController::class, 'count'])->whereNumber('id')->middleware('throttle:120,1');
         Route::post('stock-check/{id}/finish', [PosStockCheckController::class, 'finish'])->whereNumber('id');

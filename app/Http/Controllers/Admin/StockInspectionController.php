@@ -325,6 +325,12 @@ class StockInspectionController extends Controller
         $request->validate(['counted_by' => 'nullable|string|max:100']);
 
         if ($inspection->details()->count() === 0) {
+            // Tugas rutin hari ini tidak dibuang: pegawai masih harus bisa membukanya di Kasir HP.
+            if ($inspection->isTugasHariIni()) {
+                return redirect()->route('admin.sidak.show', $inspection->id)
+                    ->with('sidak_ok', 'Belum ada barang yang dihitung, jadi tugas hari ini tetap terbuka dan bisa dikerjakan siapa saja di Kasir HP.');
+            }
+
             // sesi kosong tidak ada gunanya disimpan
             $inspection->delete();
 
@@ -338,6 +344,35 @@ class StockInspectionController extends Controller
         $inspection->update($fields);
 
         return redirect()->route('admin.sidak.show', $inspection->id);
+    }
+
+    /**
+     * Batalkan "Selesai" pada tugas cek stok rutin yang keliru ditutup.
+     * Hari ini: dibuka lagi di Kasir HP, dengan hitungan lama atau (ulang) dari nol.
+     * Hari sebelumnya: hasilnya dibuang, karena tugas tanggal itu tidak bisa dikerjakan lagi.
+     */
+    public function reopen(Request $request, $id)
+    {
+        return DB::transaction(function () use ($request, $id) {
+            $inspection = StockInspection::lockForUpdate()->findOrFail($id);
+
+            abort_unless($inspection->isTugasRutin() && $inspection->isFinished(), 409, 'Hanya tugas cek stok rutin yang sudah selesai yang bisa dibatalkan.');
+            abort_if($inspection->stock_opname_id !== null, 409, 'Sidak ini sudah dijadikan Stock Opname.');
+
+            if (! $inspection->isTugasHariIni()) {
+                $inspection->delete();
+
+                return redirect()->route('admin.sidak.index')->with('sidak_ok', 'Hasil cek stok itu sudah dibuang. Stok tidak berubah.');
+            }
+
+            if ($request->boolean('ulang')) {
+                StockInspectionDetail::where('stock_inspection_id', $inspection->id)->delete();
+            }
+            $inspection->update(['finished_at' => null, 'counted_by' => null]);
+
+            return redirect()->route('admin.sidak.show', $inspection->id)
+                ->with('sidak_ok', 'Tugas dibuka lagi' . ($request->boolean('ulang') ? ' dari awal' : ', hitungan sebelumnya tetap ada') . '. Pegawai bisa membukanya di menu Cek Stok Kasir HP.');
+        });
     }
 
     /**

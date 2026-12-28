@@ -8,6 +8,9 @@
     <h1>Sidak Stok Toko</h1>
     <p class="sdk-sub">Cek stok fisik beberapa barang secara acak, lalu bandingkan dengan stok di sistem. Sidak tidak mengubah stok.</p>
 
+    @if(session('sidak_ok'))
+        <div class="sdk-msg info" style="display:block">{{ session('sidak_ok') }}</div>
+    @endif
     @if(session('error'))
         <div class="sdk-msg bad">{{ session('error') }}</div>
     @endif

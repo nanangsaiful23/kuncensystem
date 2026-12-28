@@ -457,6 +457,7 @@ body.scanning #app, body.scanning .overlay, body.scanning #toast { display: none
 .cs-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: var(--card); border: 0;
   border-radius: 10px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); font: inherit; color: inherit; }
 .cs-item.done { background: var(--green-bg); }
+.cs-item[data-tugas]:disabled { opacity: 0.6; }
 .cs-no { color: var(--muted); min-width: 26px; }
 .cs-name { flex: 1; }
 .cs-name small { display: block; color: var(--muted); font-size: 12.5px; }

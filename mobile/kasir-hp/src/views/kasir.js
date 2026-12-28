@@ -3,7 +3,7 @@
 import * as db from '../db.js';
 import { go, session } from '../router.js';
 import { openSheet, toast, confirmBox, moneyInput, beep, primeAudio } from '../ui.js';
-import { esc, rp, qtyText, parseQty, debounce, round2, dayKey } from '../util.js';
+import { esc, rp, qtyText, parseQty, debounce, round2 } from '../util.js';
 import { searchGoods, findByCode, goodsCount } from '../catalog.js';
 import { cart, addGood, updateLine, removeLine, resetCart, findLine, lineSum, lineGross, grandTotal, itemCount } from '../cart.js';
 import { tierPlan, tierText } from '../tier.js';
@@ -11,7 +11,7 @@ import { mountStatus } from '../status.js';
 import { bus } from '../bus.js';
 import { scan, isScanning, pauseScan, setScanText } from '../scanner.js';
 import { syncNow, adminChanged, adminNote, canReachServer, lookupOnServer } from '../sync.js';
-import { bolehCekStok, cekStokWaktunya, punyaBeranda, goHome } from '../menu.js';
+import { bolehCekStok, cekStokHariIni, punyaBeranda, goHome } from '../menu.js';
 import { extrasHtml, handleExtrasClick } from './extras.js';
 
 const BARCODE_RE = /^\d{6,}$/; // angka >= 6 digit = barcode (bukan nama barang)
@@ -467,12 +467,12 @@ export function kasirView(root) {
     });
   }
 
-  // Pengingat tugas cek stok: hari jadwal, lewat jamnya, belum selesai di HP ini.
+  // Pengingat tugas cek stok: hari jadwal, lewat jamnya, belum selesai.
   function renderRemind() {
     const el = $('#cs-remind');
     if (!el) return;
-    const show = bolehCekStok(session.cashier) && cekStokWaktunya() && db.kv('cekStokSelesai') !== dayKey();
-    el.innerHTML = show ? '<button type="button" class="alert a-yellow cs-remind" data-a="cekstok">📋 Tugas cek stok hari ini belum selesai. <b>Kerjakan ›</b></button>' : '';
+    const n = bolehCekStok(session.cashier) ? cekStokHariIni().belum.length : 0;
+    el.innerHTML = n ? `<button type="button" class="alert a-yellow cs-remind" data-a="cekstok">📋 ${n > 1 ? `${n} tugas cek stok` : 'Tugas cek stok'} hari ini belum selesai. <b>Kerjakan ›</b></button>` : '';
   }
   renderRemind();
   const remindTimer = setInterval(renderRemind, 60000);

@@ -14,6 +14,8 @@
 import * as db from './db.js';
 import { go, session, punyaLayar } from './router.js';
 import { goodsCount } from './catalog.js';
+import { bus } from './bus.js';
+import { dayKey } from './util.js';
 
 export const KASIR_VIEWS = ['download', 'lock', 'addCashier', 'kasir', 'bayar', 'selesai', 'riwayat'];
 
@@ -50,7 +52,7 @@ export function bukaKasir() {
   return go('lock');
 }
 
-/** Jadwal cek stok rutin toko ini { time: 'HH:MM', days: [1..7], cashier_ids, pegawai } atau null (diatur admin). */
+/** Jadwal cek stok rutin toko ini { tugas, cashier_ids, pegawai } atau null (diatur admin). */
 export const cekStokJadwal = () => (db.kv('device') || {}).cek_stok || null;
 
 /** Kasir ini boleh membuka menu Cek Stok? */
@@ -73,14 +75,42 @@ export function pegawaiCekStok() {
   return own && bolehCekStok(own) ? [own] : [];
 }
 
-/** Hari ini hari jadwal cek stok (menurut jam HP)? */
-export function cekStokHariIni(now = new Date()) {
+/** Server mengenal beberapa tugas per hari? (Server lama: satu tugas, tanpa daftar.) */
+export const cekStokBanyak = () => Array.isArray((cekStokJadwal() || {}).tugas);
+
+/** Semua tugas cek stok [{ id, name, time: 'HH:MM', days: [1..7], selesai: 'YYYY-MM-DD' | null }]. */
+function cekStokTugas() {
   const j = cekStokJadwal();
-  return !!j && (j.days || []).includes(now.getDay() === 0 ? 7 : now.getDay());
+  if (!j) return [];
+  if (Array.isArray(j.tugas)) return j.tugas;
+  return [{ id: 0, name: 'Cek stok', time: j.time, days: j.days || [], selesai: j.selesai || null }];
 }
 
-/** Sudah waktunya tugas cek stok hari ini (hari jadwal & lewat jamnya, menurut jam HP)? */
-export function cekStokWaktunya(now = new Date()) {
+/**
+ * Tugas cek stok hari ini menurut jam HP:
+ *   semua = tugas yang dijadwalkan hari ini, nanti = belum jamnya, belum = sudah waktunya tetapi belum selesai.
+ */
+export function cekStokHariIni(now = new Date()) {
+  const hari = now.getDay() === 0 ? 7 : now.getDay();
   const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  return cekStokHariIni(now) && hhmm >= cekStokJadwal().time;
+  const semua = cekStokTugas().filter((t) => (t.days || []).includes(hari));
+  const sisa = semua.filter((t) => t.selesai !== dayKey(now));
+  return { semua, belum: sisa.filter((t) => hhmm >= t.time), nanti: sisa.filter((t) => hhmm < t.time) };
+}
+
+/**
+ * Catat keadaan tugas dari server ke data perangkat, supaya Beranda & pengingat langsung benar
+ * tanpa menunggu ping berikutnya. selesai = { [id tugas]: true/false }.
+ */
+export async function catatCekStok(selesai) {
+  const device = db.kv('device');
+  const j = device && device.cek_stok;
+  if (!j) return;
+  const tanda = (id, lama) => (id in selesai ? (selesai[id] ? dayKey() : null) : lama || null);
+  const cek_stok = Array.isArray(j.tugas)
+    ? { ...j, tugas: j.tugas.map((t) => ({ ...t, selesai: tanda(t.id, t.selesai) })) }
+    : { ...j, selesai: tanda(0, j.selesai) };
+  const baru = { ...device, cek_stok };
+  await db.setKv('device', baru);
+  bus.emit('device', baru);
 }

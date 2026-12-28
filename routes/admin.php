@@ -332,6 +332,8 @@ Route::post('kasir-hp/{device}/ubah', 'KasirHpController@update')->name('kasir-h
 // Tugas cek stok rutin (menu Cek Stok di Kasir HP): jadwal per toko & pegawai yang boleh.
 Route::get('kasir-hp/cek-stok', 'CekStokRutinController@index')->name('cek-stok-rutin.index');
 Route::post('kasir-hp/cek-stok', 'CekStokRutinController@update')->name('cek-stok-rutin.update');
+Route::post('kasir-hp/cek-stok/{id}/bagi', 'CekStokRutinController@bagi')->name('cek-stok-rutin.bagi')->whereNumber('id');
+Route::post('kasir-hp/cek-stok/{id}/hapus', 'CekStokRutinController@destroy')->name('cek-stok-rutin.hapus')->whereNumber('id');
 Route::get('kasir-hp/cek-stok/cari-barang', 'CekStokRutinController@cariBarang')->name('cek-stok-rutin.cari');
 
 // Pegawai (superadmin): kasir & non-kasir (non-kasir hanya untuk absensi).
@@ -405,6 +407,7 @@ Route::group(['prefix' => 'sidak-stok'], function () {
 	Route::post('/{id}/cek', 'StockInspectionController@check')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
 	Route::delete('/{id}/cek/{detail_id}', 'StockInspectionController@removeDetail')->whereNumber(['id', 'detail_id'])->middleware('toko.dokumen:stock_inspections,id');
 	Route::post('/{id}/selesai', 'StockInspectionController@finish')->name('sidak.finish')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
+	Route::post('/{id}/buka-lagi', 'StockInspectionController@reopen')->name('sidak.buka-lagi')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
 	Route::post('/{id}/stock-opname', 'StockInspectionController@toStockOpname')->name('sidak.opname')->whereNumber('id')->middleware('toko.dokumen:stock_inspections,id');
 });
 

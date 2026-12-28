@@ -4,12 +4,12 @@
 import * as db from '../db.js';
 import { go, session } from '../router.js';
 import { bus } from '../bus.js';
-import { esc, fmtTime, dayKey } from '../util.js';
+import { esc, fmtTime } from '../util.js';
 import { mountStatus } from '../status.js';
 import { syncInfo, startMonitor } from '../sync.js';
 import { itemCount } from '../cart.js';
 import { todayList, stateOf } from '../absen.js';
-import { menuUtama, bukaKasir, owner, cekStokJadwal, cekStokHariIni, cekStokWaktunya } from '../menu.js';
+import { menuUtama, bukaKasir, owner, cekStokHariIni } from '../menu.js';
 
 export function homeView(root) {
   startMonitor();
@@ -60,11 +60,13 @@ export function homeView(root) {
   }
 
   function cekStokTile() {
-    const selesai = db.kv('cekStokSelesai') === dayKey();
-    if (selesai) return tile('cekstok', '📋', 'Cek stok', '✓ Selesai hari ini');
-    if (!cekStokHariIni()) return tile('cekstok', '📋', 'Cek stok', 'Tidak ada jadwal hari ini');
-    if (!cekStokWaktunya()) return tile('cekstok', '📋', 'Cek stok', `Mulai jam ${esc(cekStokJadwal().time)}`);
-    return tile('cekstok', '📋', 'Cek stok', 'Tugas hari ini belum selesai', true);
+    const { semua, belum, nanti } = cekStokHariIni();
+    const t = (sub, warn) => tile('cekstok', '📋', 'Cek stok', sub, warn);
+    if (!semua.length) return t('Tidak ada jadwal hari ini');
+    if (belum.length) return t(semua.length === 1 ? 'Tugas hari ini belum selesai' : `${belum.length} tugas belum selesai`, true);
+    if (!nanti.length) return t('✓ Selesai hari ini');
+    const jam = nanti.map((x) => x.time).sort()[0];
+    return t(nanti.length < semua.length ? `Tugas berikutnya jam ${esc(jam)}` : `Mulai jam ${esc(jam)}`);
   }
 
   async function draw() {

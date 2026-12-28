@@ -23,15 +23,19 @@
   .cs-selesai { background: #dff0d8; color: #3c763d; }
   .cs-berjalan { background: #d9edf7; color: #31708f; }
   .cs-terlewat, .cs-tidak { background: #f2dede; color: #a94442; }
+  .cs-aksi { white-space: nowrap; }
+  .cs-aksi form { display: inline-block; margin: 0 0 0 6px; }
+  .cs-aksi select { display: inline-block; width: auto; height: 28px; padding: 2px 6px; }
 </style>
 
 <div class="content-wrapper">
 <div class="cs-wrap">
   <h3 style="margin-top:0">Cek Stok Rutin</h3>
-  <p>Tugas cek stok fisik yang muncul sendiri di aplikasi <b>Kasir HP</b> setiap hari jadwal, mulai jam yang diatur
-     (mis. menjelang tutup toko). Cukup diatur sekali; tugas berulang terus sampai diubah atau dimatikan.
-     Setiap hari daftarnya berisi <b>barang tetap</b> ditambah beberapa <b>barang acak</b> yang masih berstok.
-     Siapa saja pegawai yang dicentang bisa mengerjakannya, kasir maupun bukan.
+  <p>Tugas cek stok fisik yang muncul sendiri di aplikasi <b>Kasir HP</b> setiap hari jadwal, mulai jam yang diatur.
+     Cukup diatur sekali; tugas berulang terus sampai diubah atau dimatikan.
+     Supaya daftarnya tidak terlalu panjang, buat <b>beberapa tugas</b> (mis. Rokok, Sembako, Sabun); pegawai memilih mau mengerjakan yang mana.
+     Tiap tugas berisi <b>barang tetap</b> ditambah beberapa <b>barang acak</b> yang masih berstok.
+     Tugas yang belum selesai bisa dilanjutkan pegawai lain yang dicentang, kasir maupun bukan.
      Pegawai tidak melihat stok sistem (hitung buta). Hasilnya masuk ke <a href="{{ route('admin.sidak.index') }}">Sidak Stok</a>; stok tidak diubah.</p>
   <p><a href="{{ route('admin.kasir-hp.index') }}">&larr; Kasir HP</a></p>
 
@@ -58,17 +62,72 @@
 
   @php
     $hariPilih = old('days', $jadwal ? $jadwal->daftarHari() : array_keys(\App\Models\StockCheckSchedule::HARI));
-    $pegawaiPilih = old('cashier_ids', $jadwal ? $jadwal->pegawai() : []);
+    // Pegawai sama untuk semua tugas toko, jadi tugas baru mengikuti yang sudah ada.
+    $pegawaiPilih = old('cashier_ids', ($jadwal ?? $semua->first())?->pegawai() ?? []);
   @endphp
 
+  @if($semua->isNotEmpty())
+  <div class="cs-card">
+    <h4 style="margin-top:0">Daftar tugas</h4>
+    <div style="overflow-x:auto">
+    <table class="cs-table">
+      <tr><th>Tugas</th><th>Mulai jam</th><th>Hari</th><th>Barang</th><th></th></tr>
+      @foreach($semua as $s)
+        @php $nTetap = count($s->barangTetap()); @endphp
+        <tr>
+          <td><b>{{ $s->namaTugas() }}</b>@unless($s->is_active) <span class="cs-badge cs-tidak">dimatikan</span>@endunless</td>
+          <td>{{ $s->check_time }}</td>
+          <td>{{ count($s->daftarHari()) === 7 ? 'Setiap hari' : implode(', ', array_map(fn ($h) => \App\Models\StockCheckSchedule::HARI[$h], $s->daftarHari())) }}</td>
+          <td>{{ $nTetap }} tetap + {{ $s->random_count }} acak</td>
+          <td class="cs-aksi">
+            <a class="btn btn-sm btn-default" href="{{ route('admin.cek-stok-rutin.index', ['toko' => $storeId, 'tugas' => $s->id]) }}">Ubah</a>
+            @if($banyak && $nTetap >= 2)
+              <form method="POST" action="{{ route('admin.cek-stok-rutin.bagi', $s->id) }}"
+                    onsubmit="return confirm('Bagi ' + {{ $nTetap }} + ' barang tetap tugas ini rata menjadi ' + this.jumlah.value + ' tugas?')">
+                @csrf
+                <select name="jumlah" class="form-control" aria-label="Bagi menjadi berapa tugas">
+                  @for($n = 2; $n <= min($nTetap, 7); $n++)<option value="{{ $n }}">jadi {{ $n }}</option>@endfor
+                </select>
+                <button type="submit" class="btn btn-sm btn-default">Bagi</button>
+              </form>
+            @endif
+            <form method="POST" action="{{ route('admin.cek-stok-rutin.hapus', $s->id) }}" onsubmit="return confirm('Hapus tugas ini? Hasil lama tetap ada di Sidak Stok.')">
+              @csrf
+              <button type="submit" class="btn btn-sm btn-danger">Hapus</button>
+            </form>
+          </td>
+        </tr>
+      @endforeach
+    </table>
+    </div>
+    @if($banyak && $semua->count() < \App\Models\StockCheckSchedule::MAX_TUGAS)
+      <p style="margin:12px 0 0"><a class="btn btn-primary" href="{{ route('admin.cek-stok-rutin.index', ['toko' => $storeId, 'tugas' => 'baru']) }}">+ Tugas baru</a></p>
+    @endif
+  </div>
+  @endif
+
+  @if($formulir)
   <form method="POST" action="{{ route('admin.cek-stok-rutin.update') }}" class="cs-card" id="cs-form">
     @csrf
     <input type="hidden" name="store_id" value="{{ $storeId }}">
+    @if($jadwal)<input type="hidden" name="id" value="{{ $jadwal->id }}">@endif
+    <h4 style="margin-top:0">{{ $jadwal ? 'Ubah tugas ' . $jadwal->namaTugas() : 'Tugas baru' }}</h4>
+
+    @if($banyak)
+    <div class="cs-row">
+      <div style="flex:1;max-width:420px">
+        <label class="cs-label" for="cs-nama">Nama tugas</label>
+        <input type="text" id="cs-nama" name="name" class="form-control" maxlength="50" placeholder="mis. Rokok, Sembako, Rak depan"
+               value="{{ old('name', $jadwal ? $jadwal->namaTugas() : '') }}">
+        <div class="cs-muted">Nama ini yang dilihat pegawai saat memilih tugas.</div>
+      </div>
+    </div>
+    @endif
 
     <div class="cs-row">
       <div>
         <label class="cs-check" style="font-weight:700">
-          <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $jadwal ? $jadwal->is_active : true))> Jadwal aktif
+          <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $jadwal ? $jadwal->is_active : true))> Tugas aktif
         </label>
         <div class="cs-muted">Matikan untuk berhenti sementara.</div>
       </div>
@@ -87,7 +146,7 @@
 
     <div class="cs-row">
       <div style="flex:1;min-width:300px">
-        <span class="cs-label">Barang tetap (dicek setiap hari)</span>
+        <span class="cs-label">Barang tetap (dicek setiap kali tugas ini muncul)</span>
         <input type="text" id="cs-q" class="form-control" placeholder="Cari nama / kode / barcode lalu klik untuk menambah" autocomplete="off">
         <div class="cs-results" id="cs-results"></div>
         <ul class="cs-list" id="cs-tetap">
@@ -109,21 +168,24 @@
 
     <div class="cs-row">
       <div style="flex:1">
-        <span class="cs-label">Pegawai yang bisa membuka menu Cek Stok di Kasir HP</span>
+        <span class="cs-label">Pegawai yang bisa membuka menu Cek Stok di Kasir HP (berlaku untuk semua tugas toko ini)</span>
         @forelse($pegawai as $p)
           <label class="cs-check"><input type="checkbox" name="cashier_ids[]" value="{{ $p->id }}" @checked(in_array($p->id, array_map('intval', (array) $pegawaiPilih)))> {{ $p->name }}{{ $p->isKasir() ? '' : ' (non-kasir)' }}</label>
         @empty
           <div class="cs-muted">Belum ada pegawai aktif di toko ini.</div>
         @endforelse
         <div class="cs-muted">Menu <b>Cek Stok</b> muncul di halaman depan aplikasi: di HP toko yang bermenu Kasir (pengecek memilih namanya),
-          dan di HP pribadi yang pemiliknya dicentang di sini. Butuh aplikasi Kasir HP 1.4.0 atau lebih baru.</div>
+          dan di HP pribadi yang pemiliknya dicentang di sini. Memilih tugas butuh aplikasi Kasir HP 1.5.0;
+          versi lama menampilkan tugas satu per satu.</div>
       </div>
     </div>
 
-    <button type="submit" class="btn btn-primary">Simpan jadwal</button>
+    <button type="submit" class="btn btn-primary">Simpan tugas</button>
+    @if($semua->isNotEmpty())<a class="btn btn-default" href="{{ route('admin.cek-stok-rutin.index', ['toko' => $storeId]) }}">Batal</a>@endif
   </form>
+  @endif
 
-  @if($jadwal)
+  @if($semua->isNotEmpty())
   <div class="cs-card">
     <h4 style="margin-top:0">Hasil {{ \App\Http\Controllers\Admin\CekStokRutinController::HARI_RIWAYAT }} hari terakhir</h4>
     @if(! $riwayat)
@@ -131,10 +193,11 @@
     @else
     <div style="overflow-x:auto">
     <table class="cs-table">
-      <tr><th>Tanggal</th><th>Status</th><th>Dihitung oleh</th><th>Barang</th><th>Selisih kurang</th><th>Selisih lebih</th><th></th></tr>
+      <tr><th>Tanggal</th><th>Tugas</th><th>Status</th><th>Dihitung oleh</th><th>Barang</th><th>Selisih kurang</th><th>Selisih lebih</th><th></th></tr>
       @foreach($riwayat as $r)
         <tr>
           <td>{{ $r['tanggal']->translatedFormat('D, d/m/Y') }}</td>
+          <td>{{ $r['nama'] }}</td>
           <td>
             @php $label = ['selesai' => 'Selesai', 'berjalan' => 'Sedang dikerjakan', 'terlewat' => 'Tidak selesai', 'tidak' => 'Tidak dikerjakan'][$r['status']]; @endphp
             <span class="cs-badge cs-{{ $r['status'] }}">{{ $label }}</span>
@@ -147,7 +210,7 @@
             <td>{{ $r['ringkas']['plus'] }} barang @if($r['ringkas']['plus'])<div class="cs-muted">Rp {{ number_format(abs($r['ringkas']['plus_value']), 0, ',', '.') }}</div>@endif</td>
             <td><a href="{{ route('admin.sidak.show', $r['tugas']->id) }}">detail</a></td>
           @else
-            <td colspan="5" class="cs-muted">Tidak ada pegawai yang membuka menu Cek Stok hari itu.</td>
+            <td colspan="5" class="cs-muted">Tidak ada pegawai yang membuka tugas ini hari itu.</td>
           @endif
         </tr>
       @endforeach

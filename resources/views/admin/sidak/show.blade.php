@@ -14,6 +14,9 @@
         @if($finished) &middot; selesai {{ $inspection->finished_at->format('H:i') }} @endif
     </p>
 
+    @if(session('sidak_ok'))
+        <div class="sdk-msg info" style="display:block">{{ session('sidak_ok') }}</div>
+    @endif
     @if(session('error'))
         <div class="sdk-msg bad">{{ session('error') }}</div>
     @endif
@@ -176,6 +179,29 @@
             <p class="sdk-sub" style="text-align:center">Stok belum berubah. Tombol di atas mengoreksi stok {{ $selisih }} barang yang selisih dan membuat jurnalnya, sama seperti Stock Opname.</p>
         @else
             <p class="sdk-sub" style="text-align:center">Semua barang cocok, tidak ada stok yang perlu dikoreksi.</p>
+        @endif
+        @if($inspection->isTugasRutin() && ! $inspection->stock_opname_id)
+            <div class="sdk-card">
+                <h2>Salah tekan Selesai?</h2>
+                @if($inspection->isTugasHariIni())
+                    <p class="sdk-sub" style="margin-bottom:8px">Tugas ini bisa dibuka lagi di Kasir HP hari ini.</p>
+                    <form method="POST" action="{{ route('admin.sidak.buka-lagi', $inspection->id) }}" style="margin-bottom:10px">
+                        {{ csrf_field() }}
+                        <button type="submit" class="sdk-btn"><i class="fa fa-undo"></i> Buka lagi, lanjutkan hitungan</button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.sidak.buka-lagi', $inspection->id) }}" onsubmit="return confirm('Hapus semua hitungan tugas ini dan ulang dari awal?')">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="ulang" value="1">
+                        <button type="submit" class="sdk-btn sdk-btn-bad"><i class="fa fa-trash"></i> Hapus hitungan, ulang dari awal</button>
+                    </form>
+                @else
+                    <p class="sdk-sub" style="margin-bottom:8px">Kalau angkanya tidak benar, buang hasilnya supaya tidak terpakai untuk Stock Opname. Stok tidak berubah.</p>
+                    <form method="POST" action="{{ route('admin.sidak.buka-lagi', $inspection->id) }}" onsubmit="return confirm('Buang hasil cek stok ini?')">
+                        {{ csrf_field() }}
+                        <button type="submit" class="sdk-btn sdk-btn-bad"><i class="fa fa-trash"></i> Buang hasil ini</button>
+                    </form>
+                @endif
+            </div>
         @endif
         <a class="sdk-btn" href="{{ route('admin.sidak.index') }}"><i class="fa fa-arrow-left"></i> Kembali ke daftar sidak</a>
     @else
@@ -527,7 +553,9 @@
         var text = details.length
             ? 'Selesaikan sidak ini? ' + details.length + ' barang sudah dicek' +
               (belum ? ', ' + belum + ' barang di daftar BELUM dicek' : '') + '. Setelah selesai, hasil tidak bisa diubah.'
-            : 'Belum ada barang yang dicek. Sidak kosong ini akan dibuang. Lanjutkan?';
+            : @json($inspection->isTugasHariIni())
+                ? 'Belum ada barang yang dicek. Tugas hari ini tetap terbuka untuk dikerjakan di Kasir HP. Lanjutkan?'
+                : 'Belum ada barang yang dicek. Sidak kosong ini akan dibuang. Lanjutkan?';
         if (!confirm(text)) { e.preventDefault(); }
     });
 
