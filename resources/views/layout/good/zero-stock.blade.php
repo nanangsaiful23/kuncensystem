@@ -10,6 +10,7 @@
   @include('layout' . '.alert-message', ['type' => $default['type'], 'data' => $default['data'], 'color' => $default['color']])
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'stok'])
     <div class="row">
       <div class="col-xs-12">
         <div class="box">
@@ -52,6 +53,10 @@
               <button type="button" class="btn form-control" data-toggle="modal" data-target="#modal-danger-zero" style="background-color:red !important"> HAPUS BARANG</button>
 
               @include('layout.delete-modal', ['id' => 'zero', 'data' => 'barang', 'formName' => 'export-form'])
+            @endif
+            @if($goods instanceof \Illuminate\Pagination\LengthAwarePaginator && $goods->hasPages())
+              <p style="margin:10px 0 0">Ada {{ number_format($goods->total(), 0, ",", ".") }} barang, tampil {{ $goods->perPage() }} per halaman. @if(isSuperadmin()) Export dan hapus hanya untuk barang di halaman ini. @endif Pilih distributor atau kategori untuk menampilkan semuanya sekaligus.</p>
+              {{ $goods->render() }}
             @endif
             <table id="example1" class="table table-bordered table-striped">
               <thead>

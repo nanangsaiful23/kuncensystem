@@ -195,7 +195,7 @@
                         @endif
                       </li>
                       <li class="dropdown user user-menu">
-                          <a href="{{ url('/profile') }}">
+                          <a style="cursor: default">
                           <img src="{{asset('assets/icon/programmer.png')}}" class="user-image" alt="User Image">
                           <span class="hidden-xs">{{ \Auth::user()->name }} | {{ $role }} </span>
                         </a>

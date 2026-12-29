@@ -288,12 +288,12 @@ class GoodController extends Controller
         if ($ditolak) {
             session(['alert' => 'error', 'data' => count($ditolak) . ' barang tidak dihapus karena masih ada stok di toko lain (' . implode('; ', array_slice($ditolak, 0, 5)) . (count($ditolak) > 5 ? '; ...' : '') . ')']);
 
-            return redirect('/admin/good/zeroStock/all/all/1/10');
+            return back(302, [], '/admin/good/zeroStock/all/all/all/all/0');
         }
 
         session(['alert' => 'delete', 'data' => 'Barang']);
 
-        return redirect('/admin/good/zeroStock/all/all/1/10');
+        return back(302, [], '/admin/good/zeroStock/all/all/all/all/0');
     }
 
     public function createPrice($good_id)
@@ -677,11 +677,13 @@ class GoodController extends Controller
     {
         [$default['type'], $default['color'], $default['data']] = alert();
 
-        $default['page_name'] = 'Stock Habis';
+        $default['page_name'] = $stock < 0 ? 'Stok Minus' : 'Stok Habis';
         $default['page'] = 'good';
         $default['section'] = 'zero-stock';
 
-        $goods = $this->zeroStockGoodBase($main_category_id, $category_id, $location, $distributor_id, $stock, 'all');
+        // Tanpa saringan bisa ribuan barang (halaman tidak selesai dimuat), jadi dibagi per halaman.
+        $semua = [$main_category_id, $category_id, $location, $distributor_id] === ['all', 'all', 'all', 'all'];
+        $goods = $this->zeroStockGoodBase($main_category_id, $category_id, $location, $distributor_id, $stock, $semua ? 100 : 'all');
 
         return view('admin.layout.page', compact('default', 'goods', 'main_category_id', 'category_id', 'location', 'distributor_id', 'stock'));
     }

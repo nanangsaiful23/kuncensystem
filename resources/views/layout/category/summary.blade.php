@@ -31,14 +31,13 @@
   @include('layout' . '.alert-message', ['type' => $default['type'], 'data' => $default['data'], 'color' => $default['color']])
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'kategori'])
     <div class="row">
       <div class="col-xs-12">
         <div class="box">
           <div class="box-header">
             <h3 class="box-title">{{ $default['page_name'] }}</h3>
             <div class="rk-links" style="margin-top: 8px;">
-              <a href="{{ url($role . '/category/create') }}"><i class="fa fa-plus"></i> Tambah Kategori</a>
-              <a href="{{ url($role . '/type/create') }}"><i class="fa fa-plus"></i> Tambah Jenis Barang</a>
               <a href="#rk-masalah"><i class="fa fa-exclamation-triangle"></i> Perlu dirapikan ({{ $jumlahMasalah }})</a>
             </div>
           </div>

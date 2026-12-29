@@ -180,6 +180,27 @@ class CekStokRutinTest extends StockTestCase
         $this->actingAs($this->admin('superadmin'), 'admin')->get('/admin/kasir-hp/cek-stok?toko=1&tugas=' . $jadwal->id)->assertOk()
             ->assertSee('Selesai')->assertSee('Doni, Rina')->assertSee('Susu B');
 
+        // Buka biasa: tab Hasil dulu. Ubah tugas: tab Atur Tugas.
+        $this->get('/admin/kasir-hp/cek-stok?toko=1')->assertOk()->assertViewHas('tab', 'hasil');
+        $this->get('/admin/kasir-hp/cek-stok?toko=1&tugas=' . $jadwal->id)->assertOk()->assertViewHas('tab', 'atur');
+
+        // Kotak di Beranda: hari ini, dan besok paginya sebagai Kemarin
+        $r = $this->get('/admin')->assertOk()->assertSee('Cek Stok Rutin')->assertSeeInOrder(['Hari ini', '1 dari 1 tugas selesai', 'Doni, Rina', 'detail', 'Kemarin', 'tidak ada tugas']);
+        $hariIni = $r->viewData('cekStok')['Hari ini'];
+        $ringkas = \App\Models\StockInspection::find($taskId)->summary();
+        $this->assertGreaterThan(0, $ringkas['minus']);
+        $this->assertSame($ringkas['minus'], $hariIni['minus']);
+        $this->assertEqualsWithDelta(abs($ringkas['minus_value']), $hariIni['minus_value'], 0.001);
+        Carbon::setTestNow('2026-12-22 08:00:00');
+        $this->get('/admin')->assertOk()->assertSeeInOrder(['Hari ini', '0 dari 1 tugas selesai', 'Belum waktunya', 'mulai jam 20:30', 'Kemarin', '1 dari 1 tugas selesai', 'Doni, Rina']);
+        Carbon::setTestNow('2026-12-22 21:00:00');
+        StockCheckSchedule::whereKey($jadwal->id)->update(['created_at' => '2026-12-20 08:00:00']); // dibuat sebelum hari jadwal
+        $this->get('/admin')->assertOk()->assertSee('Belum dikerjakan');
+        StockCheckSchedule::whereKey($jadwal->id)->update(['is_active' => false]);
+        $this->get('/admin')->assertOk()->assertDontSee('Belum dikerjakan')->assertSee('1 dari 1 tugas selesai');
+        StockCheckSchedule::whereKey($jadwal->id)->update(['is_active' => true]);
+        $this->actingAs($this->admin(), 'admin')->get('/admin')->assertOk()->assertDontSee('Lihat semua hasil');
+
         // Minggu (bukan hari jadwal): libur
         Carbon::setTestNow('2026-12-27 21:00:00');
         $this->api()->getJson('/api/pos/v1/stock-check/today?cashier_id=' . $this->rina)->assertOk()->assertJsonPath('status', 'libur');

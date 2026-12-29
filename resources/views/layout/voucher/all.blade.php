@@ -3,12 +3,12 @@
   @include('layout' . '.alert-message', ['type' => $default['type'], 'data' => $default['data'], 'color' => $default['color']])
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'voucher'])
     <div class="row">
       <div class="col-xs-12">
         <div class="box">
           <div class="box-header">
             <h3 class="box-title"> {{ $default['page_name'] }}</h3>
-            <a href="{{ url($role . '/voucher/create') }}" class="btn btn-sm pull-right" style="background:#0F766E; color:white"><i class="fa fa-plus"></i> Tambah Voucher</a>
           </div>
           <div class="box-body" style="overflow-x:scroll; color: black !important">
             <table id="example1" class="table table-bordered table-striped">

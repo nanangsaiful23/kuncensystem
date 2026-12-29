@@ -189,7 +189,7 @@
                       <tr id="div-titip-{{ $item->id }}">
                         <td><input type="checkbox" name="titips[]" id="titip-{{ $item->id }}" onclick="highlight('titip-{{ $item->id }}')"></td>
                         <td>{{ displayDate($item->journal_date) }}</td>
-                        <td><a href="{{ url($role . '/journal/' . $item->id . '/detail') }}" style="color: blue" target="_blank()">{{ $item->name }}</a></td>
+                        <td>@if(canMenu('laporan.jurnal'))<a href="{{ url($role . '/journal/' . $item->id . '/edit') }}" style="color: blue" target="_blank()">{{ $item->name }}</a>@else{{ $item->name }}@endif</td>
                         <td>{{ showRupiah($item->debit) }}</td>
                       </tr>
                     @endforeach
@@ -289,7 +289,7 @@
                       <tr id="div-hard-cash-{{ $item->id }}">
                         <td><input type="checkbox" name="hard-cashes[]" id="hard-cash-{{ $item->id }}" onclick="highlight('hard-cash-{{ $item->id }}')"></td>
                         <td>{{ displayDate($item->journal_date) }}</td>
-                        <td><a href="{{ url($role . '/journal/' . $item->id . '/detail') }}" style="color: blue" target="_blank()">{{ $item->name }}</a></td>
+                        <td>@if(canMenu('laporan.jurnal'))<a href="{{ url($role . '/journal/' . $item->id . '/edit') }}" style="color: blue" target="_blank()">{{ $item->name }}</a>@else{{ $item->name }}@endif</td>
                         <td>{{ showRupiah($item->debit) }}</td>
                       </tr>
                     @endforeach

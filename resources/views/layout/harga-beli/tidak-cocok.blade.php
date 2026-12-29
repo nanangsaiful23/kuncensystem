@@ -9,6 +9,7 @@
   @include('layout' . '.alert-message', ['type' => $default['type'], 'data' => $default['data'], 'color' => $default['color']])
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'cek-harga'])
     <div class="box">
       <div class="box-header">
         <h3 class="box-title">{{ $default['page_name'] }} &mdash; {{ \App\Services\TokoAktif::nama() }}</h3>

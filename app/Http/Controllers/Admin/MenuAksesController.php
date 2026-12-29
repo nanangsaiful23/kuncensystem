@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\MenuAkses;
+use App\Services\MenuSidebar;
 use Illuminate\Http\Request;
 
 /** Pengaturan > Hak Akses Menu: superadmin membuka/menutup menu per role. */
@@ -25,14 +26,23 @@ class MenuAksesController extends Controller
         $tabelAda = MenuAkses::pastikanTabel();
 
         $roles = MenuAkses::roles();
+        $menus = MenuAkses::menus();
+        $letak = array_intersect_key(MenuSidebar::letakKunci(), $menus);
         $grup  = [];
-        foreach (MenuAkses::menus() as $key => $menu) {
+        // Urutan, kelompok, dan nama sama dengan sidebar; yang tidak punya menu ikut config.
+        foreach ($letak + $menus as $key => $dasar) {
+            $menu = $dasar + $menus[$key];
             $menu['boleh'] = [];
             foreach (array_keys($roles) as $role) {
                 $menu['boleh'][$role] = MenuAkses::boleh($key, $role);
             }
             $grup[$menu['grup'] ?? 'Lain'][$key] = $menu;
         }
+        // Yang tidak punya menu induk di atas kelompoknya.
+        foreach ($grup as &$isi) {
+            uasort($isi, fn ($a, $b) => isset($a['induk']) <=> isset($b['induk']));
+        }
+        unset($isi);
 
         return view('admin.menu-akses', [
             'roles'        => $roles,

@@ -7,7 +7,8 @@
  * - Superadmin SELALU boleh membuka semua menu (tidak bisa ditutup).
  * - Role yang bisa diatur: lihat 'roles'. Akun admin yang role-nya kosong /
  *   selain supervisor & superadmin dihitung sebagai 'admin'.
- * - 'grup'    : judul bagian di halaman pengaturan.
+ * - 'grup'    : judul bagian di halaman pengaturan. Menu yang ada di sidebar memakai kelompok,
+ *               nama, dan urutan dari App\Services\MenuSidebar, bukan dari sini.
  * - 'induk'   : nama menu induk di sidebar kalau ini sub menu (mis. Loading Barang).
  * - 'bawaan'  : nilai awal kalau superadmin belum pernah mengubahnya
  *               (sama dengan aturan lama sebelum halaman ini ada).
@@ -21,7 +22,7 @@
  * Kalau satu URL cocok dengan beberapa menu, SEMUANYA harus boleh.
  *
  * Menambah menu baru: tambahkan satu baris di sini, lalu pakai
- * @if(canMenu('kunci')) di sidebar.
+ * kuncinya di App\Services\MenuSidebar (atau canMenu('kunci') di dalam halaman).
  */
 
 $semua      = ['supervisor' => true, 'admin' => true];
@@ -65,22 +66,22 @@ return [
             // Menu inti tanpa 'paths': hanya disembunyikan, URL-nya tetap jalan
             // karena dipakai halaman kasir (pencarian barang/member lewat AJAX).
             'cari_barang' => [
-                'grup' => 'Menu Utama', 'label' => 'CARI BARANG',
+                'grup' => 'HARIAN', 'label' => 'CARI BARANG',
                 'bawaan' => $semua, 'kasir' => true, 'paths' => [],
             ],
             'kas.riwayat' => [
-                'grup' => 'Menu Utama', 'label' => 'Riwayat Kas di Tangan',
+                'grup' => 'HARIAN', 'label' => 'Riwayat Kas di Tangan',
                 'bawaan' => $semua, 'paths' => ['cashFlow/*'],
             ],
             // Tidak ada di sidebar: kotaknya ada di halaman Resume Transaksi Total.
             'kas.tutup' => [
-                'grup' => 'Menu Utama', 'label' => 'Tutup Kasir (di Resume Transaksi Total)',
+                'grup' => 'HARIAN', 'label' => 'Tutup Kasir (kotak di Tutup Kasir & Resume)',
                 'catatan' => 'hitung uang di laci, catat selisih, serahkan uang ke owner (penarikan uang)',
                 'bawaan' => $semua, 'kasir' => true, 'paths' => ['cash-closing', 'cash-closing/*'],
             ],
             // Tidak ada di sidebar: kotaknya ada di dashboard admin.
             'kas.cek_kecocokan' => [
-                'grup' => 'Menu Utama', 'label' => 'Cek Kecocokan (di dashboard admin)',
+                'grup' => 'HARIAN', 'label' => 'Cek Kecocokan (di Beranda)',
                 'catatan' => 'hasil cek otomatis setiap tutup kasir: tandai sudah dibaca/ditangani, cek ulang, samakan stok',
                 'bawaan' => $semua, 'paths' => ['reconciliation/*'],
             ],
@@ -92,11 +93,11 @@ return [
             ],
             'barang.expired' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Daftar Barang Expired',
-                'bawaan' => $semua, 'kasir' => true, 'paths' => ['good/exp'],
+                'bawaan' => $semua, 'paths' => ['good/exp'],
             ],
             'barang.print_display' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Print Harga Barang Display',
-                'bawaan' => $semua, 'kasir' => true, 'paths' => ['good/printDisplay'],
+                'bawaan' => $semua, 'paths' => ['good/printDisplay'],
             ],
             'barang.broadcast_harga' => [
                 'grup' => 'Barang', 'induk' => 'Barang', 'label' => 'Broadcast Harga WA',

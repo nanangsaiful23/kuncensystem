@@ -186,7 +186,7 @@ class StockCheckController extends Controller
 
         $semua = StockCheckSchedule::semuaToko(TokoAktif::id());
         if ($semua->isEmpty()) {
-            return $tolak('Tugas cek stok belum diatur untuk toko ini. Minta admin mengaturnya di Pengaturan › Kasir HP › Cek Stok Rutin.', 'cek_stok_off');
+            return $tolak('Tugas cek stok belum diatur untuk toko ini. Minta admin mengaturnya di menu Stok › Cek Stok Rutin.', 'cek_stok_off');
         }
 
         $cashier = Cashier::find((int) $request->cashier_id);

@@ -114,6 +114,7 @@
 
 <div class="content-wrapper report-wrapper">
     <section class="content">
+      @include('layout.menu-halaman', ['menu' => 'laporan-penjualan'])
     
     {{-- Header --}}
     <div class="report-header">

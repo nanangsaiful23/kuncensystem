@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Admin;
 use App\Services\MenuAkses;
+use App\Services\MenuSidebar;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -239,8 +240,8 @@ class MenuAksesTest extends TestCase
         $this->get('/admin/transaction/5/edit')->assertForbidden();
         $this->delete('/admin/transaction/5/delete')->assertForbidden();
 
-        // menu induk sidebar tidak ikut terbuka karena hak edit
-        $this->assertFalse(canInduk('Transaksi Internal'));
+        // menu di sidebar tidak ikut terbuka karena hak edit
+        $this->assertStringNotContainsString('internal-transaction', json_encode(MenuSidebar::untuk('admin'), JSON_UNESCAPED_SLASHES));
     }
 
     public function test_sub_menu_dijaga_sendiri_sendiri(): void
@@ -279,8 +280,22 @@ class MenuAksesTest extends TestCase
         $this->login(null);
         $this->get('/admin/brand/15')->assertForbidden();
         $this->assertNotSame(403, $this->get('/admin/brand/create')->getStatusCode());
-        $this->assertTrue(canInduk('Brand'));
-        $this->assertFalse(canInduk('Distributor'));
+        $sidebar = json_encode(MenuSidebar::untuk('admin'), JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('/brand/create"', $sidebar);
+        $this->assertStringNotContainsString('/brand/15', $sidebar);
+        $this->assertStringNotContainsString('distributor', $sidebar);
+    }
+
+    public function test_hak_akses_menu_tersusun_seperti_sidebar(): void
+    {
+        $this->login('superadmin');
+        $html = $this->get('/admin/hak-akses')->assertOk()
+            ->assertSeeInOrder(['HARIAN', 'Penjualan', 'Pembelian', 'LAPORAN', 'Keuangan', 'PENGATURAN', 'Data Master', 'Informasi di dalam halaman', 'Edit & Hapus'])
+            ->getContent();
+        // Semua kunci tetap ada tepat sekali per role, jadi menyimpan tidak menghapus izin.
+        foreach (array_keys(MenuAkses::menus()) as $kunci) {
+            $this->assertSame(1, substr_count($html, 'name="akses[supervisor][' . $kunci . ']"'), $kunci);
+        }
     }
 
     public function test_total_aset_bisa_disembunyikan(): void

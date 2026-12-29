@@ -127,18 +127,6 @@ class MenuAkses
         return (bool) ($menu['bawaan'][$role] ?? false);
     }
 
-    /** Ada sub menu dari induk ini yang boleh? (untuk menampilkan menu induk di sidebar) */
-    public static function bolehInduk(string $induk): bool
-    {
-        foreach (self::menus() as $key => $menu) {
-            if (($menu['induk'] ?? null) === $induk && self::boleh($key)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /**
      * Menu yang menjaga URL ini (path tanpa awalan "admin/").
      * Kosong = URL tidak dijaga.

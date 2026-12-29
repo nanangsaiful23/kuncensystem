@@ -7,15 +7,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Good;
 use App\Models\GoodUnit;
 use App\Models\StockCheckSchedule;
-use App\Models\StockInspection;
 use App\Models\Store;
+use App\Services\HasilCekStok;
 use App\Services\SkemaCekStokRutin;
 use App\Services\TokoAktif;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 /**
- * Pengaturan > Kasir HP > Cek Stok Rutin (superadmin): satu toko boleh punya beberapa tugas
+ * Stok > Cek Stok Rutin (superadmin). Tab Hasil: hasil hitungan pegawai (App\Services\HasilCekStok).
+ * Tab Atur Tugas: satu toko boleh punya beberapa tugas
  * (mis. Rokok, Sembako); pegawai memilih mau mengerjakan yang mana. Pegawai berlaku untuk semua tugas toko.
  * Diatur sekali, berulang setiap hari jadwal sampai diubah/dimatikan.
  * Pegawai yang dicentang bisa membuka menu Cek Stok di aplikasi Kasir HP.
@@ -69,7 +69,9 @@ class CekStokRutinController extends Controller
             'formulir' => $formulir,
             'tetap'    => $tetap,
             'pegawai'  => $this->pegawaiToko($storeId),
-            'riwayat'  => $this->riwayat($storeId, $semua),
+            'riwayat'  => HasilCekStok::riwayat($storeId, $semua, self::HARI_RIWAYAT),
+            // Sehabis menyimpan / membagi / menghapus tugas, tetap di tab Atur Tugas.
+            'tab'      => $formulir || session('cek_stok_ok') || session('errors') ? 'atur' : 'hasil',
         ]);
     }
 
@@ -220,46 +222,5 @@ class CekStokRutinController extends Controller
     {
         return Cashier::whereNull('deleted_at')->where('is_active', 1)->orderBy('name')->get()
             ->filter(fn ($c) => $c->bolehDiToko($storeId))->values();
-    }
-
-    /** Hasil HARI_RIWAYAT hari terakhir: semua tugas toko per tanggal, termasuk hari jadwal yang tidak dikerjakan. */
-    private function riwayat(int $storeId, $semua): array
-    {
-        if ($semua->isEmpty()) {
-            return [];
-        }
-        $now   = now();
-        $mulai = $now->copy()->subDays(self::HARI_RIWAYAT - 1)->startOfDay();
-
-        $tugas = TokoAktif::pakai($storeId, fn () => StockInspection::with('details')->withCount('targets')
-            ->whereIn('stock_check_schedule_id', $semua->pluck('id'))
-            ->where('task_date', '>=', $mulai->toDateString())
-            ->get())->keyBy(fn ($t) => $t->stock_check_schedule_id . '|' . substr((string) $t->task_date, 0, 10));
-
-        $baris = [];
-        for ($d = $now->copy()->startOfDay(); $d->gte($mulai); $d->subDay()) {
-            foreach ($semua as $jadwal) {
-                $tgl = $d->toDateString();
-                $t   = $tugas->get($jadwal->id . '|' . $tgl);
-                if ($t === null) {
-                    $lewat = $tgl < $now->toDateString() || $jadwal->sudahJam($now);
-                    if (! $jadwal->hariJadwal($d) || ! $lewat || $d->lt(Carbon::parse($jadwal->created_at)->startOfDay())) {
-                        continue;
-                    }
-                    $baris[] = ['tanggal' => $d->copy(), 'nama' => $jadwal->namaTugas(), 'status' => 'tidak', 'tugas' => null];
-                    continue;
-                }
-                $baris[] = [
-                    'tanggal' => $d->copy(),
-                    'nama'    => $jadwal->namaTugas(),
-                    'status'  => $t->isFinished() ? 'selesai' : ($tgl === $now->toDateString() ? 'berjalan' : 'terlewat'),
-                    'tugas'   => $t,
-                    'jumlah'  => $t->targets_count,
-                    'ringkas' => $t->summary(),
-                ];
-            }
-        }
-
-        return $baris;
     }
 }

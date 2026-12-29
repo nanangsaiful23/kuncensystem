@@ -2,6 +2,7 @@
   @include('layout' . '.error')
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'loading'])
     <div class="row">
       <div class="col-xs-12">
         <div class="box">

@@ -12,6 +12,7 @@
   @include('layout' . '.alert-message', ['type' => $default['type'], 'data' => $default['data'], 'color' => $default['color']])
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'loading'])
     <div class="row">
       <div class="col-xs-12">
         <div class="box">

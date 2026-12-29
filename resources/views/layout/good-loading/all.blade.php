@@ -151,6 +151,7 @@
   </style>
 
   <section class="content">
+    @include('layout.menu-halaman', ['menu' => 'loading'])
     <div class="gl-wrap">
 
       {{-- Header --}}

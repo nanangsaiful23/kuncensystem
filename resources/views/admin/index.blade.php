@@ -33,6 +33,7 @@
     <div class="row" style="margin-top: 10px">
       {{-- Kemarin belum tutup kasir + hasil cek kecocokan yang tidak cocok --}}
       @include('admin.cek-kecocokan')
+      @include('admin.cek-stok-beranda')
       <section class="col-lg-7 connectedSortable">
 
         <!-- Chat box -->
