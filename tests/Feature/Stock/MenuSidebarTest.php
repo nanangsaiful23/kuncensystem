@@ -179,6 +179,12 @@ class MenuSidebarTest extends StockTestCase
         $this->buka('cashier');
         $menu = $this->menu('cashier');
         $this->assertContains('Daftar Transaksi', array_column($menu, 'label'));
+        // Kasir memakai Tambah Transaksi yang biasa; versi lain jadi tombol di Daftar Transaksi.
+        $this->assertSame(['Tambah Transaksi'], array_values(preg_grep('/^Tambah Transaksi/', array_column($menu, 'label'))));
+        $hari = date('Y-m-d');
+        $this->get("/cashier/transaction/all/all/$hari/$hari/20")->assertOk()
+            ->assertSee('/cashier/transaction/createGpt"', false)->assertSee('/cashier/transaction/createMobile"', false);
+        $this->buka('cashier');
         foreach ($menu as $m) {
             $this->assertTrue($this->adaHalaman($this->path($m['url'])), $m['label'] . ' tidak ada halamannya');
         }
@@ -196,6 +202,7 @@ class MenuSidebarTest extends StockTestCase
             'distributor/total_aset/desc/20' => 'distributor/create', "member/2020-01-01/$hari/name/asc/15" => 'member/create',
             "other-payment/$hari/$hari/20" => 'other-payment/create', "other-transaction/$hari/$hari/20" => 'other-transaction/create',
             "internal-transaction/all/all/$hari/$hari/20" => 'internal-transaction/create', "stock-opname/$hari/$hari/20" => 'stock-opname/create',
+            "transaction/all/all/$hari/$hari/20" => 'transaction/createGpt',
             'category/15' => 'category/create', 'type/name/asc/30' => 'type/create', 'category/rangkuman' => 'type/create',
             "good-loading/$hari/$hari/all/50" => 'good-loading/internal/create',
             'good/zeroStock/all/all/all/all/0' => 'good/zeroStock/all/all/all/all/-1', 'good/wholesalePrice' => 'harga-beli-tidak-cocok',

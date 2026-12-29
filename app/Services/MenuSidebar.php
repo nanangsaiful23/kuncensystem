@@ -132,9 +132,13 @@ class MenuSidebar
                 ]],
                 ['label' => 'Penjualan', 'ikon' => 'fa-money', 'anak' => [
                     $menu('Tambah Transaksi', 'fa-plus', 'transaksi.tambah', 'transaction/create', ['transaction/create', 'transaction/createTouch']),
-                    $menu('Tambah Transaksi (new page)', 'fa-plus', 'transaksi.tambah_gpt', 'transaction/createGpt', 'transaction/createGpt', ['tabBaru' => true]),
-                    $menu('Tambah Transaksi (HP)', 'fa-mobile', 'transaksi.tambah_hp', 'transaction/createMobile', 'transaction/createMobile'),
-                    $menu('Daftar Transaksi', 'fa-list', 'transaksi.daftar', "transaction/all/all/$hari/$hari/20", 'transaction/*'),
+                    $menu('Daftar Transaksi', 'fa-list', 'transaksi.daftar', "transaction/all/all/$hari/$hari/20", 'transaction/*', [
+                        // Versi kasir lain yang jarang dipakai; sehari-hari memakai Tambah Transaksi yang biasa.
+                        'nama' => 'transaksi', 'tombol' => [
+                            ['Tambah Transaksi (new page)', 'transaksi.tambah_gpt', 'transaction/createGpt'],
+                            ['Tambah Transaksi (HP)', 'transaksi.tambah_hp', 'transaction/createMobile'],
+                        ],
+                    ]),
                     $menu('Penjualan per Barang', 'fa-cube', 'transaksi.resume_barang', "transaction/resume/normal/all/all/$hari/$hari/100", 'transaction/resume/*'),
                 ]],
                 ['label' => 'Pembelian', 'ikon' => 'fa-truck', 'anak' => [
