@@ -56,11 +56,11 @@ trait GoodControllerBase
                              ->leftjoin('good_loadings', 'good_loadings.id', 'good_loading_details.good_loading_id')
                              ->leftjoin('types', 'types.id', 'goods.type_id')
                              ->tap(fn ($q) => Good::joinStokToko($q))
-                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'types.id as type_id')
+                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.is_discontinued', 'types.id as type_id')
                              ->addSelect(Good::kolomStokToko())
                              ->whereRaw("coalesce(goods.category_id, '') like ? AND coalesce(goods.type_id, '') like ? AND coalesce(goods.last_distributor_id, '') like ? ", array($whereCategory, $whereType, $whereDistributor))
                              ->tap(fn ($q) => Good::urutkan($q, $sort, $order))
-                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock', 'gs.last_loading', 'gs.last_transaction', 'types.id')
+                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.is_discontinued', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock', 'gs.last_loading', 'gs.last_transaction', 'types.id')
                              ->get();
             }
         }
@@ -77,11 +77,11 @@ trait GoodControllerBase
                              ->leftjoin('good_loadings', 'good_loadings.id', 'good_loading_details.good_loading_id')
                              ->leftjoin('types', 'types.id', 'goods.type_id')
                              ->tap(fn ($q) => Good::joinStokToko($q))
-                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'types.id as type_id')
+                             ->select('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.is_discontinued', 'types.id as type_id')
                              ->addSelect(Good::kolomStokToko())
                              ->whereRaw("coalesce(goods.category_id, '') like ? AND coalesce(goods.type_id, '') like ? AND coalesce(goods.last_distributor_id, '') like ? ", array($whereCategory, $whereType, $whereDistributor))
                              ->tap(fn ($q) => Good::urutkan($q, $sort, $order))
-                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock', 'gs.last_loading', 'gs.last_transaction', 'types.id')
+                             ->groupBy('goods.id', 'goods.name', 'goods.code', 'goods.category_id', 'goods.last_distributor_id', 'goods.is_discontinued', 'gs.total_loading', 'gs.total_transaction', 'gs.last_stock', 'gs.last_loading', 'gs.last_transaction', 'types.id')
                              ->paginate($pagination);
             }
         }
@@ -324,7 +324,8 @@ trait GoodControllerBase
      * Barang hasil PencarianBarang (sama dengan halaman Cari Barang): tiap kata
      * dicari di jenis/nama/merek dengan urutan bebas ("wajan sp" menemukan jenis
      * Wajan bernama "SP 14"), barcode persis di atas, lalu urut nama alami
-     * (SP 14, 16, 26). Barang discontinue tetap ikut seperti pencarian lama.
+     * (SP 14, 16, 26). Barang discontinue tetap ikut seperti pencarian lama, di
+     * bawah semua barang aktif; di Daftar Barang diberi label "Discontinue".
      */
     private function goodsByPencarian($query, array $with)
     {

@@ -394,6 +394,7 @@
   .category-badge.lemari { background: #ede8ff; color: #5b3fc4; }
   .category-badge.plastik { background: #e0f2fe; color: #0369a1; }
   .category-badge.lainnya { background: #f1f5f9; color: #475569; }
+  .category-badge.discontinue { background: #fee2e2; color: #b91c1c; }
   .distributor-info {
     font-size: 12px;
     color: var(--text-primary);
@@ -813,6 +814,9 @@
               <div class="product-info">
                 <div class="product-name">{{ $good->getFullName() }}</div>
                 <div class="product-meta">
+                  @if($good->is_discontinued)
+                    <span class="category-badge discontinue" title="Sudah discontinue: tidak tampil di halaman Cari Barang">Discontinue</span>
+                  @endif
                   <span class="category-badge" style="background-color: @if($good->category->color == null) #ede8ff @else {{ $good->category->color }} @endif">
                     <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
                     {{ $good->category->name }}
@@ -979,7 +983,7 @@
           var htmlResult = '';
           for (var i = 0; i < r.length; i++) 
           {
-            htmlResult += '<div class="product-card"><input type="checkbox" class="product-checkbox"><div class="product-info"><div class="product-name">' + r[i].name + '</div><div class="product-meta"><span class="category-badge" style="background-color: ';
+            htmlResult += '<div class="product-card"><input type="checkbox" class="product-checkbox"><div class="product-info"><div class="product-name">' + r[i].name + '</div><div class="product-meta">' + (r[i].is_discontinued == 1 ? '<span class="category-badge discontinue" title="Sudah discontinue: tidak tampil di halaman Cari Barang">Discontinue</span>' : '') + '<span class="category-badge" style="background-color: ';
 
             if(r[i].category.color == null)
               htmlResult += '#ede8ff';

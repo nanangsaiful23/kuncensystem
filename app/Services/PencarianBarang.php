@@ -73,6 +73,9 @@ class PencarianBarang
         'rasa', 'warna', 'varian', 'isi', 'per', 'model',
     ];
 
+    /** Skor barang yang kode/barcode-nya diketik persis (jauh di atas skor kata, yang paling tinggi sekitar 1). */
+    private const SKOR_KODE = 10.0;
+
     /** Batas jumlah barang yang diperiksa ulang ke database sekali cari (whereIn MariaDB aman di bawah 1000). */
     private const MAKS_KANDIDAT = 500;
 
@@ -87,6 +90,10 @@ class PencarianBarang
      * $urutNama: barang yang sama cocoknya diurutkan menurut nama (angka dibaca
      * sebagai angka: "Wajan SP 14, 16, 26"), bukan menurut stok & jumlah terjual.
      * Dipakai halaman Cari Barang supaya ukuran/varian tampil berurutan.
+     *
+     * Barang discontinue (kalau diminta) selalu di bawah semua barang aktif, supaya
+     * tidak menggeser barang aktif keluar dari $batas. Kecuali barcode yang diketik
+     * persis: tetap paling atas.
      */
     public function cari(string $kataKunci, int $batas = 10, bool $termasukDiscontinue = false, bool $urutNama = false): array
     {
@@ -107,7 +114,7 @@ class PencarianBarang
             ->whereIntegerInRaw('goods.id', array_column($kandidat, 'id'))
             ->whereNull('goods.deleted_at')
             ->when(! $termasukDiscontinue, fn ($q) => $q->where('goods.is_discontinued', 0))
-            ->get(['goods.id', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), DB::raw('COALESCE(gs.total_transaction, 0) AS total_transaction')])
+            ->get(['goods.id', 'goods.is_discontinued', DB::raw('COALESCE(gs.last_stock, 0) AS last_stock'), DB::raw('COALESCE(gs.total_transaction, 0) AS total_transaction')])
             ->keyBy('id');
 
         $barang = [];
@@ -117,9 +124,11 @@ class PencarianBarang
             }
             $b['stok'] = (float) $segar[$b['id']]->last_stock;
             $b['laku'] = (float) $segar[$b['id']]->total_transaction;
+            $b['bawah'] = (int) $segar[$b['id']]->is_discontinued === 1 && $b['skor'] < self::SKOR_KODE;
             $barang[]  = $b;
         }
-        usort($barang, $urutNama ? [self::class, 'bandingkanNama'] : [self::class, 'bandingkan']);
+        $banding = $urutNama ? [self::class, 'bandingkanNama'] : [self::class, 'bandingkan'];
+        usort($barang, fn ($a, $b) => $a['bawah'] <=> $b['bawah'] ?: $banding($a, $b));
 
         $hasil['barang'] = array_map(
             fn ($b) => ['id' => $b['id'], 'cocok' => $b['cocok'], 'skor' => $b['skor']],
@@ -398,7 +407,7 @@ class PencarianBarang
                 [$lengkap, $tingkat, $skor] = [true, self::MIRIP, max($skor, $kenaPotongan[$id])];
             }
             if ($id === $kodeId) {
-                [$lengkap, $tingkat, $skor] = [true, self::TEPAT, 10.0];
+                [$lengkap, $tingkat, $skor] = [true, self::TEPAT, self::SKOR_KODE];
             }
             $adaLengkap = $adaLengkap || $lengkap;
 
